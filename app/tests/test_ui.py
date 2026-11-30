@@ -236,9 +236,8 @@ def test_settings_remote_hosts_and_attach_card(page, api):
     page.get_by_role("button", name="Save and re-scan").click()
     page.get_by_text("Saved. System re-scanned.").wait_for()
     assert api.get_settings()["settings"]["remote_hosts"] == ["me@gpu-a", "me@gpu-b"]
-    nav(page, "Run")
-    page.get_by_text("Attach to a running JVM").click()
-    page.get_by_role("button", name="Find running JVMs").click()
+    nav(page, "Attach")
+    page.get_by_role("button", name="Find running JVMs").wait_for()  # opened and searching right away
     page.locator("text=/No running JVMs found|PID|jcmd not found/").first.wait_for()
     nav(page, "Sessions")
     page.get_by_role("button", name="Fetch from server…").click()
