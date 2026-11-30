@@ -54,3 +54,10 @@ def test_figures_and_report(profile, tmp_path):
 def test_rejects_garbage():
     with pytest.raises(ValueError):
         ProfileData.from_text("not a profile")
+
+
+def test_first_vs_warm(profile):
+    fw = profile.first_vs_warm()
+    assert set(fw["Task Graph"]) == set(profile.task_graphs)
+    assert (fw["executions"] >= 1).all()
+    assert ProfileData.from_text(profile.to_csv()).first_vs_warm().empty
