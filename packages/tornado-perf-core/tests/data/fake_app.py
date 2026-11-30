@@ -36,15 +36,27 @@ def execute():
             "COPY_IN_TIME": "250000", "COPY_OUT_TIME": "20000", "TOTAL_DISPATCH_KERNEL_TIME": "10000",
             "compute.mxm": {"BACKEND": "PTX", "METHOD": "demo.MatMul.matrixMultiplication", "DEVICE_ID": "0:0",
                             "DEVICE": "NVIDIA GeForce RTX 3070", "TASK_KERNEL_TIME": "100000"}}})
-    if prop("tornado.print.bytecodes") == "True":
-        print((DATA / "bytecodes.txt").read_text(encoding="utf-8"), flush=True)
+    text = (DATA / "bytecodes.txt").read_text(encoding="utf-8")
+    if prop("tornado.dump.bytecodes.dir"):  # TornadoVM: <dir>/tornadovm_bytecodes.log, appended
+        folder = Path(prop("tornado.dump.bytecodes.dir"))
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / "tornadovm_bytecodes.log", "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+    elif prop("tornado.print.bytecodes") == "True":
+        print(text, flush=True)
     if prop("tornado.printKernel") == "True":
-        print("__kernel void matrixMultiplication(__global float *a) { }", flush=True)
+        kernel = "__kernel void matrixMultiplication(__global float *a) { }"
+        if prop("tornado.print.kernel.dir"):
+            with open(prop("tornado.print.kernel.dir"), "a", encoding="utf-8") as f:
+                f.write(kernel + "\n")
+        else:
+            print(kernel, flush=True)
 
 
 def write_outputs():
     dump = prop("tornado.profiler.dump.dir")
-    if dump and prop("tornado.profiler") == "True" and executions:
+    # TornadoVM keeps (and dumps) the profile only with tornado.log.profiler=True
+    if dump and prop("tornado.profiler") == "True" and prop("tornado.log.profiler") == "True" and executions:
         Path(dump).write_text("\n\n".join(json.dumps(e, indent=4) for e in executions) + "\n", encoding="utf-8")
     if jfr:
         Path(jfr.group(1).replace("%p", str(os.getpid()))).write_bytes(b"FLR\0fake")

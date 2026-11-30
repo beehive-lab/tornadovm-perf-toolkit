@@ -11,9 +11,11 @@ The *collect* variant is for applications started elsewhere (IDE, container, own
 toolkit prepares an output folder and the settings to paste; the user runs the application and
 then asks the toolkit to collect.
 
-TornadoVM property names (verify per TornadoVM version, e.g. with ``tornado --printJavaFlags``):
-``tornado.profiler``, ``tornado.log.profiler``, ``tornado.profiler.dump.dir``,
-``tornado.print.bytecodes``, ``tornado.printKernel``.
+TornadoVM properties (as used by the ``tornado`` launcher, tornado-assembly/src/bin/tornado.py):
+``--dumpProfiler F`` = ``tornado.profiler=True tornado.log.profiler=True tornado.profiler.dump.dir=F``
+(the profile is appended to F after every task-graph execution); bytecodes go to
+``tornado.dump.bytecodes.dir`` (file ``tornadovm_bytecodes.log`` inside); generated kernels to
+``tornado.print.kernel.dir`` with ``tornado.printKernel=True``.
 """
 from __future__ import annotations
 
@@ -93,12 +95,14 @@ def jvm_options(sources: list[str], out_dir: Path) -> list[str]:
     """JVM options for the selected sources, writing into ``out_dir`` (a path without spaces)."""
     opts: list[str] = []
     if "tornado-profiler" in sources:
-        opts += ["-Dtornado.profiler=True", "-Dtornado.log.profiler=False",
+        # log.profiler=True makes TornadoVM keep (and dump) the profile instead of only printing it.
+        opts += ["-Dtornado.profiler=True", "-Dtornado.log.profiler=True",
                  f"-Dtornado.profiler.dump.dir={out_dir / 'profile.json'}"]
     if "tornado-bytecodes" in sources:
-        opts.append("-Dtornado.print.bytecodes=True")
+        # To a file (not the application's output, which a long run would flood).
+        opts.append(f"-Dtornado.dump.bytecodes.dir={out_dir / 'bytecodes'}")
     if "tornado-kernels" in sources:
-        opts.append("-Dtornado.printKernel=True")
+        opts += ["-Dtornado.printKernel=True", f"-Dtornado.print.kernel.dir={out_dir / 'kernels.txt'}"]
     if "jfr" in sources:
         # %p: one file per JVM when a command starts several (build tools, test forks).
         opts.append(f"-XX:StartFlightRecording=name={JFR_NAME},settings=profile,dumponexit=true,"
@@ -206,6 +210,7 @@ def _move_outputs(out_dir: Path, run_dir: Path) -> list[str]:
     """Move what the JVM(s) wrote into the session; returns notes about what was found."""
     notes = []
     profiles = [p for p in out_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".json", ".log", ".txt")
+                and p.parent.name != "bytecodes" and p.name != "kernels.txt"
                 and "TOTAL_TASK_GRAPH_TIME" in p.read_text(encoding="utf-8", errors="replace")[:200_000]]
     if profiles:
         largest = max(profiles, key=lambda p: p.stat().st_size)
@@ -215,6 +220,19 @@ def _move_outputs(out_dir: Path, run_dir: Path) -> list[str]:
                 shutil.move(str(extra), str(run_dir / f"profile-{extra.stem}.json"))
         if len(profiles) > 1:
             notes.append(f"{len(profiles)} TornadoVM profiler files; the largest is analyzed.")
+    bytecodes = [p for p in (out_dir / "bytecodes").rglob("*") if p.is_file()] if (out_dir / "bytecodes").is_dir() \
+        else []
+    if bytecodes:
+        with open(run_dir / "bytecodes.log", "w", encoding="utf-8") as out:
+            for part in sorted(bytecodes):
+                out.write(part.read_text(encoding="utf-8", errors="replace"))
+    kernels = out_dir / "kernels.txt"
+    kernel_files = [kernels] if kernels.is_file() else sorted(p for p in kernels.rglob("*") if p.is_file()) \
+        if kernels.is_dir() else []
+    if kernel_files:
+        with open(run_dir / "kernels.txt", "w", encoding="utf-8") as out:
+            for part in kernel_files:
+                out.write(part.read_text(encoding="utf-8", errors="replace") + "\n")
     recordings = sorted(out_dir.glob("recording*.jfr"), key=lambda p: p.stat().st_size, reverse=True)
     for i, rec in enumerate(recordings):
         shutil.move(str(rec), str(run_dir / ("recording.jfr" if i == 0 else rec.name)))

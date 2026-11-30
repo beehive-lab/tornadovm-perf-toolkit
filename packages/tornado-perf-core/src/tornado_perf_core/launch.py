@@ -3,7 +3,7 @@
 
 ``tornado --printJavaFlags`` prints the JVM options the launcher would use (module path, exports,
 TornadoVM properties). The launcher's own options are TornadoVM system properties underneath; the
-mapping below is used when the toolkit starts ``java`` directly (verify per TornadoVM version).
+mapping below is the one in tornado-assembly/src/bin/tornado.py.
 """
 from __future__ import annotations
 
@@ -17,9 +17,11 @@ from .env.command import IS_WINDOWS, run
 FLAG_PROPERTIES = {
     "--printBytecodes": lambda v: ["-Dtornado.print.bytecodes=True"],
     "--printKernel": lambda v: ["-Dtornado.printKernel=True"],
-    "--enableProfiler": lambda v: ["-Dtornado.profiler=True",
-                                   f"-Dtornado.log.profiler={'True' if v == 'console' else 'False'}"],
-    "--dumpProfiler": lambda v: [f"-Dtornado.profiler.dump.dir={v}"],
+    # silent: collect internally (log.profiler); console: print as JSON to stdout
+    "--enableProfiler": lambda v: ["-Dtornado.profiler=True"] + (["-Dtornado.log.profiler=True"] if v != "console"
+                                                                 else []),
+    "--dumpProfiler": lambda v: ["-Dtornado.profiler=True", "-Dtornado.log.profiler=True",
+                                 f"-Dtornado.profiler.dump.dir={v}"],
 }
 FLAGS_WITH_VALUE = {"--enableProfiler", "--dumpProfiler"}
 

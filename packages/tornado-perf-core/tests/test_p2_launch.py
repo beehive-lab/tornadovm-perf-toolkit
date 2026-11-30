@@ -32,8 +32,10 @@ def env(tmp_path, monkeypatch):
 
 def test_flags_to_properties():
     props = flags_to_properties(["--enableProfiler", "silent", "--dumpProfiler", "/t/p.json", "--printBytecodes"])
-    assert props == ["-Dtornado.profiler=True", "-Dtornado.log.profiler=False",
+    assert props == ["-Dtornado.profiler=True", "-Dtornado.log.profiler=True",  # as in TornadoVM's tornado.py
+                     "-Dtornado.profiler=True", "-Dtornado.log.profiler=True",
                      "-Dtornado.profiler.dump.dir=/t/p.json", "-Dtornado.print.bytecodes=True"]
+    assert flags_to_properties(["--enableProfiler", "console"]) == ["-Dtornado.profiler=True"]
     with pytest.raises(ValueError):
         flags_to_properties(["--unknown"])
 
