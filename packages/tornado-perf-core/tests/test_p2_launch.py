@@ -91,7 +91,7 @@ def test_attach_jfr_to_running_jvm(env, tmp_path):
         time.sleep(1)
         jvms = {p.pid: p for p in list_jvms(env)}
         assert proc.pid in jvms and jvms[proc.pid].main.startswith("Busy")
-        store = SessionStore(tmp_path / "s")
+        store = SessionStore(tmp_path / "Application Support" / "sessions")  # a space, as on macOS
         session = run_attach(Runner(store), env, proc.pid, "Busy", ["jfr"], 3, wait=True)
         assert session.kind == "attach" and session.status == COMPLETED, session.message
         assert any(a["kind"] == "jfr" for a in session.artifacts)

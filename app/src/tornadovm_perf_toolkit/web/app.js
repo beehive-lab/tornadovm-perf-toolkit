@@ -3,6 +3,15 @@
 // All untrusted text (logs, file contents, tool output) is inserted with textContent.
 "use strict";
 
+// replaceChildren() turns null/undefined into the text "null": drop empty slots and flatten lists,
+// the same way el() does, so optional parts of a view can be written inline.
+{
+  const native = Element.prototype.replaceChildren;
+  Element.prototype.replaceChildren = function (...kids) {
+    return native.apply(this, kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  };
+}
+
 const state = { view: "system", system: null, runConfig: null, pulse: null, viz: null, polling: null,
                 selectedSession: null, compareSel: new Set() };
 // Theme: "auto" follows the OS; "light"/"dark" are stamped on <html data-theme> and remembered.
@@ -476,7 +485,7 @@ function watchRun(sessionId, container) {
     started = started || Date.parse(s.created) || Date.now();
     if (res.running) clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
-    head.replaceChildren(el("strong", {}, s.name), badge(s.status), clock, cancel,
+    head.replaceChildren(el("strong", { style: "overflow-wrap:anywhere" }, s.name), badge(s.status), clock, cancel,
       !res.running ? el("button", { class: "btn primary", onclick: () => go(
         s.kind === "comparison" ? "compare" : s.kind === "sweep" ? "sweeps" : "sessions", s.id) },
         s.kind === "comparison" ? "Open comparison" : s.kind === "sweep" ? "Open sweep" : "Open session") : null,

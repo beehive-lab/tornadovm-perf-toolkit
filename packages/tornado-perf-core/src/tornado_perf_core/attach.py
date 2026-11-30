@@ -8,9 +8,12 @@ on in a running JVM, so attach sessions only have JVM-level data.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -88,10 +91,16 @@ def run_attach(runner, env: Environment, pid: int, main: str, tools: list[str], 
         start = time.perf_counter()
         procs = []
         try:
+            # jcmd sends its arguments to the JVM as one line split at spaces, so a path such as
+            # ".../Application Support/..." would break. JFR writes to a temporary path without
+            # spaces; the file is moved into the session afterwards.
+            tmp_rec = Path(tempfile.gettempdir()) / f"tornado-perf-{uuid.uuid4().hex[:12]}.jfr"
+            if " " in str(tmp_rec):
+                tmp_rec = Path("/tmp") / tmp_rec.name if Path("/tmp").is_dir() else tmp_rec
+            rec_name = f"tornado-perf-{uuid.uuid4().hex[:8]}"
             if "jfr" in tools:
-                rec = run_dir / "recording.jfr"
-                res = run([env.jdk.jcmd, str(pid), "JFR.start", "name=tornado-perf", "settings=profile",
-                           f"duration={int(duration_s)}s", f"filename={rec}"], timeout=60)
+                res = run([env.jdk.jcmd, str(pid), "JFR.start", f"name={rec_name}", "settings=profile",
+                           f"duration={int(duration_s)}s", f"filename={tmp_rec}"], timeout=60)
                 handle.log.append(res.output.strip())
                 if not res.ok:
                     raise ValueError(f"jcmd JFR.start failed: {res.output.strip()[:300]}")
@@ -107,19 +116,21 @@ def run_attach(runner, env: Environment, pid: int, main: str, tools: list[str], 
                 time.sleep(0.25)
             settle = time.time() + 15  # JFR writes its file and asprof exits shortly after the duration
             while not handle.cancelled and time.time() < settle:
-                jfr_done = "jfr" not in tools or (run_dir / "recording.jfr").is_file()
+                jfr_done = "jfr" not in tools or (tmp_rec.is_file() and tmp_rec.stat().st_size > 0)
                 if jfr_done and all(p.poll() is not None for p in procs):
                     break
                 time.sleep(0.25)
             if handle.cancelled and "jfr" in tools:
-                run([env.jdk.jcmd, str(pid), "JFR.stop", "name=tornado-perf",
-                     f"filename={run_dir / 'recording.jfr'}"], timeout=60)
+                run([env.jdk.jcmd, str(pid), "JFR.stop", f"name={rec_name}", f"filename={tmp_rec}"], timeout=60)
             for p in procs:
                 try:
                     out_text, _ = p.communicate(timeout=30)
                     handle.log += (out_text or "").splitlines()
                 except subprocess.TimeoutExpired:
                     p.kill()
+            if "jfr" in tools and tmp_rec.is_file():
+                time.sleep(0.5)  # let the JVM finish writing
+                shutil.move(str(tmp_rec), str(run_dir / "recording.jfr"))
             (run_dir / "stdout.log").write_text("\n".join(handle.log), encoding="utf-8")
             session.passes.append({"index": 1, "tools": tools, "command": ["attach", str(pid)], "exit_code": 0,
                                    "wall_time_s": time.perf_counter() - start, "dir": run_dir.name})
