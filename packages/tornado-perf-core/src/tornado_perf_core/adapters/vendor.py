@@ -14,13 +14,22 @@ from .base import Artifact, ProfilerAdapter, RunContext, pick, read_csv_rows, ru
 
 
 def _kernels_from_rows(rows: list[dict], name_cols, time_cols, calls_cols) -> list[dict]:
+    """Kernels with name, total time and calls, plus every other numeric column as ``metrics``
+    (occupancy, idle/stall percentages, memory bandwidth, ... depending on the tool and version)."""
     kernels = []
     for row in rows:
         name = pick(row, *name_cols)
         if not name:
             continue
+        metrics = {}
+        for key, value in row.items():
+            if not key or value in (None, ""):
+                continue
+            number = to_float(value, default=float("nan"))
+            if number == number:  # not NaN
+                metrics[key.strip()] = number
         kernels.append({"name": name, "time_ns": to_float(pick(row, *time_cols)),
-                        "calls": int(to_float(pick(row, *calls_cols)))})
+                        "calls": int(to_float(pick(row, *calls_cols))), "metrics": metrics})
     return sorted(kernels, key=lambda k: -k["time_ns"])
 
 

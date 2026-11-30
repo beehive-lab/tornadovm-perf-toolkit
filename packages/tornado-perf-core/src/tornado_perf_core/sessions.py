@@ -45,6 +45,7 @@ class RunConfig:
     repetitions: int = 1  # measured launches of the reference pass (wall time: median of these)
     warmup_runs: int = 0  # extra launches before the measured ones, excluded from statistics
     project: str = ""  # project id this configuration belongs to
+    sweep_value: str = ""  # value of the swept parameter, for runs that belong to a sweep
 
     @classmethod
     def from_dict(cls, data: dict) -> "RunConfig":
@@ -55,7 +56,7 @@ class RunConfig:
 class Session:
     id: str
     name: str
-    kind: str = "run"  # run | import | comparison
+    kind: str = "run"  # run | import | comparison | sweep | attach
     created: str = ""
     status: str = PENDING
     target: dict = field(default_factory=dict)

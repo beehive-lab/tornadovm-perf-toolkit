@@ -35,6 +35,8 @@ def _row(session: Session) -> dict:
         "other_time_ns": max(tg - known, 0.0),
         "first_to_warm": (first / warm) if warm > 0 else None,
         "gc_time_ms": jfr.get("gc_time_ms"),
+        "power_mw": totals.get("power_mw"),
+        "energy_j": totals.get("energy_j"),
         "jit_time_ms": jfr.get("jit_time_ms"),
     }
 
@@ -47,6 +49,15 @@ def compare(sessions: list[Session]) -> dict:
     return {"rows": rows, "baseline": baseline["session"] if baseline else None, "hints": hints(rows)}
 
 
+def _energy_hint(rows: list[dict]) -> list[dict]:
+    rated = [r for r in rows if r.get("energy_j")]
+    if len(rated) < 2:
+        return []
+    best = min(rated, key=lambda r: r["energy_j"])
+    return [{"level": "info", "target": best["label"],
+             "text": f"Most energy-efficient: {best['label']} ({best['energy_j']:.2f} J, estimated from reported power)."}]
+
+
 def _share(row: dict, *components: str) -> float:
     total = row["task_graph_time_ns"] or 0.0
     return sum(row.get(f"{c}_ns", 0.0) for c in components) / total if total > 0 else 0.0
@@ -54,7 +65,7 @@ def _share(row: dict, *components: str) -> float:
 
 def hints(rows: list[dict]) -> list[dict]:
     """Rule-based observations. Each hint: {level: info|warn, target, text, action?}."""
-    out: list[dict] = []
+    out: list[dict] = _energy_hint(rows)
     timed = [r for r in rows if r["wall_time_s"]]
     accel = [r for r in timed if r["backend"] != "java"]
     baseline = next((r for r in timed if r["backend"] == "java"), None)

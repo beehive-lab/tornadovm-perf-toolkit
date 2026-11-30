@@ -62,6 +62,7 @@ TOOLS_BY_ID = {t.id: t for t in TOOLS}
 BUILTIN = {
     "tornado-profiler": "TornadoVM profiler (TornadoPulse)",
     "tornado-bytecodes": "TornadoVM bytecode log (TornadoViz)",
+    "tornado-kernels": "TornadoVM generated kernels",
     "jfr": "JDK Flight Recorder",
 }
 
@@ -136,7 +137,7 @@ def detect_tools(os_name: str, jdk: JDKInfo, tornado_found: bool,
                  overrides: dict[str, str] | None = None) -> dict[str, ToolStatus]:
     overrides = overrides or {}
     result = {spec.id: detect_tool(spec, os_name, overrides.get(spec.id)) for spec in TOOLS}
-    for tool_id in ("tornado-profiler", "tornado-bytecodes"):
+    for tool_id in ("tornado-profiler", "tornado-bytecodes", "tornado-kernels"):
         result[tool_id] = ToolStatus(id=tool_id, name=BUILTIN[tool_id], installed=tornado_found,
                                      notes=[] if tornado_found else ["Needs a TornadoVM installation."])
     result["jfr"] = ToolStatus(id="jfr", name=BUILTIN["jfr"], installed=jdk.found and jdk.supports_jfr,

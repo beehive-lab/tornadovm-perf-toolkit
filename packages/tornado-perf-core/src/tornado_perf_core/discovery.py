@@ -16,9 +16,10 @@ from .settings import Settings
 # Card states shown in the UI.
 READY, PARTIAL, INCOMPATIBLE, NOT_INSTALLED = "ready", "partial", "incompatible", "not_installed"
 
-TOOL_ORDER = ["tornado-profiler", "tornado-bytecodes", "jfr", "async-profiler", "nsight-systems", "vtune",
+TOOL_ORDER = ["tornado-profiler", "tornado-bytecodes", "tornado-kernels", "jfr", "async-profiler", "nsight-systems", "vtune",
               "uprof", "rgp", "rocprofv3", "perf"]
-TOOL_LAYER = {"tornado-profiler": "tornadovm", "tornado-bytecodes": "tornadovm", "jfr": "jvm",
+TOOL_LAYER = {"tornado-profiler": "tornadovm", "tornado-bytecodes": "tornadovm", "tornado-kernels": "tornadovm",
+              "jfr": "jvm",
               "async-profiler": "jvm", "nsight-systems": "device", "vtune": "device", "uprof": "device",
               "rgp": "device", "rocprofv3": "device", "perf": "device"}
 

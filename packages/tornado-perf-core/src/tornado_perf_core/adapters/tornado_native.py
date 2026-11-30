@@ -2,6 +2,7 @@
 """TornadoVM's own data sources: the profiler (TornadoPulse) and bytecode log (TornadoViz)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from tornadoviz import load_log
@@ -30,8 +31,14 @@ class TornadoProfilerAdapter(ProfilerAdapter):
         compile_cols = [c for c in ("TOTAL_GRAAL_COMPILE_TIME", "TOTAL_DRIVER_COMPILE_TIME",
                                     "TOTAL_BYTE_CODE_GENERATION") if c in profile.records.columns]
         compile_execs = int((profile.records[compile_cols].fillna(0).sum(axis=1) > 0).sum()) if compile_cols else 0
+        metrics = profile.totals()
+        power = profile.stats[profile.stats["Metric"] == "POWER_USAGE_mW"]
+        if not power.empty:
+            # Mean power reported by NVML / Level Zero while tasks ran; energy is an estimate.
+            metrics["power_mw"] = float(power["Mean"].mean())
+            metrics["energy_j"] = metrics["power_mw"] / 1000 * metrics["task_graph_time"] / 1e9
         return {
-            "metrics": profile.totals(),
+            "metrics": metrics,
             "executions": int(len(profile.records)),
             "compile_executions": compile_execs,
             "task_graphs": profile.task_graphs,
@@ -85,3 +92,34 @@ def repeated_transfers(viz, top: int = 10) -> list[dict]:
                     entry["bytes"] += op.size or 0
     repeated = [e for e in counts.values() if e["transfers"] > 1]
     return sorted(repeated, key=lambda e: (-e["bytes"], -e["transfers"]))[:top]
+
+
+_KERNEL_MARKERS = re.compile(r"__kernel\s+void|\.entry\s+\w+|OpEntryPoint|#pragma OPENCL", re.I)
+# Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
+_FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
+
+
+class TornadoKernelsAdapter(ProfilerAdapter):
+    """The device code TornadoVM generates (``--printKernel``): used to spot double precision."""
+
+    id = "tornado-kernels"
+    name = "TornadoVM generated kernels"
+
+    def tornado_flags(self, ctx: RunContext) -> list[str]:
+        return ["--printKernel"]
+
+    def collect(self, ctx: RunContext) -> list[Artifact]:
+        stdout = ctx.run_dir / "stdout.log"
+        if stdout.is_file() and _KERNEL_MARKERS.search(stdout.read_text(encoding="utf-8", errors="replace")):
+            return [Artifact(self.id, "kernels", ctx.rel(stdout), "Generated kernel code")]
+        return []
+
+    def summarize(self, session_dir: Path, artifacts: list[Artifact]) -> dict:
+        art = next((a for a in artifacts if a.kind == "kernels"), None)
+        if not art:
+            return {"notes": ["No generated kernel code found in the output (--printKernel)."]}
+        text = (session_dir / art.path).read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        fp64 = [ln.strip() for ln in lines if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
+        return {"metrics": {"kernels": len(_KERNEL_MARKERS.findall(text)), "fp64_lines": len(fp64)},
+                "fp64": bool(fp64), "fp64_examples": fp64[:5]}
