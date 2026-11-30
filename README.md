@@ -18,6 +18,11 @@ profilers, and brings the results together in one place.
 - **Correlation:** joins TornadoVM tasks, device kernels and Java host methods into one per-task view.
 - **Projects and the everyday loop:** create a project from a Maven/Gradle folder or a JAR, run it
   with repetitions and warm-up, re-run after a change, and see a before/after comparison.
+- **Sweeps:** run input sizes across devices to find the crossover point where the GPU starts to win;
+  sweep any other parameter (work-group size, a JVM option, warm-up) to find the best value.
+- **Beyond the launcher:** attach to a running JVM (JFR, async-profiler), run JMH benchmarks, start with
+  plain `java`, capture on a remote GPU server over SSH, and gate CI on performance regressions
+  ([docs/CI.md](docs/CI.md)).
 - **Optimization advisor:** ranked findings (fallback to Java, transfers dominating, problem too small
   for the GPU, kernels recompiled in a loop, wrong default device, GC pressure, ...). Each finding
   includes its evidence and a concrete fix, and can be handed to TornadoInsight's LLM-assisted code
@@ -37,7 +42,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `app` | Desktop application (`tornadovm-perf-toolkit`) |
 | `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
 | `examples/matmul` | Getting-started example |
-| `docs` | [Getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md) |
+| `docs` | [Getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history.
 

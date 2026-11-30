@@ -28,6 +28,7 @@ from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
 from tornado_perf_core.runner import Runner
 from tornado_perf_core.sessions import RunConfig, SessionStore
+from tornado_perf_core.sweeps import SweepSpec, parse_values, sweep_result
 from tornado_perf_core.settings import Settings
 from tornadoviz import MEMORY_TIMELINE_HELP, load_log
 from tornadoviz.report import figures as viz_figures
@@ -182,6 +183,63 @@ class Api:
         else:
             session = self._runner.start_comparison(env, cfg, targets, tools)
         return {"session": session.id, "kind": session.kind}
+
+    @safe
+    def start_sweep(self, config: dict, target_keys: list[str], tools: list[str], spec: dict) -> dict:
+        env = self._environment()
+        targets = [env.target(k) for k in target_keys]
+        if not targets or any(t is None for t in targets):
+            raise ValueError("Choose at least one valid target.")
+        values = spec.get("values")
+        values = parse_values(values) if isinstance(values, str) else values
+        sweep = SweepSpec(parameter=spec.get("parameter") or "size", values=values,
+                          where=spec.get("where") or "arg", template=spec.get("template") or "")
+        session = self._runner.start_sweep(env, RunConfig.from_dict(config), targets, tools, sweep)
+        return {"session": session.id, "kind": session.kind}
+
+    @safe
+    def get_sweep(self, session_id: str, theme: str = "light") -> dict:
+        parent = self._store.get(session_id)
+        result = sweep_result(parent, [self._store.get(c) for c in parent.children])
+        fig = go.Figure()
+        for t in result["targets"]:
+            fig.add_scatter(x=result["values"], y=[r["times"].get(t["key"]) for r in result["rows"]], name=t["label"],
+                            mode="lines+markers", line=dict(width=2), marker=dict(size=8),
+                            hovertemplate="%{x}: %{y:.3f} s<extra>" + t["label"] + "</extra>")
+        param = result["spec"]["parameter"]
+        fig.update_layout(title=f"Wall time by {param} (s)", xaxis_title=param, yaxis_title="seconds",
+                          xaxis_type="category", hovermode="x unified")
+        result["figure"] = _fig(fig, theme)
+        result["session"] = parent.to_dict()
+        return result
+
+    @safe
+    def list_jvms(self) -> dict:
+        from tornado_perf_core.attach import list_jvms
+        return {"jvms": [p.to_dict() for p in list_jvms(self._environment())]}
+
+    @safe
+    def start_attach(self, pid: int, main: str, tools: list[str], duration_s: float) -> dict:
+        from tornado_perf_core.attach import run_attach
+        session = run_attach(self._runner, self._environment(), int(pid), main, tools, float(duration_s))
+        return {"session": session.id, "kind": session.kind}
+
+    @safe
+    def remote_list(self, host: str) -> dict:
+        from tornado_perf_core.remote import list_remote
+        return {"host": host, "sessions": list_remote(host, self._settings.remote_command or "tornado-perf")}
+
+    @safe
+    def remote_fetch(self, host: str, session_id: str) -> dict:
+        from tornado_perf_core.remote import fetch_by_id
+        session = fetch_by_id(host, session_id, self._store, self._settings.remote_command or "tornado-perf")
+        return {"session": session.id}
+
+    @safe
+    def save_report(self, session_id: str, dest: str) -> dict:
+        from tornado_perf_core.report import render_session
+        Path(dest).write_text(render_session(self._store, session_id), encoding="utf-8")
+        return {"path": dest}
 
     @safe
     def run_status(self, session_id: str) -> dict:

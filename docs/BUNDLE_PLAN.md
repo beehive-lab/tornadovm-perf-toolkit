@@ -382,7 +382,7 @@ All thresholds are configurable and every finding links to its evidence, so user
 8. Getting-started guide and bundled `MatMul` example that walk through the loop in §11.2, plus "Open sample results" for users without TornadoVM.
 9. TornadoVM visual identity: palette (Purple `#8A7CA8`, Plum `#514066`, Lavender `#D9CEDE`, Gray `#E6E5E7`, Black `#17151A`, White), light and dark mode with a manual switch, and an app icon made of the TornadoVM mark with a stopwatch.
 
-**P2**
+**P2** — toolkit side implemented: items 10–16 (sweeps with crossover detection and parameter sweeps; "Try it" for repetitions, warm-up, device comparison, size and work-group sweeps; vendor-metric, FP64 and energy findings; attach; remote capture; CI gate with HTML report and GitHub Action; JMH and plain-java launch). Item 17 belongs in TornadoInsight: per-task kernel times and Java methods are in the JSON (`summaries["tornado-profiler"].kernels`).
 
 10. Input-size sweep: run a range of sizes on each device and show the **crossover point** where the GPU starts to beat the CPU and plain Java.
 11. "Try it" experiments: device, work-group size and warm-up sweeps with automatic before/after.

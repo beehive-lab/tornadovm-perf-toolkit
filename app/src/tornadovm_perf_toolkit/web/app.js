@@ -113,6 +113,7 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 // ---------- navigation ------------------------------------------------------------------------
 
 const views = { start: viewStart, system: viewSystem, run: viewRun, sessions: viewSessions, compare: viewCompare,
+                sweeps: viewSweeps,
                 pulse: viewPulse, viz: viewViz, settings: viewSettings };
 
 function go(view, arg) {
@@ -237,7 +238,7 @@ function defaultRunConfig() {
   return { name: "my-app", mode: "classpath", classpath: "", main_class: "", jar: "", module: "", command: "",
            app_args: [], args_style: "params", jvm_options: [], device_tasks: [], baseline_args: [],
            working_dir: "", env: {}, timeout_s: 3600, combine_passes: false, tool_options: {},
-           repetitions: 1, warmup_runs: 0, project: "" };
+           repetitions: 1, warmup_runs: 0, project: "", launcher: "tornado", jmh_args: [] };
 }
 
 async function viewRun(arg) {
@@ -305,15 +306,49 @@ async function viewRun(arg) {
       m === "jar" ? field("JAR file", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })) : null,
       m === "module" ? field("Module/main class", text("module", "tornado.examples/uk.ac...MatrixMultiplication2D")) : null,
       m === "command" ? field("Command", text("command", "./run.sh {tornado_flags} --device {device}"),
-        "Placeholders: {tornado_flags} {jvm_options} {device} {args}") : null);
+        "Placeholders: {tornado_flags} {jvm_options} {device} {args}") : null,
+      m === "jmh" ? el("div", {}, field("Benchmarks JAR (JMH)", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })),
+        field("JMH options", list("jmh_args", "MatMulBenchmark -f 1 -wi 3 -i 5"),
+          "Benchmark pattern and JMH options; TornadoVM's flags are passed to the benchmark JVMs")) : null);
   };
-  const mode = el("select", {}, ["classpath", "jar", "module", "command"].map((m) =>
+  const mode = el("select", {}, ["classpath", "jar", "module", "command", "jmh"].map((m) =>
     el("option", { value: m, selected: cfg.mode === m }, m)));
   mode.addEventListener("change", () => { cfg.mode = mode.value; save(); renderMode(); });
   renderMode();
   const argsStyle = el("select", {}, el("option", { value: "params", selected: cfg.args_style === "params" }, "--params \"…\""),
     el("option", { value: "positional", selected: cfg.args_style === "positional" }, "positional"));
   argsStyle.addEventListener("change", () => { cfg.args_style = argsStyle.value; save(); });
+  const launcher = el("select", {}, el("option", { value: "tornado", selected: cfg.launcher !== "java" }, "tornado launcher"),
+    el("option", { value: "java", selected: cfg.launcher === "java" }, "plain java + TornadoVM flags"));
+  launcher.addEventListener("change", () => { cfg.launcher = launcher.value; save(); });
+
+  // --- sweep ---
+  const sw = state.sweepDraft || (state.sweepDraft = { on: false, parameter: "size", values: "128..4096x2", where: "arg", template: "" });
+  if (opts.sweep) Object.assign(sw, { on: true }, opts.sweep);
+  const swBox = el("div");
+  const renderSweep = () => {
+    const where = el("select", {}, [["arg", "placeholder in the app arguments"], ["jvm", "JVM option template"],
+      ["setting", "run setting"]].map(([v, l]) => el("option", { value: v, selected: sw.where === v }, l)));
+    where.addEventListener("change", () => { sw.where = where.value; renderSweep(); });
+    const inp = (key, ph) => { const i = el("input", { type: "text", value: sw[key] || "", placeholder: ph });
+      i.addEventListener("input", () => { sw[key] = i.value; }); return i; };
+    const on = el("input", { type: "checkbox", checked: sw.on });
+    on.addEventListener("change", () => { sw.on = on.checked; renderSweep(); updateStart(); });
+    swBox.replaceChildren(
+      el("label", { class: "check" }, on, el("div", {}, "Sweep a parameter",
+        el("div", { class: "small muted" }, "Input sizes find the crossover point where the GPU starts to win; "
+          + "other parameters (e.g. a work-group size your app reads) find the best value."))),
+      sw.on ? el("div", {},
+        el("div", { class: "form-grid" }, field("Parameter", inp("parameter", "size")), field("Values", inp("values", "128..4096x2"),
+          "List (128, 256, 512) or range start..end x factor")),
+        field("Where", where),
+        sw.where === "arg" ? el("p", { class: "small muted" }, `Write {${sw.parameter || "size"}} in the application arguments, e.g. {${sw.parameter || "size"}} 20.`)
+          : sw.where === "jvm" ? field("JVM option", inp("template", "-Dmy.option={value}"))
+          : field("Setting", (() => { const sel = el("select", {}, ["warmup_runs", "repetitions"].map((v) =>
+              el("option", { value: v, selected: sw.template === v }, v))); sw.template = sw.template || "warmup_runs";
+              sel.addEventListener("change", () => { sw.template = sel.value; }); return sel; })())) : null);
+  };
+  renderSweep();
 
   // --- tasks: learned from earlier runs, or typed ---
   const known = [...new Set([...(project ? project.known_tasks : []), ...(cfg.device_tasks || [])])];
@@ -380,11 +415,15 @@ async function viewRun(arg) {
         const { project: _p, ...config } = cfg;
         await call("save_project", { ...project, config: { ...config, project: project.id } });
       }
-      const res = await call("start_run", cfg, [...selTargets], [...selTools]);
+      const res = sw.on ? await call("start_sweep", cfg, [...selTargets], [...selTools],
+        { parameter: sw.parameter, values: sw.values, where: sw.where, template: sw.template })
+        : await call("start_run", cfg, [...selTargets], [...selTools]);
       watchRun(res.session, status);
     } catch (e) { /* toast shown */ } finally { startBtn.disabled = false; }
-  } }, selTargets.size > 1 ? "Start comparison" : "Start");
-  targetBox.addEventListener("change", () => { startBtn.textContent = selTargets.size > 1 ? "Start comparison" : "Start"; });
+  } }, "Start");
+  const updateStart = () => { startBtn.textContent = sw.on ? "Start sweep" : selTargets.size > 1 ? "Start comparison" : "Start"; };
+  updateStart();
+  targetBox.addEventListener("change", updateStart);
 
   main().replaceChildren(
     el("h1", {}, "Run"),
@@ -401,6 +440,7 @@ async function viewRun(arg) {
       el("div", { class: "card" }, el("h3", {}, "Application"),
         el("div", { class: "form-grid" }, field("Name", text("name")), field("Launch mode", mode)),
         modeFields,
+        field("Start with", launcher, "Plain java uses the JVM flags from `tornado --printJavaFlags` (JMH always does)"),
         el("div", { class: "form-grid" },
           field("Application arguments", list("app_args", "1024 --iterations 10"), "Use {device} to pass the device id"),
           field("Argument style", argsStyle)),
@@ -411,8 +451,10 @@ async function viewRun(arg) {
         field("JVM options", list("jvm_options", "-Xmx8g")),
         field("Baseline (plain Java) extra arguments", list("baseline_args", "--sequential")),
         field("Working directory", pathInput(cfg.working_dir, "folder", (v) => { cfg.working_dir = v; save(); })),
+        el("div", { class: "card", style: "margin:4px 0 12px;background:var(--panel-2)" }, swBox),
         el("div", { class: "row" }, startBtn))),
-    el("h2", {}, "Progress"), status);
+    el("h2", {}, "Progress"), status,
+    attachCard(sys, status));
 
   if (sessionId) watchRun(sessionId, status);
 }
@@ -435,8 +477,9 @@ function watchRun(sessionId, container) {
     if (res.running) clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
     head.replaceChildren(el("strong", {}, s.name), badge(s.status), clock, cancel,
-      !res.running ? el("button", { class: "btn primary", onclick: () => go(s.kind === "comparison" ? "compare" : "sessions", s.id) },
-        s.kind === "comparison" ? "Open comparison" : "Open session") : null,
+      !res.running ? el("button", { class: "btn primary", onclick: () => go(
+        s.kind === "comparison" ? "compare" : s.kind === "sweep" ? "sweeps" : "sessions", s.id) },
+        s.kind === "comparison" ? "Open comparison" : s.kind === "sweep" ? "Open sweep" : "Open session") : null,
       res.children.length ? el("span", { class: "small muted" }, res.children.map((c) => `${c.target.label}: ${c.status}`).join(" · ")) : null);
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
     log.textContent = (res.log.length ? res.log.join("\n") : "") + (s.message ? `\n${s.message}` : "");
@@ -445,6 +488,75 @@ function watchRun(sessionId, container) {
   };
   tick();
   state.polling = setInterval(tick, 1000);
+}
+
+function attachCard(sys, status) {
+  const box = el("div");
+  const dur = el("input", { type: "text", value: "30", inputmode: "numeric" });
+  const tools = new Set(["jfr"]);
+  const toolChecks = ["jfr", "async-profiler"].map((t) => {
+    const c = sys.tools.find((x) => x.id === t) || { state: "not_installed", name: t };
+    const cb = el("input", { type: "checkbox", checked: tools.has(t), disabled: c.state === "not_installed" });
+    cb.addEventListener("change", () => { cb.checked ? tools.add(t) : tools.delete(t); });
+    return el("label", { class: "check" }, cb, el("span", {}, c.name || t));
+  });
+  const refresh = async () => {
+    box.replaceChildren(el("p", { class: "muted" }, "Looking for running JVMs…"));
+    try {
+      const r = await call("list_jvms");
+      box.replaceChildren(r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
+        const res = await call("start_attach", j.pid, j.main, [...tools], parseFloat(dur.value) || 30);
+        watchRun(res.session, status); status.scrollIntoView({ behavior: "smooth" }); } }, "Attach") })),
+        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" },
+         { key: "tornado", label: "", render: (j) => (j.tornado ? badge("ready", "TornadoVM") : "") }, { key: "act", label: "" }])
+        : el("p", { class: "muted" }, "No running JVMs found."));
+    } catch (e) { box.replaceChildren(el("p", { class: "muted" }, e.message)); }
+  };
+  return el("details", { class: "card", style: "margin-top:16px" },
+    el("summary", {}, el("strong", {}, "Attach to a running JVM"), el("span", { class: "small muted" },
+      " — for servers and long jobs: record JFR / async-profiler for a while")),
+    el("div", { style: "margin-top:10px" },
+      el("div", { class: "form-grid" }, field("Record for (seconds)", dur), field("Tools", el("div", {}, toolChecks))),
+      el("button", { class: "btn", onclick: refresh }, "Find running JVMs"), box));
+}
+
+// ---------- Sweeps ----------------------------------------------------------------------------
+
+async function viewSweeps(selected) {
+  const res = await call("list_sessions");
+  const sweeps = res.sessions.filter((s) => s.kind === "sweep");
+  const out = el("div");
+  const pick = async (id) => {
+    state.selectedSweep = id;
+    out.replaceChildren(el("div", { class: "loading" }, "Loading…"));
+    const r = await call("get_sweep", id, theme());
+    const param = r.spec.parameter;
+    out.replaceChildren(el("div", { class: "card" },
+      el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, r.session.name),
+        el("div", { class: "row" }, badge(r.session.status),
+          el("button", { class: "btn", onclick: async () => { const x = await call("rerun", id); go("run", x.session); } }, "Re-run"))),
+      r.summary.length ? el("div", {}, r.summary.map((line) => el("div", { class: "hint" }, line))) : null,
+      plot(r.figure, 420),
+      table(r.rows.map((row) => {
+        const o = { value: row.value };
+        r.targets.forEach((t) => { o[t.key] = row.times[t.key]; });
+        o.best = row.best ? (r.targets.find((t) => t.key === row.best) || {}).label : "–";
+        o.speedup = row.speedup_vs_java;
+        return o;
+      }), [{ key: "value", label: param }, ...r.targets.map((t) => ({ key: t.key, label: `${t.label} (s)`, num: true })),
+        { key: "best", label: "Fastest accelerator" },
+        { key: "speedup", label: "vs Java", render: (o) => (o.speedup ? `${fmt(o.speedup)}x` : "–") }])));
+  };
+  main().replaceChildren(el("h1", {}, "Sweeps"),
+    el("p", { class: "sub" }, "Input-size sweeps show from which size each device pays off; parameter sweeps find the best value. Start one on the Run page (“Sweep a parameter”)."),
+    el("div", { class: "split" },
+      el("div", { class: "card", style: "padding:0" }, sweeps.length ? sweeps.map((s) => el("div", { class: "list-item", onclick: () => pick(s.id) },
+        el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, s.created)), badge(s.status)))
+        : el("div", { class: "empty" }, "No sweeps yet.",
+          el("div", { style: "margin-top:8px" }, el("button", { class: "btn", onclick: () => go("run", { sweep: { on: true, parameter: "size", where: "arg" } }) }, "Set up a size sweep")))),
+      out));
+  const first = selected || state.selectedSweep || (sweeps[0] && sweeps[0].id);
+  if (first) pick(first);
 }
 
 // ---------- Sessions --------------------------------------------------------------------------
@@ -468,7 +580,8 @@ async function viewSessions(arg) {
         el("button", { class: "btn", onclick: async () => {
           const p = await call("choose_path", "file");
           if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); }
-        } }, "Import file…"))),
+        } }, "Import file…"),
+        el("button", { class: "btn", onclick: () => remoteDialog(detail) }, "Fetch from server…"))),
     el("div", { class: "split" }, listBox, detail));
   const first = selected || state.selectedSession || (items[0] && items[0].id);
   if (first) showSession(first, detail);
@@ -507,6 +620,8 @@ async function showSession(id, container) {
           if (p.path) { await call("import_into_session", p.path, "", id); showSession(id, container); } } }, "Import artifact…"),
         el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "save");
           if (p.path) { const r = await call("export_session", id, p.path); toast(`Exported to ${r.path}`, "info"); } } }, "Export…"),
+        el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "save");
+          if (p.path) { const r = await call("save_report", id, p.path); toast(`Report saved to ${r.path}`, "info"); } } }, "Save HTML report…"),
         el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this session and its files?")) {
           await call("delete_session", id); state.selectedSession = null; go("sessions"); } } }, "Delete"))) },
   ];
@@ -541,7 +656,12 @@ async function showSession(id, container) {
     corr.unmatched_device_kernels.length ? el("div", {}, el("h3", { style: "margin-top:14px" }, "Other device kernels"),
       table(corr.unmatched_device_kernels, [{ key: "name", label: "Kernel" }, { key: "tool", label: "Tool" },
         { key: "time_ns", label: "Time", render: (r) => fmtNs(r.time_ns) }])) : null) });
-  if (s.kind === "run" && s.status !== "running") {
+  if (sum.jmh && sum.jmh.benchmarks) sections.splice(1, 0, { label: "JMH", render: () => table(sum.jmh.benchmarks.map((b) => ({
+    ...b, params: Object.entries(b.params || {}).map(([k, v]) => `${k}=${v}`).join(", "),
+    result: `${fmt(b.score, 4)} ± ${fmt(b.error, 4)} ${b.unit}` })),
+    [{ key: "benchmark", label: "Benchmark" }, { key: "mode", label: "Mode" }, { key: "params", label: "Params" },
+     { key: "result", label: "Score" }]) });
+  if ((s.kind === "run" || s.kind === "attach") && s.status !== "running") {
     sections.splice(1, 0, { label: "Findings", render: () => {
       const box = el("div", { class: "loading" }, "Analyzing…");
       call("advise", id).then((a) => box.replaceWith(renderAdvice(a, id))).catch(() => box.remove());
@@ -559,6 +679,27 @@ async function showSession(id, container) {
       el("div", { class: "row" }, badge(s.status), rerunBtn)),
     notes.length ? el("ul", { class: "small muted" }, notes.map((n) => el("li", {}, n))) : null,
     tabs(sections)));
+}
+
+async function remoteDialog(container) {
+  const settings = (await call("get_settings")).settings;
+  const hosts = settings.remote_hosts || [];
+  const host = el("input", { type: "text", value: hosts[0] || "", placeholder: "me@gpu-server", list: "remote-hosts" });
+  const out = el("div");
+  container.replaceChildren(el("div", { class: "card" }, el("h3", {}, "Fetch sessions from a GPU server"),
+    el("p", { class: "small muted" }, "Runs tornado-perf on the server over SSH (your SSH config and keys) and copies sessions here. "
+      + "Capture there with: tornado-perf run|compare|sweep … — or from here with: tornado-perf remote HOST compare …"),
+    el("datalist", { id: "remote-hosts" }, hosts.map((h) => el("option", { value: h }))),
+    el("div", { class: "with-btn" }, host, el("button", { class: "btn", onclick: async () => {
+      out.replaceChildren(el("p", { class: "muted" }, "Connecting…"));
+      try {
+        const r = await call("remote_list", host.value.trim());
+        out.replaceChildren(table(r.sessions.filter((x) => !x.parent).map((x) => ({ ...x, act: el("button", { class: "btn", onclick: async () => {
+          const f = await call("remote_fetch", host.value.trim(), x.id); go("sessions", f.session); } }, "Fetch") })),
+          [{ key: "name", label: "Session" }, { key: "status", label: "Status" }, { key: "target", label: "Target" }, { key: "act", label: "" }],
+          { empty: "No sessions on the server." }));
+      } catch (e) { out.replaceChildren(el("p", { class: "muted" }, e.message)); }
+    } }, "List sessions")), out));
 }
 
 function renderDiff(d) {
@@ -585,7 +726,16 @@ async function tryIt(sessionId, kind) {
     const res = await call("get_session", sessionId, theme());
     return go("run", { project: res.session.project || "", targets: "all" });
   }
-  toast("This experiment is planned for a later version.", "info");
+  if (kind === "size-sweep") {
+    const res = await call("get_session", sessionId, theme());
+    return go("run", { project: res.session.project || "", targets: "all",
+                       sweep: { on: true, parameter: "size", values: "128..4096x2", where: "arg" } });
+  }
+  if (kind === "parameter-sweep") {
+    const res = await call("get_session", sessionId, theme());
+    return go("run", { project: res.session.project || "", sweep: { on: true, parameter: "wg", values: "8, 16, 32, 64, 128, 256", where: "arg" } });
+  }
+  toast("This experiment is not available yet.", "info");
 }
 
 function renderAdvice(advice, sessionId) {
@@ -757,7 +907,12 @@ async function viewSettings() {
   const res = await call("get_settings");
   const s = res.settings;
   const draft = { tornado_sdk: s.tornado_sdk, java_home: s.java_home, sessions_dir: s.sessions_dir,
-                  tool_paths: { ...s.tool_paths } };
+                  tool_paths: { ...s.tool_paths }, remote_hosts: [...(s.remote_hosts || [])],
+                  remote_command: s.remote_command || "tornado-perf" };
+  const hostsInput = el("input", { type: "text", value: draft.remote_hosts.join(", "), placeholder: "me@gpu-server, lab-node-3" });
+  hostsInput.addEventListener("input", () => { draft.remote_hosts = hostsInput.value.split(",").map((h) => h.trim()).filter(Boolean); });
+  const remoteCmd = el("input", { type: "text", value: draft.remote_command });
+  remoteCmd.addEventListener("input", () => { draft.remote_command = remoteCmd.value.trim() || "tornado-perf"; });
   main().replaceChildren(
     el("h1", {}, "Settings"),
     el("p", { class: "sub" }, "Leave a field empty to use automatic detection (environment variables, PATH and standard install folders)."),
@@ -765,6 +920,10 @@ async function viewSettings() {
       field("TornadoVM SDK folder", pathInput(draft.tornado_sdk, "folder", (v) => { draft.tornado_sdk = v; }), "Default: $TORNADO_SDK or `tornado` on PATH"),
       field("JDK home", pathInput(draft.java_home, "folder", (v) => { draft.java_home = v; }), "Default: $JAVA_HOME or `java` on PATH"),
       field("Sessions folder", pathInput(draft.sessions_dir, "folder", (v) => { draft.sessions_dir = v; }), `Default: ${s.sessions_path}`)),
+    el("h2", {}, "GPU servers"),
+    el("div", { class: "card" },
+      field("SSH destinations", hostsInput, "Used by Sessions → Fetch from server; ssh uses your own config and keys"),
+      field("tornado-perf command on the servers", remoteCmd, "e.g. ~/.local/bin/tornado-perf")),
     el("h2", {}, "Tool locations"),
     el("div", { class: "card" }, res.tools.map((t) => field(t.name, pathInput(draft.tool_paths[t.id], "folder",
       (v) => { if (v) draft.tool_paths[t.id] = v; else delete draft.tool_paths[t.id]; }), "Executable or install folder"))),
