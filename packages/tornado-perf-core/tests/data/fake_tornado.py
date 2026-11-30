@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Stand-in for the TornadoVM launcher used by the tests.
+
+Supports --devices, --version, --enableProfiler/--dumpProfiler, --printBytecodes and --jvm.
+Writes a profiler dump whose kernel time depends on the selected device so that device
+comparison has something to compare.
+"""
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent
+args = sys.argv[1:]
+if "--devices" in args:
+    print((DATA / "devices_mixed.txt").read_text())
+    sys.exit(0)
+if "--version" in args:
+    print("version=1.1.1-dev\nbranch=develop")
+    sys.exit(0)
+
+jvm = args[args.index("--jvm") + 1] if "--jvm" in args else ""
+device = re.search(r"\.device=(\d+:\d+)", jvm)
+device = device.group(1) if device else "0:0"
+scale = {"0:0": 1.0, "1:0": 0.5, "1:1": 3.0, "1:2": 0.8, "2:0": 0.4}.get(device, 1.0)
+if "--fail" in " ".join(args):
+    print("simulated failure", file=sys.stderr)
+    sys.exit(3)
+
+if "--dumpProfiler" in args:
+    out = Path(args[args.index("--dumpProfiler") + 1])
+    blocks = []
+    for i in range(5):
+        first = 20 if i == 0 else 1
+        blocks.append(json.dumps({"compute": {
+            "TOTAL_TASK_GRAPH_TIME": str(int(1_000_000 * scale * first)),
+            "TOTAL_KERNEL_TIME": str(int(600_000 * scale)),
+            "COPY_IN_TIME": str(int(200_000 * scale)),
+            "COPY_OUT_TIME": str(int(100_000 * scale)),
+            "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+            "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+            "compute.mxm": {"BACKEND": "PTX", "METHOD": "demo.MatMul.matrixMultiplication",
+                            "DEVICE_ID": device, "DEVICE": "Fake Device " + device,
+                            "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
+    out.write_text("\n\n".join(blocks) + "\n")
+if "--printBytecodes" in args:
+    print((DATA / "bytecodes.txt").read_text())
+m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
+if m:
+    Path(m.group(1)).write_bytes(b"FLR\0fake")
+time.sleep(0.05 * scale)
+print("RESULT ok device", device, "args", " ".join(args))

@@ -1,0 +1,326 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Build command lines and run the application under the selected tools.
+
+Each run is split into *passes* (application launches). By default:
+  pass 1: TornadoVM sources (profiler, bytecodes) + JVM agents (JFR, async-profiler)
+  pass N: one pass per vendor profiler that launches the application (Nsight, VTune, ...)
+so that vendor-tool overhead does not distort the TornadoVM numbers. ``combine_passes``
+merges everything into a single launch (at most one wrapping tool).
+"""
+from __future__ import annotations
+
+import os
+import shlex
+import signal
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from .adapters import ADAPTERS, Artifact, RunContext
+from .compat import evaluate
+from .discovery import Environment
+from .models import Target
+from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, RunConfig, Session, SessionStore
+
+IS_WINDOWS = sys.platform.startswith("win")
+
+
+@dataclass
+class Pass:
+    tools: list[str]
+    wrapper: str = ""  # id of the wrapping vendor tool, if any
+
+
+def plan_passes(tools: list[str], combine: bool = False) -> list[Pass]:
+    inline = [t for t in tools if not ADAPTERS[t].wraps]
+    wrappers = [t for t in tools if ADAPTERS[t].wraps]
+    if combine:
+        if len(wrappers) > 1:
+            raise ValueError("Only one vendor profiler can wrap a single launch; disable 'combine' or pick one.")
+        return [Pass(tools=inline + wrappers, wrapper=wrappers[0] if wrappers else "")]
+    passes = [Pass(tools=inline)] if inline or not wrappers else []
+    passes += [Pass(tools=[w], wrapper=w) for w in wrappers]
+    return passes or [Pass(tools=[])]
+
+
+def check_tools(env: Environment, target: Target, tools: list[str]) -> list[str]:
+    """Problems that prevent running ``tools`` on ``target`` (empty list = OK)."""
+    problems = []
+    for tool in tools:
+        if tool not in ADAPTERS:
+            problems.append(f"Unknown tool: {tool}")
+            continue
+        status = env.tools.get(tool)
+        if not status or not status.installed:
+            problems.append(f"{ADAPTERS[tool].name} is not installed.")
+        support = evaluate(tool, target, env.hardware.os, env.hardware.cpu_vendor)
+        if support.status == "unsupported":
+            problems.append(f"{ADAPTERS[tool].name} cannot profile {target.label}: {support.reason}")
+    if target.backend != "java" and not env.tornado.found:
+        problems.append("TornadoVM is not installed.")
+    return problems
+
+
+def _args(config: RunConfig, target: Target, baseline: bool) -> list[str]:
+    args = [a.replace("{device}", target.device_id) for a in config.app_args]
+    if baseline:
+        args += config.baseline_args
+    return args
+
+
+def build_command(config: RunConfig, target: Target, launcher: list[str], tornado_flags: list[str],
+                  jvm_options: list[str]) -> list[str]:
+    """Application command line for one pass (without any wrapping vendor tool)."""
+    baseline = target.backend == "java"
+    jvm = list(config.jvm_options) + jvm_options
+    if not baseline:
+        jvm += [f"-D{task}.device={target.device_id}" for task in config.device_tasks]
+    else:
+        tornado_flags = []  # the baseline runs without TornadoVM instrumentation
+    args = _args(config, target, baseline)
+    if config.mode == "command":
+        text = (config.command.replace("{tornado_flags}", " ".join(shlex.quote(f) for f in tornado_flags))
+                .replace("{jvm_options}", " ".join(shlex.quote(o) for o in jvm))
+                .replace("{device}", target.device_id)
+                .replace("{args}", " ".join(shlex.quote(a) for a in args)))
+        return shlex.split(text, posix=not IS_WINDOWS)
+    if not launcher:
+        raise ValueError("TornadoVM launcher not found.")
+    command = [*launcher, *tornado_flags]
+    if jvm:
+        command += ["--jvm", " ".join(jvm)]
+    if config.mode == "jar":
+        command += ["-jar", config.jar]
+    elif config.mode == "module":
+        command += ["-m", config.module]
+    else:
+        if config.classpath:
+            command += ["-cp", config.classpath]
+        command.append(config.main_class)
+    if args:
+        command += ["--params", " ".join(args)] if config.args_style == "params" else args
+    return command
+
+
+@dataclass
+class RunHandle:
+    session_id: str
+    thread: threading.Thread | None = None
+    process: subprocess.Popen | None = None
+    cancelled: bool = False
+    child: "RunHandle | None" = None  # comparison: the run currently in progress
+    log: list[str] = field(default_factory=list)  # recent output lines for the UI
+
+    def cancel(self) -> None:
+        self.cancelled = True
+        if self.child:
+            self.child.cancel()
+        proc = self.process
+        if proc and proc.poll() is None:
+            _kill_tree(proc)
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    try:
+        if IS_WINDOWS:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass
+
+
+class Runner:
+    """Runs sessions in background threads; one handle per running session."""
+
+    def __init__(self, store: SessionStore, on_update: Callable[[Session], None] | None = None):
+        self.store = store
+        self.on_update = on_update or (lambda s: None)
+        self.handles: dict[str, RunHandle] = {}
+
+    def start(self, env: Environment, config: RunConfig, target: Target, tools: list[str],
+              wait: bool = False) -> Session:
+        problems = check_tools(env, target, tools)
+        if problems:
+            raise ValueError("\n".join(problems))
+        passes = plan_passes(tools, config.combine_passes)
+        session = self.store.create(f"{config.name} · {target.label}", kind="run", target=target.to_dict(),
+                                    tools=list(tools), config=_config_dict(config),
+                                    environment=_snapshot(env, tools))
+        handle = RunHandle(session.id)
+        self.handles[session.id] = handle
+        handle.thread = threading.Thread(target=self._run, args=(handle, session, env, config, target, passes),
+                                         daemon=True, name=f"run-{session.id}")
+        handle.thread.start()
+        if wait:
+            handle.thread.join()
+            return self.store.get(session.id)
+        return session
+
+    def start_comparison(self, env: Environment, config: RunConfig, targets: list[Target], tools: list[str],
+                         wait: bool = False) -> Session:
+        """Run the same application on several targets, one after the other.
+
+        Each target gets the requested tools it supports (partial support included); the
+        plain-Java baseline only gets JVM-level tools.
+        """
+        plan = []
+        for target in targets:
+            usable = [t for t in tools if t in ADAPTERS and env.tools.get(t) and env.tools[t].installed
+                      and evaluate(t, target, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"]
+            if "tornado-profiler" not in usable and target.backend != "java" and env.tools.get(
+                    "tornado-profiler", None) and env.tools["tornado-profiler"].installed:
+                usable.insert(0, "tornado-profiler")  # the comparison needs the TornadoVM breakdown
+            plan.append((target, usable))
+        parent = self.store.create(f"{config.name} · comparison", kind="comparison", config=_config_dict(config),
+                                   environment=_snapshot(env, tools), tools=list(tools),
+                                   status=RUNNING)
+        handle = RunHandle(parent.id)
+        self.handles[parent.id] = handle
+
+        def work():
+            try:
+                for target, usable in plan:
+                    if handle.cancelled:
+                        break
+                    try:
+                        child = self.start(env, config, target, usable)
+                    except ValueError as exc:
+                        parent.message += f"{target.label}: {exc}\n"
+                        continue
+                    child_handle = self.handles.get(child.id)
+                    if child_handle and child_handle.thread:
+                        handle.child = child_handle
+                        child_handle.thread.join()
+                        handle.child = None
+                    child = self.store.get(child.id)
+                    child.parent = parent.id
+                    self.store.save(child)
+                    parent.children.append(child.id)
+                    self._save(parent)
+                parent.status = CANCELLED if handle.cancelled else COMPLETED
+            except Exception as exc:
+                parent.status, parent.message = FAILED, str(exc)
+            finally:
+                self._save(parent)
+                self.handles.pop(parent.id, None)
+
+        handle.thread = threading.Thread(target=work, daemon=True, name=f"compare-{parent.id}")
+        handle.thread.start()
+        if wait:
+            handle.thread.join()
+            return self.store.get(parent.id)
+        return parent
+
+    def cancel(self, session_id: str) -> None:
+        handle = self.handles.get(session_id)
+        if handle:
+            handle.cancel()
+
+    def _run(self, handle: RunHandle, session: Session, env: Environment, config: RunConfig, target: Target,
+             passes: list[Pass]) -> None:
+        session.status = RUNNING
+        self._save(session)
+        base = self.store.path(session.id)
+        try:
+            for index, run_pass in enumerate(passes, start=1):
+                if handle.cancelled:
+                    break
+                run_dir = base / f"pass-{index}"
+                run_dir.mkdir(exist_ok=True)
+                ctx = RunContext(session_dir=base, run_dir=run_dir, target=target, os_name=env.hardware.os,
+                                 tools=env.tools, java_home=env.jdk.home, jfr_tool=env.jdk.jfr,
+                                 options=config.tool_options)
+                adapters = [ADAPTERS[t] for t in run_pass.tools]
+                flags = [f for a in adapters for f in a.tornado_flags(ctx)]
+                jvm = [o for a in adapters for o in a.jvm_options(ctx)]
+                command = build_command(config, target, env.tornado.launcher, flags, jvm)
+                if run_pass.wrapper:
+                    command = ADAPTERS[run_pass.wrapper].wrap(ctx, command)
+                extra_env = {k: v for a in adapters for k, v in a.env(ctx).items()} | config.env
+                record = {"index": index, "tools": run_pass.tools, "command": command, "exit_code": None,
+                          "wall_time_s": None, "dir": run_dir.name}
+                session.passes.append(record)
+                self._save(session)
+                code, wall = self._launch(handle, command, run_dir, config, env, extra_env)
+                record.update(exit_code=code, wall_time_s=wall)
+                for adapter in adapters:
+                    session.artifacts += [a.to_dict() for a in adapter.collect(ctx)]
+                session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"),
+                                                  f"Pass {index} output").to_dict())
+                self._save(session)
+                if code != 0 and not handle.cancelled:
+                    session.message = f"Pass {index} exited with code {code}; see its output log."
+            self.store.resummarize(session)
+            if handle.cancelled:
+                session.status = CANCELLED
+            elif any(p["exit_code"] != 0 for p in session.passes):
+                session.status = FAILED
+            else:
+                session.status = COMPLETED
+        except Exception as exc:  # report, never crash the UI thread
+            session.status, session.message = FAILED, str(exc)
+        finally:
+            self._save(session)
+            self.handles.pop(session.id, None)
+
+    def _launch(self, handle: RunHandle, command: list[str], run_dir: Path, config: RunConfig, env: Environment,
+                extra_env: dict) -> tuple[int, float]:
+        proc_env = dict(os.environ)
+        if env.tornado.sdk:
+            proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
+        if env.jdk.home:
+            proc_env.setdefault("JAVA_HOME", env.jdk.home)
+        proc_env.update(extra_env)
+        kwargs: dict = {"start_new_session": True} if not IS_WINDOWS else {
+            "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+        start = time.perf_counter()
+        with open(run_dir / "stdout.log", "w", encoding="utf-8", errors="replace") as out, \
+                open(run_dir / "command.txt", "w", encoding="utf-8") as cmd_file:
+            cmd_file.write(" ".join(shlex.quote(c) for c in command) + "\n")
+            try:
+                proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                        encoding="utf-8", errors="replace", env=proc_env,
+                                        cwd=config.working_dir or None, **kwargs)
+            except OSError as exc:
+                out.write(f"Failed to start: {exc}\n")
+                handle.log.append(f"Failed to start: {exc}")
+                return -1, 0.0
+            handle.process = proc
+            timer = threading.Timer(config.timeout_s, handle.cancel)
+            timer.start()
+            try:
+                for line in proc.stdout:
+                    out.write(line)
+                    handle.log.append(line.rstrip("\n"))
+                    del handle.log[:-500]
+                code = proc.wait()
+            finally:
+                timer.cancel()
+        return code, time.perf_counter() - start
+
+    def _save(self, session: Session) -> None:
+        self.store.save(session)
+        self.on_update(session)
+
+
+def _config_dict(config: RunConfig) -> dict:
+    from dataclasses import asdict
+    return asdict(config)
+
+
+def _snapshot(env: Environment, tools: list[str]) -> dict:
+    return {"os": env.hardware.os, "os_release": env.hardware.os_release, "cpu": env.hardware.cpu_model,
+            "tornado_version": env.tornado.version, "tornado_sdk": env.tornado.sdk,
+            "jdk": f"{env.jdk.vendor} {env.jdk.version}".strip(),
+            "tools": {t: env.tools[t].version for t in tools if t in env.tools}}
