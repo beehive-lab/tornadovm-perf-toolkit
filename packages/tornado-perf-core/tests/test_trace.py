@@ -207,6 +207,7 @@ def test_copy_command_from_running_jvm_and_trace_it(env, runner, tmp_path):
     assert any(m["method"].startswith("Busy.") for m in session.summaries["jfr"]["app_methods"])
 
 
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX shell syntax (~ is the user profile on Windows)")
 def test_split_command_like_a_shell(monkeypatch):
     from tornado_perf_core.trace import split_command
     monkeypatch.setenv("HOME", "/home/me")
@@ -241,8 +242,15 @@ def test_parent_pid_is_dropped():
 @POSIX_ONLY
 def test_port_already_in_use_is_reported(env, runner):
     import http.server
+    import socketserver
     import threading
-    busy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+
+    class Quick(http.server.ThreadingHTTPServer):
+        def server_bind(self):  # skip the reverse-DNS lookup (slow on some CI machines)
+            socketserver.TCPServer.server_bind(self)
+            self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+    busy = Quick(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
     threading.Thread(target=busy.serve_forever, daemon=True).start()
     port = busy.server_address[1]
     try:
