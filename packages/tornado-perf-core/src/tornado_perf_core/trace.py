@@ -315,12 +315,20 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
             if cfg.ready != "none":
                 handle.log.append(f"[trace] waiting until ready ({cfg.ready}: {cfg.ready_value}) …")
                 limit = time.time() + cfg.ready_timeout_s
+                def tail() -> str:
+                    lines = [ln for ln in handle.log if not ln.startswith("[trace]") and PICKED_UP not in ln][-8:]
+                    return (" Last output: " + " | ".join(lines)) if lines else " The application printed nothing."
+
                 while not _is_ready(cfg, handle.log):
                     if proc.poll() is not None:
-                        raise ValueError(f"The application exited (code {proc.returncode}) before it was ready.")
-                    if time.time() > limit or handle.cancelled or handle.stop_requested:
-                        raise ValueError("The application did not become ready in time." if not handle.cancelled
-                                         else "Cancelled.")
+                        reader.join(timeout=5)
+                        raise ValueError(f"The application exited (code {proc.returncode}) before it was ready."
+                                         + tail())
+                    if handle.cancelled:
+                        raise ValueError("Cancelled.")
+                    if time.time() > limit or handle.stop_requested:
+                        raise ValueError(f"The application did not become ready within {cfg.ready_timeout_s:.0f} s "
+                                         f"({cfg.ready}: {cfg.ready_value})." + tail())
                     time.sleep(0.5)
                 ready_at = time.time()
                 handle.log.append(f"[trace] ready after {ready_at - start:.1f} s")
@@ -365,14 +373,15 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
             else:
                 session.status = COMPLETED
         except Exception as exc:
-            session.status, session.message = FAILED, str(exc)
+            session.status, session.message = FAILED, ""
             if handle.process and handle.process.poll() is None:
                 _graceful_stop(handle.process, wait_s=10)
             try:
                 _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
-                session.message = str(exc) + (" " + session.message if session.message != str(exc) else "")
             except Exception:
                 pass
+            session.status = FAILED
+            session.message = (str(exc) + " " + session.message).strip()
         finally:
             runner._save(session)
             runner.handles.pop(session.id, None)
