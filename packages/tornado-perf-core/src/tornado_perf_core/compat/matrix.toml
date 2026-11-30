@@ -58,6 +58,12 @@ verified = false
 
 # --- JVM-level tools -------------------------------------------------------------------------
 [[rule]]
+tool = "jmh"
+status = "supported"
+captures = "JMH benchmark scores; in JMH mode the benchmark JVMs get the TornadoVM flags."
+verified = false
+
+[[rule]]
 tool = "jfr"
 status = "supported"
 captures = "Java host side: hot methods, JIT compilation, GC, allocation, threads."

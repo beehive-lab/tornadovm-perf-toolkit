@@ -133,3 +133,31 @@ class AsyncProfilerAdapter(ProfilerAdapter):
         if not art:
             return {"notes": ["async-profiler wrote no output (check that the agent library loaded)."]}
         return summarize_collapsed((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
+
+
+class JMHAdapter(ProfilerAdapter):
+    """Results of a JMH benchmark run (mode "jmh"): score, error and unit per benchmark."""
+
+    id = "jmh"
+    name = "JMH results"
+
+    def collect(self, ctx: RunContext) -> list[Artifact]:
+        path = ctx.run_dir / "jmh.json"
+        return [Artifact(self.id, "report", ctx.rel(path), "JMH results")] if path.is_file() else []
+
+    def summarize(self, session_dir: Path, artifacts: list[Artifact]) -> dict:
+        art = next((a for a in artifacts if a.kind == "report"), None)
+        if not art:
+            return {"notes": ["JMH wrote no results (check the benchmark pattern and the output log)."]}
+        return summarize_jmh(json.loads((session_dir / art.path).read_text(encoding="utf-8")))
+
+
+def summarize_jmh(data: list) -> dict:
+    benchmarks = []
+    for b in data:
+        metric = b.get("primaryMetric", {})
+        benchmarks.append({"benchmark": b.get("benchmark", ""), "mode": b.get("mode", ""),
+                           "params": b.get("params", {}), "score": metric.get("score"),
+                           "error": metric.get("scoreError"), "unit": metric.get("scoreUnit", ""),
+                           "forks": b.get("forks"), "threads": b.get("threads")})
+    return {"benchmarks": benchmarks, "metrics": {"benchmarks": len(benchmarks)}}

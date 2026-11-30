@@ -7,6 +7,8 @@
     tornado-perf run --target ptx:0:0 [--project ID | -- -cp app.jar demo.Main 1024] [--repeat 5 --warmup 1]
     tornado-perf compare --target ptx:0:0 --target opencl:1:1 --target java [--project ID | -- APP]
     tornado-perf sweep --param size --values 128..4096x2 --target java --target ptx:0:0 [--project ID | -- APP {size}]
+    tornado-perf run --target ptx:0:0 --jmh benchmarks.jar -- "MatMul.*" -f 1     # JMH benchmarks
+    tornado-perf jvms | attach --pid PID [--tool jfr --tool async-profiler] [--duration 30]
     tornado-perf rerun SESSION
     tornado-perf advise SESSION
     tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
@@ -54,7 +56,12 @@ class Ctx:
 
 
 def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
-    if getattr(args, "project", None) and ctx:
+    if getattr(args, "jmh", None):
+        rest = list(args.app or [])
+        if rest and rest[0] == "--":
+            rest = rest[1:]
+        cfg = RunConfig(name=name, mode="jmh", jar=args.jmh, jmh_args=rest)
+    elif getattr(args, "project", None) and ctx:
         cfg = ctx.projects.get(args.project).run_config()
     else:
         rest = list(args.app or [])
@@ -81,6 +88,8 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         cfg.repetitions = args.repeat
     if args.warmup is not None:
         cfg.warmup_runs = args.warmup
+    if getattr(args, "launcher", None):
+        cfg.launcher = args.launcher
     return cfg
 
 
@@ -238,6 +247,29 @@ def cmd_sweep(ctx: Ctx) -> int:
     return 0
 
 
+def cmd_jvms(ctx: Ctx) -> int:
+    from .attach import list_jvms
+    procs = list_jvms(discover(ctx.settings))
+    ctx.out({"jvms": [p.to_dict() for p in procs]},
+            "\n".join(f"{p.pid:>8}  {'[TornadoVM] ' if p.tornado else ''}{p.main}" for p in procs) or "No JVMs found.")
+    return 0
+
+
+def cmd_attach(ctx: Ctx) -> int:
+    from .attach import list_jvms, run_attach
+    env = discover(ctx.settings)
+    main = next((p.main for p in list_jvms(env) if p.pid == ctx.args.pid), "")
+    if not main:
+        raise ValueError(f"No JVM with pid {ctx.args.pid} (see `tornado-perf jvms`).")
+    session = run_attach(Runner(ctx.sessions), env, ctx.args.pid, main, ctx.args.tool or ["jfr"],
+                         ctx.args.duration, wait=True)
+    data = _session_result(ctx, session)
+    ctx.out(data, f"{session.status}: session {session.id}" + (f"\n  {session.message}" if session.message else ""))
+    if not ctx.json:
+        _print_findings(data["advice"])
+    return 0 if session.status == "completed" else 1
+
+
 def cmd_rerun(ctx: Ctx) -> int:
     env = discover(ctx.settings)
     session = Runner(ctx.sessions).rerun(env, ctx.args.session, wait=True)
@@ -337,6 +369,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
+        p.add_argument("--launcher", choices=["tornado", "java"], help="start with the tornado launcher (default) or "
+                                                                     "plain java + TornadoVM's JVM flags")
+        p.add_argument("--jmh", metavar="JAR", help="run JMH benchmarks from this JAR; JMH options after --")
         p.add_argument("app", nargs=argparse.REMAINDER, help="-- -cp CP MAIN ARGS | -jar JAR ARGS | -m MODULE ARGS")
 
     p = sub.add_parser("run", help="run the application on one target")
@@ -357,6 +392,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--template", help="jvm: option with {value}; setting: warmup_runs or repetitions")
     app_args(p)
     p.set_defaults(func=cmd_sweep)
+
+    p = sub.add_parser("jvms", help="list running JVMs (for attach)")
+    p.set_defaults(func=cmd_jvms)
+
+    p = sub.add_parser("attach", help="record a running JVM with JFR and/or async-profiler")
+    p.add_argument("--pid", type=int, required=True)
+    p.add_argument("--tool", action="append", choices=["jfr", "async-profiler"])
+    p.add_argument("--duration", type=float, default=30.0, help="seconds to record")
+    p.set_defaults(func=cmd_attach)
 
     p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
     p.add_argument("session")

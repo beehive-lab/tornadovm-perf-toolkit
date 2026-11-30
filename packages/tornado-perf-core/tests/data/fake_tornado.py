@@ -19,6 +19,9 @@ args = sys.argv[1:]
 if "--devices" in args:
     print((DATA / "devices_mixed.txt").read_text(encoding="utf-8"))
     sys.exit(0)
+if "--printJavaFlags" in args:
+    print("/opt/jdk/bin/java -server -XX:+UnlockExperimentalVMOptions --add-modules ALL-SYSTEM,tornado.runtime")
+    sys.exit(0)
 if "--version" in args:
     print("version=1.1.1-dev\nbranch=develop")
     sys.exit(0)

@@ -26,7 +26,8 @@ PENDING, RUNNING, COMPLETED, FAILED, CANCELLED, IMPORTED = (
 @dataclass
 class RunConfig:
     name: str = "run"
-    mode: str = "classpath"  # classpath | jar | module | command
+    mode: str = "classpath"  # classpath | jar | module | command | jmh
+    launcher: str = "tornado"  # tornado: the TornadoVM launcher; java: plain java + TornadoVM's JVM flags
     classpath: str = ""
     main_class: str = ""
     jar: str = ""
@@ -46,6 +47,7 @@ class RunConfig:
     warmup_runs: int = 0  # extra launches before the measured ones, excluded from statistics
     project: str = ""  # project id this configuration belongs to
     sweep_value: str = ""  # value of the swept parameter, for runs that belong to a sweep
+    jmh_args: list[str] = field(default_factory=list)  # mode "jmh": benchmark regex and JMH options
 
     @classmethod
     def from_dict(cls, data: dict) -> "RunConfig":
@@ -217,6 +219,13 @@ def detect_tool(path: Path) -> str:
         return "rgp"
     if name.endswith(".collapsed"):
         return "async-profiler"
+    if name.endswith(".json") and not path.is_dir():
+        try:
+            head_json = path.read_text(encoding="utf-8", errors="replace")[:4000]
+        except OSError:
+            head_json = ""
+        if '"primaryMetric"' in head_json and '"benchmark"' in head_json:
+            return "jmh"
     if path.is_dir():
         return "vtune" if (path / "config").exists() or any(path.glob("*.vtune")) else ""
     try:

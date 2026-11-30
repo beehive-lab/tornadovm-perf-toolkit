@@ -64,6 +64,7 @@ BUILTIN = {
     "tornado-bytecodes": "TornadoVM bytecode log (TornadoViz)",
     "tornado-kernels": "TornadoVM generated kernels",
     "jfr": "JDK Flight Recorder",
+    "jmh": "JMH results",
 }
 
 
@@ -140,6 +141,7 @@ def detect_tools(os_name: str, jdk: JDKInfo, tornado_found: bool,
     for tool_id in ("tornado-profiler", "tornado-bytecodes", "tornado-kernels"):
         result[tool_id] = ToolStatus(id=tool_id, name=BUILTIN[tool_id], installed=tornado_found,
                                      notes=[] if tornado_found else ["Needs a TornadoVM installation."])
+    result["jmh"] = ToolStatus(id="jmh", name=BUILTIN["jmh"], installed=jdk.found, version=jdk.version)
     result["jfr"] = ToolStatus(id="jfr", name=BUILTIN["jfr"], installed=jdk.found and jdk.supports_jfr,
                                version=jdk.version, path=jdk.jfr,
                                notes=[] if jdk.found else ["No JDK found (set JAVA_HOME)."])
