@@ -1,0 +1,118 @@
+# Getting started
+
+This guide walks through the loop that performance work repeats every day:
+
+**measure → find the bottleneck → change the code → re-run → compare**
+
+It uses the bundled `MatMul` example (`examples/matmul/MatMul.java`). The same steps apply to your
+own Maven or Gradle project. The app's **Get started** page has a button for every step.
+
+## 0. Install and check the machine
+
+Follow the install steps in the [README](../README.md), then check what the toolkit finds:
+
+```bash
+tornado-perf system
+```
+
+The output lists your TornadoVM devices (for example `ptx:0:0`, `opencl:1:1`) and which profilers are
+ready. If TornadoVM is not found, set `TORNADO_SDK` or choose the SDK folder in **Settings**.
+
+**No TornadoVM yet?** In the app, open **Get started → Sample profile in TornadoPulse** and
+**Sample bytecodes in TornadoViz** to see what the analyzers show.
+
+## 1. Create a project
+
+A project remembers how to launch your application and keeps its run history.
+
+- **The example:** *Get started → Use the MatMul example*. The app copies `MatMul.java` to your
+  data folder and compiles it when it finds TornadoVM's API JAR and `javac`. Otherwise it shows the
+  `javac` command to run.
+- **Your application:** *Run → New from folder…* (a Maven or Gradle project; the runtime
+  classpath is taken from the build tool and the main classes from the sources) or *New from JAR…*.
+
+From the command line:
+
+```bash
+tornado-perf project create path/to/my-maven-project
+```
+
+## 2. First run: did it run on the accelerator?
+
+On **Run**, pick your GPU, check *TornadoVM profiler* and *TornadoVM bytecode log*, and press
+**Start**. Use 3 measured repetitions and 1 warm-up launch to get a median and see the noise.
+
+Then open the session:
+
+- **Findings** shows a high-severity finding first if TornadoVM fell back to plain Java.
+- **TornadoVM** shows the kernel, transfer and dispatch times per task.
+- The tasks found (`s0.t0` for MatMul) now appear as checkboxes on the Run page, so you choose
+  which tasks to place on the device instead of typing their names.
+
+```bash
+tornado-perf run --project <id> --target ptx:0:0 --tool tornado-profiler --tool tornado-bytecodes --repeat 3 --warmup 1
+```
+
+## 3. Compare devices: where should it run?
+
+Select **Plain Java**, the multi-core CPU and each GPU, then press **Start comparison**. Plain Java
+uses the *baseline arguments* (`--sequential` for MatMul).
+
+The **Compare** page shows:
+
+- the wall time and the speedup against plain Java;
+- where the time goes on each device (kernel, transfers, dispatch, compilation);
+- findings per device, such as *problem too small for the GPU*, *transfers dominate*, or *the
+  default device is not the fastest*.
+
+```bash
+tornado-perf compare --project <id> --target java --target opencl:1:1 --target ptx:0:0
+```
+
+With small inputs (try `MatMul 128 20`), the CPU or even plain Java often wins. With larger inputs
+(`MatMul 2048 20`), the GPU pulls ahead.
+
+## 4. Drill down on the best device
+
+Add the vendor profiler for that device (**System** shows what is available):
+
+- Nsight Systems for NVIDIA with PTX;
+- VTune for Intel GPUs and CPUs;
+- RGP, rocprofv3 or uProf for AMD.
+
+Add **JFR** for the Java side. In the session, **Device kernels** lists the kernels measured by
+the vendor tool. **Correlation** joins TornadoVM tasks, device kernels and Java methods. **Open**
+on an artifact opens the report in the vendor's own GUI.
+
+## 5. Change the code, re-run, compare
+
+MatMul's default `--transfers=every` copies the input matrices to the device in every execution.
+The advisor reports *Data transfers dominate* and suggests `DataTransferMode.FIRST_EXECUTION`.
+
+1. Change the application argument to `--transfers=once`. In your own code, apply the fix
+   shown in the finding.
+2. Press **Re-run** on the session.
+3. Open **Before/after**. It shows the change in wall time, kernel, copy-in/out and dispatch time,
+   and kernel time per task. It also says whether the difference is larger than the measurement
+   noise.
+
+```bash
+tornado-perf rerun <session-id>
+```
+
+```bash
+tornado-perf diff <before-session> latest
+```
+
+**Copy for TornadoInsight** on a finding copies a structured description of the problem (evidence,
+affected Java methods, suggested change, example code). TornadoInsight's LLM-assisted
+transformation can use it as input. Re-run afterwards to verify the change.
+
+## 6. Automate it
+
+Everything is available as JSON for scripts and CI (see [CLI_CONTRACT.md](CLI_CONTRACT.md)). For
+example, this fails a CI job when wall time grows by more than 5% against a baseline run:
+
+```bash
+tornado-perf diff <baseline-session> latest --fail-above 0.05
+```

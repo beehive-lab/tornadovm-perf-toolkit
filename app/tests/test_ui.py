@@ -73,11 +73,17 @@ def page(api, tmp_path):
 
 
 def nav(page, label):
-    page.get_by_role("button", name=label, exact=True).first.click()
+    page.locator(f"#nav button:text-is('{label}')").click()
+
+
+def to_system(page):
+    page.get_by_text("Get started", exact=True).first.wait_for()
+    nav(page, "System")
+    page.get_by_text("Execution targets").wait_for()
 
 
 def test_system_view(page):
-    page.get_by_text("Execution targets").wait_for()
+    to_system(page)
     assert page.get_by_text("PTX 2:0 · NVIDIA GeForce RTX 3070").count() >= 1
     assert page.locator(".badge.b-not_installed").count() >= 1  # vendor tools absent in CI
     page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-system.png"), full_page=True)
@@ -85,7 +91,7 @@ def test_system_view(page):
 
 
 def test_run_compare_and_sessions(page, api):
-    page.get_by_text("Execution targets").wait_for()
+    to_system(page)
     nav(page, "Run")
     page.get_by_text("Application", exact=True).wait_for()
     page.locator("label.field:has-text('Main class') input").fill("demo.Main")
@@ -94,10 +100,10 @@ def test_run_compare_and_sessions(page, api):
     page.locator("label.check:has-text('PTX 2:0') input").check()
     page.locator("label.check:has-text('Plain Java') input").check()
     page.locator("label.check:has-text('TornadoVM bytecode log') input").check()
-    page.get_by_role("button", name="Start").click()
+    page.get_by_role("button", name="Start comparison").click()
     page.get_by_role("button", name="Open comparison").wait_for(timeout=60_000)
     page.get_by_role("button", name="Open comparison").click()
-    page.get_by_text("Observations").wait_for()
+    page.get_by_text("Findings per device").wait_for()
     page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-compare.png"), full_page=True)
     assert "Fastest target" in page.inner_text("main"), page.inner_text("main")[:3000]
     page.locator(".plot .main-svg").first.wait_for()
@@ -118,7 +124,7 @@ def test_run_compare_and_sessions(page, api):
 
 
 def test_pulse_and_viz_views(page, api):
-    page.get_by_text("Execution targets").wait_for()
+    to_system(page)
     api._next_path = str(PULSE_LOG)
     nav(page, "TornadoPulse")
     page.get_by_role("button", name="Open log…").click()
@@ -139,7 +145,7 @@ def test_pulse_and_viz_views(page, api):
 
 
 def test_deep_link_opens_imported_session(page, api):
-    page.get_by_text("Execution targets").wait_for()
+    to_system(page)
     session = api.import_into_session(str(PULSE_LOG))["session"]
     url = page.url.split("#")[0]
     page.goto("about:blank")
@@ -148,4 +154,52 @@ def test_deep_link_opens_imported_session(page, api):
     page.get_by_role("button", name="TornadoVM", exact=True).click()
     page.get_by_role("button", name="Open in TornadoPulse").click()
     page.get_by_role("button", name="Execution breakdown").wait_for()
+    assert not page.errors, page.errors
+
+
+def test_start_page_example_project_findings_and_rerun(page, api):
+    page.get_by_text("Get started", exact=True).first.wait_for()
+    assert page.locator("ol.steps > li").count() == 6
+    page.get_by_role("button", name="Use the MatMul example").click()
+    page.get_by_text("manual project").first.wait_for()
+    assert page.locator("label.field:has-text('Main class') input").input_value() == "MatMul"
+    assert page.locator(".tag-list input").first.is_checked()  # s0.t0 preselected
+    page.locator("label.check:has-text('PTX 2:0') input").check()
+    for other in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:1", "OPENCL 1:2", "Plain Java"):
+        box = page.locator(f"label.check:has-text('{other}') input")
+        if box.is_checked():
+            box.uncheck()
+    page.locator("label.field:has-text('Measured repetitions') input").fill("2")
+    page.get_by_role("button", name="Start", exact=True).click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    assert "⏱" in page.locator(".badge[title='Elapsed time']").inner_text()
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Findings").click()
+    page.locator(".finding").first.wait_for()
+    assert page.get_by_role("button", name="Copy for TornadoInsight").count() >= 1
+    page.get_by_role("button", name="Before/after").click()
+    page.get_by_text("No earlier run").wait_for()
+    page.get_by_role("button", name="Re-run").click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Before/after").click()
+    page.get_by_text("Kernel time per task").wait_for()
+    project = api.list_projects()["projects"][0]
+    assert "s0.t0" in project["known_tasks"]
+    assert not page.errors, page.errors
+
+
+def test_theme_switch(page):
+    page.get_by_text("Get started", exact=True).first.wait_for()
+    bg = lambda: page.evaluate("getComputedStyle(document.body).backgroundColor")
+    page.locator("#theme-switch button[data-theme='dark']").click()
+    page.get_by_text("Get started", exact=True).first.wait_for()
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    assert bg() == "rgb(23, 21, 26)"  # TornadoVM Black
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-start-dark.png"), full_page=True)
+    page.locator("#theme-switch button[data-theme='light']").click()
+    assert bg() == "rgb(244, 243, 245)"
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-start-light.png"), full_page=True)
+    page.reload()
+    assert page.evaluate("document.documentElement.dataset.theme") == "light"  # remembered
     assert not page.errors, page.errors

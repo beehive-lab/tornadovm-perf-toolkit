@@ -25,4 +25,4 @@ tornadovm-perf-toolkit = "tornadovm_perf_toolkit.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tornadovm_perf_toolkit = ["web/*"]
+tornadovm_perf_toolkit = ["web/*", "examples/*"]

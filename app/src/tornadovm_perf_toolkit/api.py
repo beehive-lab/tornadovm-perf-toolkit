@@ -20,7 +20,9 @@ from pathlib import Path
 import plotly.graph_objects as go
 
 from tornado_perf_core.adapters import ADAPTERS, Artifact
-from tornado_perf_core.comparison import compare
+from tornado_perf_core.advisor import advise_session
+from tornado_perf_core.comparison import compare, diff
+from tornado_perf_core.projects import Project, ProjectStore, detect, previous_run
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
@@ -36,10 +38,22 @@ IS_WINDOWS = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 
 
+# Chart palette: validated for colour-vision deficiencies on both surfaces, slot 1 = TornadoVM purple.
+CHART_COLORWAY = ["#7A5CC0", "#1F9E8F", "#B87A0A", "#D0506A", "#3B7DD8", "#5E9C2E"]
+CHART_THEME = {
+    "light": {"text": "#17151A", "muted": "#5E5866", "grid": "#E6E5E7"},
+    "dark": {"text": "#F1EFF3", "muted": "#B3A9BF", "grid": "#3A3442"},
+}
+
+
 def _fig(fig: go.Figure, theme: str) -> dict:
+    t = CHART_THEME["dark" if theme == "dark" else "light"]
     fig.update_layout(template="plotly_dark" if theme == "dark" else "plotly_white",
-                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=CHART_COLORWAY,
+                      font=dict(family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color=t["text"]),
                       margin=dict(l=50, r=20, t=50, b=50), autosize=True)
+    fig.update_xaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
+    fig.update_yaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
     fig.layout.width = fig.layout.height = None
     return json.loads(fig.to_json())
 
@@ -66,6 +80,7 @@ class Api:
         self._lock = threading.Lock()
         self._env: Environment | None = None
         self._store = SessionStore(self._settings.sessions_path)
+        self._projects = ProjectStore(self._settings.projects_path)
         self._runner = Runner(self._store)
         self._window = None  # set by main.py; used for native file dialogs
         self._profiles: dict[str, ProfileData] = {}
@@ -100,6 +115,7 @@ class Api:
         self._settings.update({k: v for k, v in data.items() if k != "sessions_path"})
         self._settings.save(self._settings_file)
         self._store = SessionStore(self._settings.sessions_path)
+        self._projects = ProjectStore(self._settings.projects_path)
         self._runner = Runner(self._store)
         return self.get_system(refresh=True)
 
@@ -175,12 +191,112 @@ class Api:
         if handle and handle.child:
             log = list(handle.child.log[-200:])
         children = [self._store.get(c).to_dict() for c in session.children]
+        if handle is None and session.project:
+            self._learn(session)
         return {"session": session.to_dict(), "running": handle is not None, "log": log, "children": children}
+
+    def _learn(self, session) -> None:
+        try:
+            project = self._projects.get(session.project)
+        except FileNotFoundError:
+            return
+        for s in [session, *[self._store.get(c) for c in session.children]]:
+            project = self._projects.learn_tasks(project, s)
 
     @safe
     def cancel_run(self, session_id: str) -> dict:
         self._runner.cancel(session_id)
         return {"ok": True}
+
+    @safe
+    def rerun(self, session_id: str, overrides: dict | None = None) -> dict:
+        session = self._runner.rerun(self._environment(), session_id, overrides or {})
+        return {"session": session.id, "kind": session.kind}
+
+    # -- projects --------------------------------------------------------------------------------
+
+    @safe
+    def list_projects(self) -> dict:
+        return {"projects": [p.to_dict() for p in self._projects.list()]}
+
+    @safe
+    def get_project(self, project_id: str) -> dict:
+        project = self._projects.get(project_id)
+        history = self._projects.history(project_id, self._store)
+        return {"project": project.to_dict(),
+                "history": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "created": s.created,
+                             "target": s.target.get("label", ""), "wall_time_s": s.wall_time_s,
+                             "wall_time_cv": s.wall_time_cv} for s in history]}
+
+    @safe
+    def create_project(self, path: str, name: str = "") -> dict:
+        project = detect(path)
+        if name:
+            project.name = name
+        return {"project": self._projects.save(project).to_dict()}
+
+    @safe
+    def save_project(self, data: dict) -> dict:
+        project = Project.from_dict(data)
+        return {"project": self._projects.save(project).to_dict()}
+
+    @safe
+    def delete_project(self, project_id: str) -> dict:
+        self._projects.delete(project_id)
+        return {"ok": True}
+
+    @safe
+    def examples(self) -> dict:
+        from importlib import resources
+        folder = resources.files(__package__).joinpath("examples")
+        return {"profile": str(folder / "sample-profile.json"), "bytecodes": str(folder / "sample-bytecodes.log"),
+                "matmul": str(folder / "MatMul.java")}
+
+    @safe
+    def create_example_project(self) -> dict:
+        """Copy MatMul.java to the user's data folder, try to compile it, and create a project for it."""
+        import shutil
+        from importlib import resources
+        env = self._environment()
+        dest = self._settings.projects_path.parent / "examples" / "matmul"
+        (dest / "classes").mkdir(parents=True, exist_ok=True)
+        src = dest / "MatMul.java"
+        src.write_bytes(resources.files(__package__).joinpath("examples/MatMul.java").read_bytes())
+        notes = []
+        api_jars = []
+        if env.tornado.sdk:
+            api_jars = sorted(Path(env.tornado.sdk).rglob("tornado-api*.jar"))
+        javac = shutil.which("javac", path=str(Path(env.jdk.home) / "bin")) if env.jdk.home else shutil.which("javac")
+        compile_cmd = ["javac", "-cp", str(api_jars[0]) if api_jars else "<TornadoVM>/tornado-api.jar",
+                       "-d", str(dest / "classes"), str(src)]
+        if javac and api_jars:
+            from tornado_perf_core.env.command import run
+            res = run([javac, *compile_cmd[1:]], timeout=180)
+            notes.append("Compiled MatMul.java." if res.ok else "Compilation failed: " + res.output[-400:])
+        else:
+            notes.append("Compile it before running: " + " ".join(compile_cmd))
+        cfg = RunConfig(name="MatMul example", classpath=str(dest / "classes"), main_class="MatMul",
+                        app_args=["1024", "20"], device_tasks=["s0.t0"], baseline_args=["--sequential"],
+                        repetitions=3, warmup_runs=1, working_dir=str(dest))
+        from dataclasses import asdict
+        project = Project(id="", name="MatMul example", source="manual", folder=str(dest), config=asdict(cfg),
+                          main_classes=["MatMul"], known_tasks=["s0.t0"], notes=notes)
+        return {"project": self._projects.save(project).to_dict()}
+
+    # -- advice and before/after ---------------------------------------------------------------
+
+    @safe
+    def advise(self, session_id: str) -> dict:
+        return advise_session(self._store, session_id)
+
+    @safe
+    def get_diff(self, session_id: str, before_id: str = "") -> dict:
+        after = self._store.get(session_id)
+        before = self._store.get(before_id) if before_id else previous_run(self._store, after)
+        if before is None:
+            return {"diff": None}
+        return {"diff": diff(before, after), "before": {"id": before.id, "created": before.created,
+                                                        "name": before.name}}
 
     # -- sessions --------------------------------------------------------------------------------
 
@@ -188,6 +304,7 @@ class Api:
     def list_sessions(self) -> dict:
         return {"sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "created": s.created,
                               "target": s.target.get("label", ""), "tools": s.tools, "parent": s.parent,
+                              "project": s.project,
                               "wall_time_s": s.wall_time_s} for s in self._store.list()],
                 "folder": str(self._store.root)}
 
@@ -236,18 +353,19 @@ class Api:
         rows = result["rows"]
         labels = [r["label"] for r in rows]
         fig = go.Figure()
-        for key, name, color in (("kernel_time_ns", "Kernel", "#1f77b4"), ("copy_in_time_ns", "Copy-In", "#2ca02c"),
-                                 ("copy_out_time_ns", "Copy-Out", "#d62728"),
-                                 ("dispatch_time_ns", "Dispatch", "#ff7f0e"),
-                                 ("compile_time_ns", "Compilation", "#9467bd"),
-                                 ("other_time_ns", "Other TornadoVM", "#8c8c8c")):
+        for (key, name), color in zip((("kernel_time_ns", "Kernel"), ("copy_in_time_ns", "Copy-In"),
+                                       ("copy_out_time_ns", "Copy-Out"), ("dispatch_time_ns", "Dispatch"),
+                                       ("compile_time_ns", "Compilation"), ("other_time_ns", "Other TornadoVM")),
+                                      CHART_COLORWAY):
             fig.add_bar(name=name, x=labels, y=[convert_time(r[key] or 0, "ms") for r in rows], marker_color=color)
         fig.update_layout(barmode="stack", title="TornadoVM time (ms)", yaxis_title="ms")
-        wall = go.Figure(go.Bar(x=labels, y=[r["wall_time_s"] or 0 for r in rows], marker_color="#3b82f6",
+        wall = go.Figure(go.Bar(x=labels, y=[r["wall_time_s"] or 0 for r in rows], marker_color=CHART_COLORWAY[0],
                                 text=[f"{r['speedup']:.2f}x" if r["speedup"] else "" for r in rows],
                                 textposition="outside"))
         wall.update_layout(title="Wall time (s), label = speedup vs. Java", yaxis_title="s")
         result["figures"] = {"breakdown": _fig(fig, theme), "wall": _fig(wall, theme)}
+        if len(session_ids) == 1:
+            result["advice"] = advise_session(self._store, session_ids[0])
         return result
 
     # -- TornadoPulse / TornadoViz views ------------------------------------------------------

@@ -5,7 +5,20 @@
 
 const state = { view: "system", system: null, runConfig: null, pulse: null, viz: null, polling: null,
                 selectedSession: null, compareSel: new Set() };
-const theme = () => (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+// Theme: "auto" follows the OS; "light"/"dark" are stamped on <html data-theme> and remembered.
+function themeChoice() { try { return localStorage.getItem("theme") || "auto"; } catch (e) { return "auto"; } }
+const theme = () => {
+  const stamped = document.documentElement.dataset.theme;
+  if (stamped === "light" || stamped === "dark") return stamped;
+  return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+};
+function setTheme(choice) {
+  try { localStorage.setItem("theme", choice); } catch (e) { /* ignore */ }
+  if (choice === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = choice;
+  document.querySelectorAll("#theme-switch button").forEach((b) => b.classList.toggle("active", b.dataset.theme === choice));
+  go(state.view, state.viewArg);  // charts are themed on the Python side: redraw
+}
 const main = () => document.getElementById("main");
 
 // ---------- helpers ---------------------------------------------------------------------------
@@ -99,11 +112,12 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 
 // ---------- navigation ------------------------------------------------------------------------
 
-const views = { system: viewSystem, run: viewRun, sessions: viewSessions, compare: viewCompare,
+const views = { start: viewStart, system: viewSystem, run: viewRun, sessions: viewSessions, compare: viewCompare,
                 pulse: viewPulse, viz: viewViz, settings: viewSettings };
 
 function go(view, arg) {
   state.view = view;
+  state.viewArg = arg;
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   if (state.polling && view !== "run") { clearInterval(state.polling); state.polling = null; }
   main().replaceChildren(el("div", { class: "loading" }, "Loading…"));
@@ -115,6 +129,52 @@ function go(view, arg) {
 async function system(refresh = false) {
   if (!state.system || refresh) state.system = await call("get_system", refresh);
   return state.system;
+}
+
+// ---------- Get started -----------------------------------------------------------------------
+
+async function viewStart() {
+  try { localStorage.setItem("seenStart", "1"); } catch (e) { /* ignore */ }
+  const sys = await system();
+  const tv = sys.environment.tornado;
+  const ready = (id) => (sys.tools.find((c) => c.id === id) || {}).state;
+  const vendor = sys.tools.filter((c) => c.layer === "device" && (c.state === "ready" || c.state === "partial")).map((c) => c.name);
+  const step = (title, body, ...buttons) => el("li", {}, el("div", {}, el("h3", {}, title), el("p", { class: "muted" }, body),
+    el("div", { class: "row" }, ...buttons)));
+  const openSample = async (view) => { const ex = await call("examples");
+    if (view === "pulse") { state.pulse = { path: ex.profile }; go("pulse"); } else { state.viz = { path: ex.bytecodes }; go("viz"); } };
+  main().replaceChildren(
+    el("h1", {}, "Get started"),
+    el("p", { class: "sub" }, "The everyday loop: measure → find the bottleneck → change the code → re-run → compare. "
+      + "Follow the steps with the bundled MatMul example, or with your own project."),
+    el("div", { class: "card", style: "margin-bottom:16px" }, el("h3", {}, "This machine"),
+      el("dl", { class: "kv" },
+        el("dt", {}, "TornadoVM"), el("dd", {}, tv.found ? `${tv.version || "found"} · ${tv.targets.length} device(s): ${tv.backends.join(", ")}` : "not found — set it in Settings"),
+        el("dt", {}, "Vendor profilers"), el("dd", {}, vendor.length ? vendor.join(", ") : "none detected (optional)"),
+        el("dt", {}, "JFR"), el("dd", {}, ready("jfr") === "ready" ? "available" : "not available"))),
+    el("ol", { class: "steps" },
+      step("No TornadoVM yet? Look at sample results",
+        "Open a recorded TornadoVM profile and bytecode log to see what the analyzers show.",
+        el("button", { class: "btn", onclick: () => openSample("pulse") }, "Sample profile in TornadoPulse"),
+        el("button", { class: "btn", onclick: () => openSample("viz") }, "Sample bytecodes in TornadoViz")),
+      step("Create a project",
+        "Point to your Maven or Gradle project, a runnable JAR, or start with the MatMul example (it is compiled for you when TornadoVM and a JDK are found).",
+        el("button", { class: "btn primary", onclick: async () => { const r = await call("create_example_project");
+          toast(r.project.notes.join(" "), "info"); go("run", { project: r.project.id }); } }, "Use the MatMul example"),
+        el("button", { class: "btn", onclick: () => go("run") }, "My own project")),
+      step("First run: did it run on the accelerator?",
+        "Pick your GPU and the TornadoVM profiler and bytecode log. The session shows the device used, the time breakdown and the tasks; the Findings tab flags a fallback to plain Java.",
+        el("button", { class: "btn", onclick: () => go("run") }, "Go to Run")),
+      step("Compare devices: where should it run?",
+        "Select plain Java, the multi-core CPU and each GPU. The comparison shows speedups, where the time goes on each device, and findings such as “problem too small for the GPU”.",
+        el("button", { class: "btn", onclick: () => go("run", { targets: "all" }) }, "Compare all devices")),
+      step("Drill down on the best device",
+        vendor.length ? `Add ${vendor.join(" or ")} for kernel-level detail, and JFR for the Java side. The Correlation tab joins TornadoVM tasks, device kernels and Java methods.`
+          : "Install a vendor profiler (see System) for kernel-level detail; add JFR for the Java side.",
+        el("button", { class: "btn", onclick: () => go("system") }, "Profilers on this machine")),
+      step("Change the code, re-run, compare",
+        "Apply a fix from the Findings tab (with MatMul: change the argument --transfers=every to --transfers=once), press Re-run and open Before/after. “Copy for TornadoInsight” hands a finding to its LLM-assisted code transformation.",
+        el("button", { class: "btn", onclick: () => go("sessions") }, "Sessions"))));
 }
 
 // ---------- System ----------------------------------------------------------------------------
@@ -176,28 +236,72 @@ async function viewSystem(refresh) {
 function defaultRunConfig() {
   return { name: "my-app", mode: "classpath", classpath: "", main_class: "", jar: "", module: "", command: "",
            app_args: [], args_style: "params", jvm_options: [], device_tasks: [], baseline_args: [],
-           working_dir: "", env: {}, timeout_s: 3600, combine_passes: false, tool_options: {} };
+           working_dir: "", env: {}, timeout_s: 3600, combine_passes: false, tool_options: {},
+           repetitions: 1, warmup_runs: 0, project: "" };
 }
 
-async function viewRun(sessionId) {
+async function viewRun(arg) {
   const sys = await system();
-  if (!state.runConfig) {
-    try { state.runConfig = JSON.parse(localStorage.getItem("runConfig")) || defaultRunConfig(); }
+  const sessionId = typeof arg === "string" ? arg : null;
+  const opts = typeof arg === "object" && arg ? arg : {};
+  const projects = (await call("list_projects")).projects;
+  if (opts.project !== undefined) state.projectId = opts.project;
+  if (state.projectId === undefined) {
+    try { state.projectId = localStorage.getItem("projectId") || ""; } catch (e) { state.projectId = ""; }
+  }
+  let project = projects.find((p) => p.id === state.projectId) || null;
+  if (!project) state.projectId = "";
+  if (project) {
+    state.runConfig = { ...defaultRunConfig(), ...project.config, project: project.id };
+  } else if (!state.runConfig || state.runConfig.project) {
+    try { state.runConfig = { ...defaultRunConfig(), ...(JSON.parse(localStorage.getItem("runConfig")) || {}), project: "" }; }
     catch (e) { state.runConfig = defaultRunConfig(); }
   }
   const cfg = state.runConfig;
-  const save = () => { try { localStorage.setItem("runConfig", JSON.stringify(cfg)); } catch (e) { /* ignore */ } };
+  const save = () => { try { localStorage.setItem("runConfig", JSON.stringify(cfg)); localStorage.setItem("projectId", state.projectId); } catch (e) { /* ignore */ } };
   const text = (key, ph) => { const i = el("input", { type: "text", value: cfg[key] || "", placeholder: ph || "" });
     i.addEventListener("input", () => { cfg[key] = i.value; save(); }); return i; };
   const list = (key, ph) => { const i = el("input", { type: "text", value: joinArgs(cfg[key]), placeholder: ph || "" });
     i.addEventListener("input", () => { cfg[key] = splitArgs(i.value); save(); }); return i; };
+  const num = (key, min) => { const i = el("input", { type: "text", inputmode: "numeric", value: String(cfg[key] ?? min) });
+    i.addEventListener("input", () => { const v = parseInt(i.value, 10); cfg[key] = Number.isFinite(v) && v >= min ? v : min; save(); }); return i; };
+
+  // --- project picker ---
+  const pick = el("select", {}, el("option", { value: "" }, "— no project (ad-hoc run) —"),
+    projects.map((p) => el("option", { value: p.id, selected: p.id === state.projectId }, `${p.name} (${p.source})`)));
+  pick.addEventListener("change", () => { state.projectId = pick.value; try { localStorage.setItem("projectId", pick.value); } catch (e) { /* ignore */ } go("run"); });
+  const createFrom = async (kind) => {
+    const p = await call("choose_path", kind);
+    if (!p.path) return;
+    toast("Reading the project (Maven/Gradle may take a moment)…", "info");
+    const res = await call("create_project", p.path);
+    state.projectId = res.project.id; go("run");
+  };
+  const projectCard = el("div", { class: "card", style: "margin-bottom:12px" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, "Project"),
+      el("div", { class: "row" },
+        el("button", { class: "btn", onclick: () => createFrom("folder") }, "New from folder…"),
+        el("button", { class: "btn", onclick: () => createFrom("file") }, "New from JAR…"),
+        el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
+          state.projectId = r.project.id; go("run"); } }, "MatMul example"))),
+    pick,
+    project ? el("div", { class: "small muted", style: "margin-top:6px" },
+      `${project.source} project${project.folder ? " · " + project.folder : ""}`,
+      project.notes.length ? el("ul", {}, project.notes.map((n) => el("li", {}, n))) : null,
+      el("div", { class: "row", style: "margin-top:6px" },
+        el("button", { class: "btn", onclick: () => go("sessions", { project: project.id }) }, "History"),
+        el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this project? Its sessions are kept.")) {
+          await call("delete_project", project.id); state.projectId = ""; go("run"); } } }, "Delete project"))) : null);
 
   const modeFields = el("div");
   const renderMode = () => {
     const m = cfg.mode;
+    const mainSel = project && project.main_classes.length > 1 ? (() => {
+      const sel = el("select", {}, project.main_classes.map((c) => el("option", { value: c, selected: c === cfg.main_class }, c)));
+      sel.addEventListener("change", () => { cfg.main_class = sel.value; save(); }); return sel; })() : text("main_class", "com.example.Main");
     modeFields.replaceChildren(
       m === "classpath" ? el("div", { class: "form-grid" }, field("Classpath", text("classpath", "app.jar:lib/*")),
-        field("Main class", text("main_class", "com.example.Main"))) : null,
+        field("Main class", mainSel)) : null,
       m === "jar" ? field("JAR file", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })) : null,
       m === "module" ? field("Module/main class", text("module", "tornado.examples/uk.ac...MatrixMultiplication2D")) : null,
       m === "command" ? field("Command", text("command", "./run.sh {tornado_flags} --device {device}"),
@@ -211,10 +315,26 @@ async function viewRun(sessionId) {
     el("option", { value: "positional", selected: cfg.args_style === "positional" }, "positional"));
   argsStyle.addEventListener("change", () => { cfg.args_style = argsStyle.value; save(); });
 
+  // --- tasks: learned from earlier runs, or typed ---
+  const known = [...new Set([...(project ? project.known_tasks : []), ...(cfg.device_tasks || [])])];
+  const taskBox = el("div", {},
+    known.length ? el("div", { class: "tag-list" }, known.map((t) => {
+      const cb = el("input", { type: "checkbox", checked: (cfg.device_tasks || []).includes(t) });
+      cb.addEventListener("change", () => { const set = new Set(cfg.device_tasks || []);
+        cb.checked ? set.add(t) : set.delete(t); cfg.device_tasks = [...set]; save(); });
+      return el("label", {}, cb, el("span", { class: "mono" }, t)); })) : null,
+    el("div", { class: "small muted", style: "margin-top:4px" }, known.length
+      ? "Tasks found in earlier runs. Checked tasks get -D<graph.task>.device=<driver:device>."
+      : "No tasks known yet: run once with the TornadoVM profiler and they appear here. You can also type graph.task names:"),
+    list("device_tasks", "s0.t0 s0.t1"));
+
   const targets = sys.environment.targets;
-  const selTargets = new Set(JSON.parse(localStorage.getItem("runTargets") || "[]").filter((k) => targets.some((t) => t.key === k)));
-  if (!selTargets.size && targets.length) selTargets.add(targets[0].key);
-  const selTools = new Set(JSON.parse(localStorage.getItem("runTools") || '["tornado-profiler"]'));
+  let stored = []; try { stored = JSON.parse(localStorage.getItem("runTargets") || "[]"); } catch (e) { stored = []; }
+  const selTargets = new Set(opts.targets === "all" ? targets.filter((t) => t.device_type !== "fpga").map((t) => t.key)
+    : stored.filter((k) => targets.some((t) => t.key === k)));
+  if (!selTargets.size && targets.length) selTargets.add((targets.find((t) => t.is_default) || targets[0]).key);
+  let storedTools = ["tornado-profiler"]; try { storedTools = JSON.parse(localStorage.getItem("runTools") || '["tornado-profiler"]'); } catch (e) { /* ignore */ }
+  const selTools = new Set(storedTools);
   const toolBox = el("div");
   const persistSel = () => { try { localStorage.setItem("runTargets", JSON.stringify([...selTargets]));
     localStorage.setItem("runTools", JSON.stringify([...selTools])); } catch (e) { /* ignore */ } };
@@ -249,21 +369,27 @@ async function viewRun(sessionId) {
     return el("label", { class: "check" }, cb, el("div", {}, t.label,
       el("div", { class: "small muted" }, `${t.vendor} ${t.device_type}${t.runtime ? " · " + t.runtime : ""}`)));
   }));
-  renderTools(); renderManual();
+  renderTools(); renderManual(); persistSel();
 
   const status = el("div");
   const startBtn = el("button", { class: "btn primary", onclick: async () => {
     if (!selTargets.size) return toast("Choose at least one target.");
     startBtn.disabled = true;
     try {
+      if (project) {
+        const { project: _p, ...config } = cfg;
+        await call("save_project", { ...project, config: { ...config, project: project.id } });
+      }
       const res = await call("start_run", cfg, [...selTargets], [...selTools]);
       watchRun(res.session, status);
     } catch (e) { /* toast shown */ } finally { startBtn.disabled = false; }
-  } }, "Start");
+  } }, selTargets.size > 1 ? "Start comparison" : "Start");
+  targetBox.addEventListener("change", () => { startBtn.textContent = selTargets.size > 1 ? "Start comparison" : "Start"; });
 
   main().replaceChildren(
     el("h1", {}, "Run"),
     el("p", { class: "sub" }, "Launch a TornadoVM application under the selected tools. Several targets = device comparison (runs one after another)."),
+    projectCard,
     el("div", { class: "split" },
       el("div", {},
         el("div", { class: "card" }, el("h3", {}, "Targets"), targetBox,
@@ -278,8 +404,10 @@ async function viewRun(sessionId) {
         el("div", { class: "form-grid" },
           field("Application arguments", list("app_args", "1024 --iterations 10"), "Use {device} to pass the device id"),
           field("Argument style", argsStyle)),
-        field("Tasks to place on the target device", list("device_tasks", "s0.t0 s0.t1"),
-          "graph.task names; adds -D<graph.task>.device=<driver:device>. Leave empty if the app selects the device itself."),
+        field("Tasks to place on the target device", taskBox),
+        el("div", { class: "form-grid" },
+          field("Measured repetitions", num("repetitions", 1), "Wall time is the median; 3–5 shows the noise"),
+          field("Warm-up launches", num("warmup_runs", 0), "Not measured")),
         field("JVM options", list("jvm_options", "-Xmx8g")),
         field("Baseline (plain Java) extra arguments", list("baseline_args", "--sequential")),
         field("Working directory", pathInput(cfg.working_dir, "folder", (v) => { cfg.working_dir = v; save(); })),
@@ -289,18 +417,25 @@ async function viewRun(sessionId) {
   if (sessionId) watchRun(sessionId, status);
 }
 
+const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+
 function watchRun(sessionId, container) {
   if (state.polling) clearInterval(state.polling);
   const log = el("div", { class: "log" });
   const head = el("div", { class: "row" });
+  const clock = el("span", { class: "badge b-off", title: "Elapsed time" }, "⏱ 00:00");
   container.replaceChildren(head, log);
+  let started = null;
   const tick = async () => {
     let res;
     try { res = await call("run_status", sessionId); } catch (e) { clearInterval(state.polling); return; }
     const s = res.session;
+    started = started || Date.parse(s.created) || Date.now();
+    if (res.running) clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
-    head.replaceChildren(el("strong", {}, s.name), badge(s.status), cancel,
-      !res.running ? el("button", { class: "btn", onclick: () => go(s.kind === "comparison" ? "compare" : "sessions", s.id) },
+    head.replaceChildren(el("strong", {}, s.name), badge(s.status), clock, cancel,
+      !res.running ? el("button", { class: "btn primary", onclick: () => go(s.kind === "comparison" ? "compare" : "sessions", s.id) },
         s.kind === "comparison" ? "Open comparison" : "Open session") : null,
       res.children.length ? el("span", { class: "small muted" }, res.children.map((c) => `${c.target.label}: ${c.status}`).join(" · ")) : null);
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -314,17 +449,21 @@ function watchRun(sessionId, container) {
 
 // ---------- Sessions --------------------------------------------------------------------------
 
-async function viewSessions(selected) {
+async function viewSessions(arg) {
+  const selected = typeof arg === "string" ? arg : null;
+  const projectFilter = arg && typeof arg === "object" ? arg.project : "";
   const res = await call("list_sessions");
   const detail = el("div");
-  const items = res.sessions.filter((s) => !s.parent);
+  const items = res.sessions.filter((s) => !s.parent && (!projectFilter || s.project === projectFilter));
   const listBox = el("div", { class: "card", style: "padding:0" }, items.length ? items.map((s) =>
     el("div", { class: "list-item", onclick: () => showSession(s.id, detail) },
       el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, `${s.created} · ${s.kind}`)),
       badge(s.status))) : el("div", { class: "empty" }, "No sessions yet. Start one on the Run page or import a file."));
   main().replaceChildren(
     el("div", { class: "row", style: "justify-content:space-between" },
-      el("div", {}, el("h1", {}, "Sessions"), el("p", { class: "sub" }, `Stored in ${res.folder}`)),
+      el("div", {}, el("h1", {}, projectFilter ? "Project history" : "Sessions"),
+        el("p", { class: "sub" }, projectFilter ? "Runs of this project, newest first. Open one to see its findings and the change since the previous run."
+          : `Stored in ${res.folder}`)),
       el("div", { class: "row" },
         el("button", { class: "btn", onclick: async () => {
           const p = await call("choose_path", "file");
@@ -402,11 +541,83 @@ async function showSession(id, container) {
     corr.unmatched_device_kernels.length ? el("div", {}, el("h3", { style: "margin-top:14px" }, "Other device kernels"),
       table(corr.unmatched_device_kernels, [{ key: "name", label: "Kernel" }, { key: "tool", label: "Tool" },
         { key: "time_ns", label: "Time", render: (r) => fmtNs(r.time_ns) }])) : null) });
+  if (s.kind === "run" && s.status !== "running") {
+    sections.splice(1, 0, { label: "Findings", render: () => {
+      const box = el("div", { class: "loading" }, "Analyzing…");
+      call("advise", id).then((a) => box.replaceWith(renderAdvice(a, id))).catch(() => box.remove());
+      return box; } });
+    sections.splice(2, 0, { label: "Before/after", render: () => {
+      const box = el("div", { class: "loading" }, "Comparing with the previous run…");
+      call("get_diff", id).then((d) => box.replaceWith(renderDiff(d))).catch(() => box.remove());
+      return box; } });
+  }
   const notes = Object.entries(sum).flatMap(([t, v]) => (v.notes || []).map((n) => `${t}: ${n}`));
+  const rerunBtn = s.kind === "run" ? el("button", { class: "btn primary", onclick: async () => {
+    const r = await call("rerun", id); go("run", r.session); } }, "Re-run") : null;
   container.replaceChildren(el("div", { class: "card" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, s.name), badge(s.status)),
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, s.name),
+      el("div", { class: "row" }, badge(s.status), rerunBtn)),
     notes.length ? el("ul", { class: "small muted" }, notes.map((n) => el("li", {}, n))) : null,
     tabs(sections)));
+}
+
+function renderDiff(d) {
+  if (!d.diff) return el("p", { class: "muted" }, "No earlier run of this project on this device yet. Re-run after a change to see before/after.");
+  const x = d.diff;
+  const cell = (r, k) => (r[k] === null || r[k] === undefined ? "–" : r.unit === "ns" ? fmtNs(r[k]) : `${fmt(r[k], 3)} ${r.unit}`);
+  return el("div", {},
+    el("p", {}, el("strong", {}, x.summary), el("span", { class: "small muted" }, ` (before: ${d.before.created})`),
+      " ", el("button", { class: "btn", onclick: () => go("sessions", d.before.id) }, "Open previous run")),
+    table(x.rows, [{ key: "metric", label: "Metric" }, { key: "b", label: "Before", render: (r) => cell(r, "before") },
+      { key: "a", label: "After", render: (r) => cell(r, "after") },
+      { key: "c", label: "Change", render: (r) => (r.change === null ? "–" : `${r.change > 0 ? "+" : ""}${fmt(100 * r.change, 1)} %`) },
+      { key: "v", label: "", render: (r) => (r.verdict ? badge(r.verdict) : "") }]),
+    x.tasks.length ? el("div", {}, el("h3", { style: "margin-top:14px" }, "Kernel time per task"),
+      table(x.tasks, [{ key: "task", label: "Task" }, { key: "b", label: "Before", render: (r) => fmtNs(r.before) },
+        { key: "a", label: "After", render: (r) => fmtNs(r.after) },
+        { key: "c", label: "Change", render: (r) => (r.change === null ? "–" : `${r.change > 0 ? "+" : ""}${fmt(100 * r.change, 1)} %`) }])) : null);
+}
+
+async function tryIt(sessionId, kind) {
+  if (kind === "repetitions") { const r = await call("rerun", sessionId, { repetitions: 5, warmup_runs: 1 }); return go("run", r.session); }
+  if (kind === "warmup") { const r = await call("rerun", sessionId, { warmup_runs: 2, repetitions: 3 }); return go("run", r.session); }
+  if (kind === "compare-devices") {
+    const res = await call("get_session", sessionId, theme());
+    return go("run", { project: res.session.project || "", targets: "all" });
+  }
+  toast("This experiment is planned for a later version.", "info");
+}
+
+function renderAdvice(advice, sessionId) {
+  const runs = advice.runs || [];
+  const total = runs.reduce((n, r) => n + r.findings.filter((f) => f.severity !== "info").length, 0);
+  const copy = (textValue) => {
+    const done = () => toast("Copied: paste it into TornadoInsight's code transformation or an issue.", "info");
+    if (navigator.clipboard) navigator.clipboard.writeText(textValue).then(done, () => toast("Copy failed."));
+  };
+  return el("div", {},
+    el("p", { class: "muted" }, total ? `${total} finding(s), most important first. Each one shows the numbers behind it and a concrete fix.`
+      : "No bottleneck found by the advisor rules."),
+    ...runs.map((r) => el("div", {},
+      runs.length > 1 ? el("h3", { style: "margin-top:14px" }, r.target) : null,
+      ...r.findings.map((f) => el("div", { class: `finding ${f.severity}` },
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("strong", {}, f.title),
+          el("div", { class: "row" }, f.impact_share ? el("span", { class: "small muted" }, `${fmt(100 * f.impact_share, 0)} % of time`) : null,
+            badge(f.severity))),
+        el("p", {}, f.explanation),
+        el("p", {}, el("strong", {}, "Fix: "), f.fix),
+        f.snippet ? el("pre", {}, f.snippet) : null,
+        Object.keys(f.evidence || {}).length ? el("details", {}, el("summary", { class: "small" }, "Evidence"),
+          el("dl", { class: "kv small" }, Object.entries(f.evidence).flatMap(([k, v]) =>
+            [el("dt", {}, k), el("dd", {}, Array.isArray(v) ? v.join("; ") : typeof v === "number" ? fmt(v, 3) : String(v))]))) : null,
+        f.tasks && f.tasks.length ? el("div", { class: "small muted" }, "Affects: ",
+          [...new Set(f.tasks.map((t) => t.method || t.task))].join(", ")) : null,
+        el("div", { class: "row" },
+          f.try_it ? el("button", { class: "btn", onclick: () => tryIt(r.session, f.try_it.kind) }, `Try it: ${f.try_it.description}`) : null,
+          el("button", { class: "btn", title: "Structured description for TornadoInsight's LLM-assisted code transformation",
+            onclick: () => copy(f.prompt_context) }, "Copy for TornadoInsight"),
+          f.docs ? el("button", { class: "btn", onclick: () => call("open_path", f.docs) }, "Docs") : null))))));
 }
 
 // ---------- Compare ---------------------------------------------------------------------------
@@ -443,7 +654,8 @@ async function viewCompare(selected) {
         h.action ? el("span", { class: "small muted" }, ` → profile with ${state.system ? (state.system.tool_names[h.action] || h.action) : h.action}`) : null))
         : el("p", { class: "muted" }, "No observations.")),
       el("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
-        el("div", { class: "card" }, plot(r.figures.wall)), el("div", { class: "card" }, plot(r.figures.breakdown))));
+        el("div", { class: "card" }, plot(r.figures.wall)), el("div", { class: "card" }, plot(r.figures.breakdown))),
+      r.advice ? el("div", {}, el("h2", {}, "Findings per device"), renderAdvice(r.advice)) : null);
   }
   main().replaceChildren(el("h1", {}, "Compare devices"),
     el("p", { class: "sub" }, "The same Java application on plain Java, the multi-core CPU and each GPU: where should it run, and why?"),
@@ -564,10 +776,17 @@ async function viewSettings() {
 
 function boot() {
   document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
+  document.querySelectorAll("#theme-switch button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.theme === themeChoice());
+    b.addEventListener("click", () => setTheme(b.dataset.theme));
+  });
+  if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (themeChoice() === "auto") go(state.view, state.viewArg); });
   document.getElementById("foot").textContent = "Apache-2.0 · runs locally, no server";
   // Deep link from the command line (e.g. TornadoInsight): index.html#sessions=<id>
   const m = /^#(sessions|compare)=([\w.-]+)$/.exec(location.hash);
-  if (m) go(m[1], m[2]); else go("system");
+  let seen = false; try { seen = localStorage.getItem("seenStart") === "1"; } catch (e) { /* ignore */ }
+  if (m) go(m[1], m[2]); else go(seen ? "system" : "start");
 }
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener("pywebviewready", boot, { once: true });

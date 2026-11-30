@@ -16,6 +16,12 @@ profilers, and brings the results together in one place.
   then reports speedups, a time breakdown (kernel, transfers, dispatch, compilation), first-run vs.
   warm-run cost, and hints on what to do next.
 - **Correlation:** joins TornadoVM tasks, device kernels and Java host methods into one per-task view.
+- **Projects and the everyday loop:** create a project from a Maven/Gradle folder or a JAR, run it
+  with repetitions and warm-up, re-run after a change, and see a before/after comparison.
+- **Optimization advisor:** ranked findings (fallback to Java, transfers dominating, problem too small
+  for the GPU, kernels recompiled in a loop, wrong default device, GC pressure, ...). Each finding
+  includes its evidence and a concrete fix, and can be handed to TornadoInsight's LLM-assisted code
+  transformation.
 
 The app is a native window. It runs locally, opens no network port and starts no web server.
 TornadoInsight (the IDE plugin) remains a separate project and can hand results to the app
@@ -30,7 +36,8 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `packages/tornado-perf-core` | Discovery, compatibility matrix, profiler adapters, sessions, runner, comparison, CLI (`tornado-perf`) |
 | `app` | Desktop application (`tornadovm-perf-toolkit`) |
 | `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
-| `docs` | [Plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md) |
+| `examples/matmul` | Getting-started example |
+| `docs` | [Getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history.
 
@@ -53,9 +60,12 @@ pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-
 tornadovm-perf-toolkit
 ```
 
+New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Get started** page in the app.
+
 ## Command line
 
-Everything is also available without the window:
+Everything is also available without the window. Add `--json` for scripts and CI
+([contract](docs/CLI_CONTRACT.md)):
 
 ```bash
 tornado-perf system
