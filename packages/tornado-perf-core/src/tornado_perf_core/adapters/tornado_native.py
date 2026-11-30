@@ -58,7 +58,10 @@ class TornadoBytecodesAdapter(ProfilerAdapter):
         return ["--printBytecodes"]
 
     def collect(self, ctx: RunContext) -> list[Artifact]:
-        # The bytecodes are printed to stdout; the runner saves stdout as logs/stdout.log.
+        # Trace writes them to bytecodes.log; the tornado launcher prints them (saved as stdout.log).
+        dumped = ctx.run_dir / "bytecodes.log"
+        if dumped.is_file() and "bytecodes" in dumped.read_text(encoding="utf-8", errors="replace")[:100_000].lower():
+            return [Artifact(self.id, "bytecodes", ctx.rel(dumped), "TornadoVM bytecode log")]
         stdout = ctx.run_dir / "stdout.log"
         if stdout.is_file() and "Interpreter instance running bytecodes" in stdout.read_text(encoding="utf-8", errors="replace"):
             return [Artifact(self.id, "bytecodes", ctx.rel(stdout), "TornadoVM bytecode log")]
@@ -109,6 +112,9 @@ class TornadoKernelsAdapter(ProfilerAdapter):
         return ["--printKernel"]
 
     def collect(self, ctx: RunContext) -> list[Artifact]:
+        dumped = ctx.run_dir / "kernels.txt"
+        if dumped.is_file() and _KERNEL_MARKERS.search(dumped.read_text(encoding="utf-8", errors="replace")):
+            return [Artifact(self.id, "kernels", ctx.rel(dumped), "Generated kernel code")]
         stdout = ctx.run_dir / "stdout.log"
         if stdout.is_file() and _KERNEL_MARKERS.search(stdout.read_text(encoding="utf-8", errors="replace")):
             return [Artifact(self.id, "kernels", ctx.rel(stdout), "Generated kernel code")]

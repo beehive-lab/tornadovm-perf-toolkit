@@ -52,7 +52,8 @@ def free_port() -> int:
 
 def test_options_and_env(tmp_path):
     opts = jvm_options(["tornado-profiler", "tornado-bytecodes", "jfr"], tmp_path)
-    assert "-Dtornado.profiler=True" in opts and "-Dtornado.print.bytecodes=True" in opts
+    assert "-Dtornado.profiler=True" in opts and "-Dtornado.log.profiler=True" in opts
+    assert f"-Dtornado.dump.bytecodes.dir={tmp_path / 'bytecodes'}" in opts  # to a file, not the app output
     assert any("recording-%p.jfr" in o and "dumponexit=true" in o for o in opts)
     env = injected_env({"JAVA_TOOL_OPTIONS": "-Dexisting=1"}, ["-Da=b"])
     assert env["JAVA_TOOL_OPTIONS"] == "-Dexisting=1 -Da=b"  # the user's own options are kept
