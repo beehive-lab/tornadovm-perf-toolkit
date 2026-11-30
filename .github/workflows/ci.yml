@@ -12,6 +12,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,14 +22,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e packages/tornadovm-pulse -e packages/tornadoviz -e packages/tornado-perf-core -e ./app
-          pip install pytest
+          pip install pytest pytest-timeout
       - name: Browser for the UI tests (Linux only)
         if: runner.os == 'Linux'
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
       - name: Tests
-        run: python -m pytest -q -rs
+        # A hanging test fails after 5 minutes with a traceback (instead of the job being cancelled).
+        run: python -m pytest -q -rs --timeout 300 --timeout-method thread
 
   licenses:
     runs-on: ubuntu-latest
