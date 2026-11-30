@@ -286,6 +286,7 @@ All phases are implemented on one branch (`feat/toolkit-phases`). Items marked โ
 | Mode | Common tools | Toolkit |
 |---|---|---|
 | Launch and profile (saved project, re-run after each change) | VTune, Nsight Systems, uProf | Run page; **projects and re-run** (P1) |
+| Profile the user's own start command, unchanged (scripts, servers, build tools, tests) | `JAVA_TOOL_OPTIONS` agents, APM tools | **Trace**: TornadoVM profiler + JFR injected via `JAVA_TOOL_OPTIONS`; ready check, workload, clean stop; collect variant for IDE/containers (implemented) |
 | Attach to a running JVM | async-profiler, JFR via `jcmd`, RGP panel | **Attach** (P2) |
 | Open a recording made elsewhere | JMC, Nsight/VTune GUIs | Import, session zip |
 | From the IDE ("Run with Profiler") | IntelliJ Profiler | **TornadoInsight executor** (P1, see ยง12.2) |

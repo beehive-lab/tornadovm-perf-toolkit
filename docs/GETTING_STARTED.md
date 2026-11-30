@@ -37,6 +37,24 @@ From the command line:
 tornado-perf project create path/to/my-maven-project
 ```
 
+### Already have a start command? Trace it
+
+If you start your application with a script, a server command, `java -jar`, Maven/Gradle or tests,
+use **Trace** instead of describing it as a project. Paste the command exactly as you run it, choose
+what to record, and for servers choose *Ready when* (e.g. a URL answers), a *Workload* (e.g. `curl`
+requests in a loop) and *Stop after the workload*. The toolkit switches TornadoVM's profiler on
+through `JAVA_TOOL_OPTIONS`, so your command stays unchanged.
+
+```bash
+tornado-perf trace --name llm --ready-url http://127.0.0.1:8080/ --workload "./send-requests.sh" --stop after-workload -- ./start-server.sh --port 8080
+```
+
+Starting it from IntelliJ or a container instead? *Trace → Start the application yourself* shows
+the VM options or environment variable to use; run the app, stop it, and press **Collect**.
+
+An application that is **already running** cannot get TornadoVM's profiler switched on afterwards;
+**Attach** records it with JFR (Java side) only.
+
 ## 2. First run: did it run on the accelerator?
 
 On **Run**, pick your GPU, check *TornadoVM profiler* and *TornadoVM bytecode log*, and press

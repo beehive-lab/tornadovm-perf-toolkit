@@ -18,6 +18,9 @@ exit code 1.
 | `compare --target KEY... [...]` | `session` (the comparison), `folder`, `advice`, `comparison` (rows, baseline, hints) |
 | `sweep --param P --values V --target KEY... [--where arg\|jvm\|setting] [--template T] [...]` | `session` (the sweep), `folder`, `advice`, `sweep` (values, targets, rows, crossover, best_value, summary) |
 | `rerun SESSION` | same as `run` / `compare` / `sweep` |
+| `trace [--name N] [--source S]... [--ready-url U \| --ready-port P \| --ready-log T] [--workload CMD] [--stop exit\|after-workload\|after-time\|manual] [--duration S] [--shell] [--cwd D] -- COMMAND` | `session` (kind `trace`, device detected from the profiler), `folder`, `advice`, `diff` (against the previous trace with the same name) |
+| `collect prepare NAME [--source S]...` | `session` (waiting), `instructions` (`jvm_options`, `posix_shell`, `powershell`, `cmd`, `docker`, `output_file`, `needs_output`) |
+| `collect finish SESSION` | `session`, `folder`, `advice` |
 | `jvms` | `jvms` (pid, main, tornado) |
 | `attach --pid PID [--tool jfr\|async-profiler]... [--duration S]` | `session`, `folder`, `advice` |
 | `report SESSION --html FILE` | `report` |
