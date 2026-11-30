@@ -565,7 +565,9 @@ async function viewSettings() {
 function boot() {
   document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
   document.getElementById("foot").textContent = "Apache-2.0 · runs locally, no server";
-  go("system");
+  // Deep link from the command line (e.g. TornadoInsight): index.html#sessions=<id>
+  const m = /^#(sessions|compare)=([\w.-]+)$/.exec(location.hash);
+  if (m) go(m[1], m[2]); else go("system");
 }
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener("pywebviewready", boot, { once: true });

@@ -136,3 +136,16 @@ def test_pulse_and_viz_views(page, api):
     nav(page, "Settings")
     page.get_by_text("Tool locations").wait_for()
     assert not page.errors, page.errors
+
+
+def test_deep_link_opens_imported_session(page, api):
+    page.get_by_text("Execution targets").wait_for()
+    session = api.import_into_session(str(PULSE_LOG))["session"]
+    url = page.url.split("#")[0]
+    page.goto("about:blank")
+    page.goto(f"{url}#sessions={session}")
+    page.get_by_role("button", name="TornadoVM", exact=True).wait_for()
+    page.get_by_role("button", name="TornadoVM", exact=True).click()
+    page.get_by_role("button", name="Open in TornadoPulse").click()
+    page.get_by_role("button", name="Execution breakdown").wait_for()
+    assert not page.errors, page.errors
