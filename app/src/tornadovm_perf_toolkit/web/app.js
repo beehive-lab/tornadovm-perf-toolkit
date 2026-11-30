@@ -486,6 +486,11 @@ function watchRun(sessionId, container) {
     const s = res.session;
     started = started || Date.parse(s.created) || Date.now();
     if (res.running) clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
+    else {  // finished: show how long it took (sum of its launches, or of a group's runs)
+      const passes = [s, ...res.children].flatMap((x) => x.passes || []);
+      const total = passes.reduce((n, p) => n + (p.wall_time_s || 0), 0);
+      if (total) clock.textContent = `⏱ ${fmtClock(total * 1000)}`;
+    }
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
     const stopBtn = res.running && s.kind === "trace" ? el("button", { class: "btn primary", title: "Stop the application cleanly and collect what it recorded",
       onclick: () => call("stop_trace", sessionId).then(() => toast("Stopping the application and collecting…", "info")) }, "Stop & collect") : null;
