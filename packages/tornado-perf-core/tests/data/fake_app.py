@@ -85,7 +85,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+class FastServer(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind() does a reverse-DNS lookup (getfqdn) that can hang for a long time
+        # on some machines (e.g. CI macOS runners); it is not needed here.
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
+server = FastServer(("127.0.0.1", port), Handler)
 
 
 def stop(*_):
