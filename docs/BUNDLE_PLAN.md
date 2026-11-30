@@ -264,7 +264,136 @@ All phases are implemented on one branch (`feat/toolkit-phases`). Items marked �
 - **RGP** is graphics-oriented; compute/OpenCL capture is limited and version-dependent. Decide whether `rocprofv3` is the primary AMD GPU path with RGP as an extra.
 - **macOS**: none of the vendor GPU profilers collect on macOS. If a Metal backend is targeted, Apple Instruments becomes the natural adapter.
 - **Permissions**: GPU counters and kernel sampling may need elevated rights or driver settings (`perf_event_paranoid`, NVIDIA `NVreg_RestrictProfilingToAdminUsers`, Windows admin). The app must detect and explain, not fail silently.
-- **Java baseline**: required or optional? Depends on whether applications can run without TornadoVM acceleration (sequential fallback).
+- **Java baseline**: optional for now (extra arguments such as `--sequential`); decide whether the getting-started example and the advisor should require it.
 - **Linux web view**: the window needs the distribution's PyGObject + WebKitGTK (LGPL, used from the system, not bundled). Without them, the CLI tools still work.
 - **Code signing**: Apple Developer ID and a Windows code-signing certificate are needed for frictionless installs.
 - **Licensing**: only permissive dependencies are bundled (CI-enforced). Before the first Windows release, review the license of the Microsoft WebView2 SDK assemblies shipped inside pywebview. Vendor tools are linked to, never bundled.
+
+## 11. How the bundle is used
+
+### 11.1 Users and situations
+
+| Who | Where | What they need |
+|---|---|---|
+| **Application developer** (most users) | Laptop or workstation, in the IDE, many short runs a day | "Did it run on the GPU? Is it faster than Java? What should I fix?" in a few clicks, without leaving the IDE |
+| **Performance engineer** | GPU workstation, longer sessions | Device comparison, input-size sweeps, vendor-tool drill-down, before/after evidence |
+| **Remote / cluster user** | Code on a laptop, GPUs on a headless server or cluster node | Capture on the server from the command line, analyze the session on the laptop |
+| **CI / nightly benchmarks** | Build server with a GPU | Run, compare with a baseline, fail on regression, publish a report |
+| **TornadoVM team and support** | Anywhere | Open a session zip sent with a bug report and see exactly what ran, where, and how |
+
+### 11.2 How profilers are used locally, and what the toolkit supports
+
+| Mode | Common tools | Toolkit |
+|---|---|---|
+| Launch and profile (saved project, re-run after each change) | VTune, Nsight Systems, uProf | Run page; **projects and re-run** (P1) |
+| Attach to a running JVM | async-profiler, JFR via `jcmd`, RGP panel | **Attach** (P2) |
+| Open a recording made elsewhere | JMC, Nsight/VTune GUIs | Import, session zip |
+| From the IDE ("Run with Profiler") | IntelliJ Profiler | **TornadoInsight executor** (P1, see §12.2) |
+| Headless / CI | `nsys`/`vtune` CLIs | `tornado-perf` CLI; **JSON output and regression gate** (P1/P2) |
+
+The loop every developer repeats: **measure → find the bottleneck → change → re-run the same setup → compare with the last run**. The toolkit is organized around that loop: projects hold the setup, sessions hold the history, and comparisons show the effect of each change.
+
+### 11.3 The questions a TornadoVM developer asks, in order
+
+1. Did my code actually run on the accelerator, or did TornadoVM fall back to Java?
+2. Is it faster than plain Java, and is that the steady state or first-run compilation?
+3. Where does the time go: kernels, transfers, dispatch or compilation?
+4. Which device is best, and from which input size on?
+5. Why is this kernel slow? (vendor tool)
+6. Did my change help?
+
+Vendor profilers answer question 5 only; the toolkit guides users through 1–4 and hands over to the right vendor tool, already configured, for 5.
+
+## 12. Build tools and IDE integration
+
+### 12.1 How Java developers build TornadoVM applications
+
+- **Maven** (most common) and **Gradle**, with the `tornado-api` dependency; JDK 21 (OpenJDK or GraalVM).
+- Run with the `tornado` launcher or with plain `java` plus TornadoVM's JVM options (argument file); from the IDE through a run configuration.
+- Performance-minded developers also use **JMH** for benchmarks.
+
+The toolkit must accept what those tools produce, without asking users to assemble classpaths by hand:
+
+| Feature | Priority |
+|---|---|
+| Project from a folder: detect `pom.xml` / `build.gradle(.kts)`, get the runtime classpath (`mvn dependency:build-classpath`, a Gradle task) and offer the main classes found | P1 |
+| Project from a runnable JAR, or a classes folder plus a `lib/` folder | P1 |
+| Launch with plain `java` + TornadoVM JVM options, as an alternative to the `tornado` launcher | P2 |
+| JMH: run selected benchmarks with the TornadoVM profiler enabled and keep per-benchmark results in a session | P2 |
+| Maven/Gradle plugin goal (`tornado-perf:profile`) that runs the app under the toolkit from the build | P3 |
+
+### 12.2 IDE: extend TornadoInsight rather than adding a second plugin
+
+Recommendation: **no separate JetBrains plugin for the bundle.** TornadoInsight is already the TornadoVM plugin for IntelliJ; adding a second one would split users and duplicate the TornadoVM setup. Instead, TornadoInsight gains a profiling front end that drives the toolkit engine, the way IntelliJ's built-in profiler drives async-profiler:
+
+| Feature | Priority |
+|---|---|
+| **"Run with TornadoVM Profiler"** executor next to Run/Debug: starts the current run configuration through `tornado-perf run --json` with the chosen device and tools | P1 |
+| Tool window with the first answers: device used, fallback warnings, time breakdown, top findings from the advisor (§13) | P1 |
+| **"Open in Performance Toolkit"** for the full views (comparison, vendor reports, correlation) | P1 (exists: `--import` / `--session`) |
+| Gutter marks on task methods (`@Parallel` loops, `KernelContext` kernels) with kernel time per task; findings link to the source line | P2 |
+| Quick-fixes for code-level advice (e.g. change `DataTransferMode`), always shown as a diff for the user to accept | P3 |
+
+What the toolkit provides for this: a stable command-line contract with JSON output (`tornado-perf run|compare|advise --json`) and the documented session format, so the plugin needs no Python code. VS Code or Eclipse integrations can use the same contract later.
+
+## 13. Optimization advisor
+
+An **"Analyze"** button (and `tornado-perf advise`) turns measurements into a ranked list of findings. Each finding has: the **evidence** (numbers from the session), the **estimated impact** (share of time at stake), an **explanation**, a **concrete fix** (code snippet or setting, with a link to the TornadoVM docs), and, where the fix is a setting rather than code, a **"Try it"** button that re-runs with the change and shows before/after.
+
+**"Optimize"** means automated *experiments*, not automatic code edits: the toolkit tries devices, input sizes, warm-up and work-group sizes, and reports the best measured configuration. Code changes are always suggestions that the developer applies (in the IDE, as a quick-fix diff, via TornadoInsight).
+
+### 13.1 Findings catalogue
+
+| # | Finding | Detected from | Typical fix |
+|---|---|---|---|
+| 1 | **Not running on the accelerator** (bailout to sequential Java) | Bailout/fallback messages in the log; no kernel time | Show the reason; point to the unsupported construct (TornadoInsight checks) |
+| 2 | **Problem too small for the GPU** | Kernel time ≪ dispatch + transfer time; small byte counts; CPU target or Java faster | Use the multi-core CPU, batch more work per execution, or raise the input size |
+| 3 | **Transfers dominate** | Copy-in/out share of task-graph time | Transfer read-only data once (`DataTransferMode.FIRST_EXECUTION`), copy results back only when needed (`UNDER_DEMAND`) |
+| 4 | **Redundant transfers** | Bytecode log: same unchanged buffer transferred every execution | Same as 3; keep intermediate data on the device between task graphs (persist/consume on device) |
+| 5 | **First-run compilation cost** | First vs. warm execution ratio; compile-time metrics | Warm up before measuring; compare steady state; build the execution plan once |
+| 6 | **Execution plan or task graph rebuilt in a loop** | Compilation time on many executions, not just the first | Create the `TaskGraph` / `TornadoExecutionPlan` once and re-execute it |
+| 7 | **Many tiny kernels / dispatch overhead** | High dispatch share; many tasks with small kernel time | Merge tasks, give each kernel more work |
+| 8 | **Not enough parallelism** | Global work size vs. device compute units; low occupancy (vendor) | Parallelize the outer loops (`@Parallel` on more loops), larger problem |
+| 9 | **Work-group size** | Occupancy and timing from the vendor tool | Tune with `WorkerGrid` / `GridScheduler`; "Try it" sweeps sizes |
+| 10 | **Memory-bound kernel** | Memory throughput near the device peak (Nsight, VTune) | Local/shared memory via the `KernelContext` API, data layout (arrays of structs → struct of arrays), vector types |
+| 11 | **Double precision on a GPU with weak FP64** | Kernel uses doubles; device FP64 ratio | Use float/half where accuracy allows |
+| 12 | **Wrong default device** | Device comparison: best device ≠ default | Select the device in the execution plan or with `-D<graph>.<task>.device` |
+| 13 | **Host-side GC and allocation** | JFR: GC time, allocation in the execution loop | Reuse TornadoVM native arrays, avoid boxing and per-iteration allocation |
+| 14 | **Data larger than device memory / out of memory** | Allocation failures, device memory size | Batch processing (`withBatch`) or a device with more memory |
+| 15 | **Noisy measurements** | High coefficient of variation across executions | More repetitions, warm-up; check power and thermal settings |
+| 16 | **Energy cost** | Power metrics (NVML, Level Zero) × time | Report energy per run; suggest the most energy-efficient device |
+| 17 | **Profiler overhead** | Wall time of the vendor pass vs. the reference pass | Trust the reference pass for timings; vendor pass for kernel details |
+
+All thresholds are configurable and every finding links to its evidence, so users can see why it fired.
+
+## 14. Feature backlog
+
+**P1: next iteration** (Option A)
+
+1. Projects: saved application setups with run history; create from a folder (Maven/Gradle detection), a JAR, or classes + `lib/`.
+2. Re-run, and before/after comparison with the previous run of the same project.
+3. Automatic task detection from the first run; pick tasks to place on a device from a list.
+4. Repetitions and warm-up per run, with median and variation instead of a single wall time.
+5. Optimization advisor with findings 1–7, 12, 13 and 15 (the ones that need only TornadoVM and JFR data).
+6. Command-line JSON output (`run`, `compare`, `advise`) as the contract for TornadoInsight and CI.
+7. TornadoInsight "Run with TornadoVM Profiler" executor and summary tool window (in the TornadoInsight repository).
+8. Getting-started guide and bundled `MatMul` example that walk through the loop in §11.2, plus "Open sample results" for users without TornadoVM.
+9. TornadoVM visual identity: palette (Purple `#8A7CA8`, Plum `#514066`, Lavender `#D9CEDE`, Gray `#E6E5E7`, Black `#17151A`, White), light and dark mode with a manual switch, and an app icon made of the TornadoVM mark with a stopwatch.
+
+**P2**
+
+10. Input-size sweep: run a range of sizes on each device and show the **crossover point** where the GPU starts to beat the CPU and plain Java.
+11. "Try it" experiments: device, work-group size and warm-up sweeps with automatic before/after.
+12. Advisor findings that need vendor data (8–11) and energy (16).
+13. Attach to a running JVM (JFR, async-profiler) for long-running services and LLM workloads.
+14. Remote capture: run `tornado-perf` on a headless GPU server (over SSH) and pull the session to the laptop.
+15. Regression gate for CI: compare with a stored baseline, fail above a threshold, publish an HTML report (GitHub Action).
+16. JMH integration and launch with plain `java` + TornadoVM options.
+17. Gutter marks in TornadoInsight with kernel time per task.
+
+**P3**
+
+18. Maven/Gradle plugin goal.
+19. IDE quick-fixes for code-level advice (as diffs, applied by the developer).
+20. Session reports as PDF and a "share with the TornadoVM team" bundle for bug reports.
+21. VS Code integration through the same command-line contract.
