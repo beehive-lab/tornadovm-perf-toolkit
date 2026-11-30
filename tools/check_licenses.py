@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Fail if any installed third-party distribution is not permissively licensed.
+
+The toolkit is distributed under Apache-2.0 and bundles its Python dependencies into
+installers, so only permissive licenses are accepted (no GPL, LGPL, AGPL, MPL, EPL, SSPL).
+Run inside the environment that will be packaged:  python tools/check_licenses.py
+"""
+from __future__ import annotations
+
+import re
+import sys
+from importlib import metadata
+
+ALLOWED = [
+    r"\bMIT\b", r"\bBSD\b", r"BSD-[23]-Clause", r"\bApache\b", r"Apache-2\.0", r"\bISC\b",
+    r"Python Software Foundation", r"\bPSF\b", r"PSF-2\.0", r"Unlicense", r"\bZlib\b", r"0BSD",
+    r"Historical Permission Notice", r"\bHPND\b", r"CC0", r"Public Domain",
+]
+FORBIDDEN = [r"\bA?GPL", r"\bLGPL", r"General Public License", r"\bMPL\b", r"Mozilla", r"\bEPL\b",
+             r"Eclipse Public", r"\bSSPL\b", r"\bCDDL\b"]
+# Our own packages and build tooling that is never shipped inside the installers.
+IGNORED = {"tornadovm-pulse", "tornadoviz", "tornado-perf-core", "tornadovm-perf-toolkit",
+           "pip", "setuptools", "wheel", "pip-licenses", "prettytable", "wcwidth", "pytest", "pluggy",
+           "iniconfig", "packaging", "pygments", "pyinstaller", "pyinstaller-hooks-contrib",
+           "altgraph", "macholib", "pefile", "tomli"}
+# Reviewed exceptions: name -> reason. Keep this list short and justified.
+REVIEWED = {
+    # certifi is MPL-2.0 and is only pulled in by optional tooling, never by the app.
+}
+
+
+def license_text(dist: metadata.Distribution) -> str:
+    meta = dist.metadata
+    fields = [meta.get("License-Expression") or "", meta.get("License") or ""]
+    fields += [c for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
+    return " ".join(" | ".join(f for f in fields if f).split())[:160]
+
+
+def main() -> int:
+    problems = []
+    for dist in sorted(metadata.distributions(), key=lambda d: (d.metadata["Name"] or "").lower()):
+        name = (dist.metadata["Name"] or "").lower().replace("_", "-")
+        if not name or name in IGNORED or name in REVIEWED:
+            continue
+        text = license_text(dist)
+        forbidden = any(re.search(p, text, re.I) for p in FORBIDDEN)
+        allowed = any(re.search(p, text, re.I) for p in ALLOWED)
+        status = "FORBIDDEN" if forbidden and not re.search(r"\bOR\b", text) else ("ok" if allowed else "UNKNOWN")
+        print(f"{status:<10} {name:<28} {text}")
+        if status != "ok":
+            problems.append(name)
+    if problems:
+        print(f"\nLicense check failed for: {', '.join(problems)}", file=sys.stderr)
+        return 1
+    print("\nAll dependencies are permissively licensed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
