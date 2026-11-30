@@ -261,3 +261,24 @@ def test_failed_workload_is_reported(env, runner):
                       workload="exit 7", stop="after-workload", sources=["tornado-profiler"])
     session = start_trace(runner, env, cfg, wait=True)
     assert "workload exited with code 7" in session.message
+
+
+def test_app_failing_on_its_own_is_failed(env, runner, tmp_path):
+    script = tmp_path / "fail.py"
+    script.write_text("import sys\nprint('java.net.BindException: Address already in use')\nsys.exit(1)\n",
+                      encoding="utf-8")
+    port = free_port()
+    cfg = TraceConfig(name="bind", command=" ".join(f'"{p}"' if sys.platform.startswith("win") else shlex.quote(p)
+                                                    for p in [sys.executable, str(script)]),
+                      stop="manual", sources=["tornado-profiler"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == FAILED
+    assert "exited with code 1" in session.message and "Address already in use" in session.message
+
+
+def test_command_jdk():
+    from tornado_perf_core.trace import _command_jdk
+    if not sys.platform.startswith("win"):
+        cmd = "/Users/t/Library/Java/JavaVirtualMachines/jdk-27.jdk/Contents/Home/bin/java -cp x Main"
+        assert _command_jdk(cmd) == "jdk-27.jdk (from the command)"
+    assert _command_jdk("./start-server.sh") == ""
