@@ -159,3 +159,48 @@ def test_trace_real_jvm_jfr(env, runner, tmp_path):
     jfr = session.summaries["jfr"]
     assert jfr["metrics"]["busy_samples"] > 0
     assert any(m["method"].startswith("Busy.") for m in jfr["app_methods"])
+
+
+def test_build_jvm_command_variants():
+    from tornado_perf_core.attach import build_jvm_command, parse_command_line, parse_properties
+    text = ("123:\nVM Arguments:\njvm_args: -Dproxy=1 -Xmx8g --add-modules ALL-SYSTEM -Dtornado.profiler=True "
+            "-XX:StartFlightRecording=name=x\njava_command: org.beehive.jitllm.server.OpenAIServer --model /m.gguf "
+            "--host 127.0.0.1 --port 8080 --gpu --ui --open\njava_class_path (initial): /a.jar:/b.jar\n")
+    props = parse_properties("#comment\njava.home=/opt/jdk-21\nuser.dir=/work/jitllm\n")
+    info = build_jvm_command(parse_command_line(text), props, own_env={"JAVA_TOOL_OPTIONS": "-Dproxy=1"})
+    java = str(Path("/opt/jdk-21") / "bin" / ("java.exe" if sys.platform.startswith("win") else "java"))
+    # env-provided (-Dproxy=1) and previously injected profiler/JFR options are dropped
+    assert info["argv"] == [java, "-Xmx8g", "--add-modules", "ALL-SYSTEM", "-cp", "/a.jar:/b.jar",
+                            "org.beehive.jitllm.server.OpenAIServer", "--model", "/m.gguf", "--host", "127.0.0.1",
+                            "--port", "8080", "--gpu", "--ui", "--open"]
+    assert info["ready_url"] == "http://127.0.0.1:8080/" and info["working_dir"] == "/work/jitllm"
+    assert info["name"] == "OpenAIServer" and any("--open" in n for n in info["notes"])
+    jar = build_jvm_command({"jvm_args": "", "java_command": "app.jar serve", "class_path": "app.jar"}, {}, {})
+    assert jar["argv"][1:] == ["-jar", "app.jar", "serve"]
+    mod = build_jvm_command({"jvm_args": "--module-path /m", "java_command": "demo/demo.Main 1", "class_path": ""},
+                            {"jdk.module.main": "demo"}, {})
+    assert mod["argv"][1:] == ["--module-path", "/m", "-m", "demo/demo.Main", "1"]
+    with pytest.raises(ValueError):
+        build_jvm_command({"jvm_args": "", "java_command": "", "class_path": ""}, {}, {})
+
+
+@pytest.mark.skipif(shutil.which("javac") is None or shutil.which("jcmd") is None or sys.platform.startswith("win"),
+                    reason="needs a JDK; stops with SIGTERM")
+def test_copy_command_from_running_jvm_and_trace_it(env, runner, tmp_path):
+    from tornado_perf_core.attach import jvm_command
+    classes = tmp_path / "classes"
+    subprocess.run(["javac", "-d", str(classes), str(DATA / "Busy.java")], check=True)
+    proc = subprocess.Popen(["java", "-Xmx128m", "-cp", "classes", "Busy", "60000", "--port", "8099"], cwd=tmp_path,
+                            stdout=subprocess.PIPE, text=True)
+    try:
+        assert proc.stdout.readline().strip() == "busy started"
+        info = jvm_command(env, proc.pid)
+    finally:
+        proc.kill()
+    assert "-Xmx128m" in info["argv"] and info["argv"][-3:] == ["60000", "--port", "8099"]
+    assert info["working_dir"] == str(tmp_path) and info["ready_url"].endswith(":8099/")
+    cfg = TraceConfig(name=info["name"], command=info["command"], working_dir=info["working_dir"], stop="after-time",
+                      stop_after_s=2, sources=["jfr"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == COMPLETED, session.message
+    assert any(m["method"].startswith("Busy.") for m in session.summaries["jfr"]["app_methods"])

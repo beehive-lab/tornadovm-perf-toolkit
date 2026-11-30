@@ -7,9 +7,12 @@ on in a running JVM, so attach sessions only have JVM-level data.
 """
 from __future__ import annotations
 
+import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -24,6 +27,7 @@ from .models import JAVA_BASELINE, Target
 from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, Session
 
 ATTACH_TOOLS = ("jfr", "async-profiler")
+IS_WINDOWS_HOST = sys.platform.startswith("win")
 
 
 @dataclass
@@ -153,3 +157,85 @@ def run_attach(runner, env: Environment, pid: int, main: str, tools: list[str], 
         handle.thread.join()
         return runner.store.get(session.id)
     return session
+
+
+# -- the start command of a running JVM (used by Trace) ------------------------------------------
+
+INJECTED_PREFIXES = ("-Dtornado.profiler", "-Dtornado.log.profiler", "-Dtornado.print.bytecodes",
+                     "-Dtornado.printKernel", "-XX:StartFlightRecording")
+ENV_OPTION_VARS = ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")
+
+
+def parse_command_line(text: str) -> dict:
+    """Fields of ``jcmd <pid> VM.command_line``."""
+    out = {"jvm_args": "", "java_command": "", "class_path": ""}
+    for line in text.splitlines():
+        if line.startswith("jvm_args:"):
+            out["jvm_args"] = line.split(":", 1)[1].strip()
+        elif line.startswith("java_command:"):
+            out["java_command"] = line.split(":", 1)[1].strip()
+        elif line.startswith("java_class_path"):
+            out["class_path"] = line.split(":", 1)[1].strip()
+    return out
+
+
+def parse_properties(text: str) -> dict:
+    props = {}
+    for line in text.splitlines():
+        if "=" in line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            props[key.strip()] = value.strip().replace("\\:", ":").replace("\\\\", "\\")
+    return props
+
+
+def build_jvm_command(cmdline: dict, props: dict, own_env: dict | None = None) -> dict:
+    """Rebuild a runnable ``java …`` command from what a running JVM reports about itself.
+
+    Options that came from environment variables (JAVA_TOOL_OPTIONS etc. of this environment) and
+    profiler settings injected by an earlier trace are left out: the trace adds its own.
+    Arguments are split at spaces (the JVM reports them joined), so check arguments that
+    contained spaces.
+    """
+    own_env = own_env if own_env is not None else dict(os.environ)
+    env_tokens = {t for var in ENV_OPTION_VARS for t in own_env.get(var, "").split()}
+    jvm_args = [a for a in cmdline.get("jvm_args", "").split()
+                if not a.startswith(INJECTED_PREFIXES) and a not in env_tokens]
+    command = cmdline.get("java_command", "").split()
+    if not command:
+        raise ValueError("The JVM did not report its command (it may have been started through JNI).")
+    java_home = props.get("java.home", "")
+    exe = "java.exe" if IS_WINDOWS_HOST else "java"
+    java = str(Path(java_home) / "bin" / exe) if java_home else "java"
+    first, args = command[0], command[1:]
+    class_path = cmdline.get("class_path", "")
+    if props.get("jdk.module.main"):
+        launch = ["-m", first]
+    elif first.lower().endswith(".jar") and (not class_path or class_path == first):
+        launch = ["-jar", first]
+    else:
+        launch = (["-cp", class_path] if class_path else []) + [first]
+    argv = [java, *jvm_args, *launch, *args]
+    joined = " ".join(argv)
+    port = re.search(r"(?:--port[= ]|-Dserver\.port=|-Dquarkus\.http\.port=|-Dmicronaut\.server\.port=)(\d+)", joined)
+    host = re.search(r"--host[= ](\S+)", joined)
+    ready_url = f"http://{host.group(1) if host else '127.0.0.1'}:{port.group(1)}/" if port else ""
+    notes = []
+    if "--open" in args:
+        notes.append("The arguments contain --open, which opens a browser on every start; you may want to remove it.")
+    if ready_url:
+        notes.append(f"Looks like a server on port {port.group(1)}: stop the running copy before tracing, "
+                     "so the traced one can use the port.")
+    main_name = first.rsplit("/", 1)[-1].rsplit(".", 1)[-1] if not first.lower().endswith(".jar") else Path(first).stem
+    return {"argv": argv, "command": subprocess.list2cmdline(argv) if IS_WINDOWS_HOST else shlex.join(argv),
+            "working_dir": props.get("user.dir", ""), "ready_url": ready_url, "name": main_name or "app",
+            "notes": notes}
+
+
+def jvm_command(env: Environment, pid: int) -> dict:
+    if not env.jdk.jcmd:
+        raise ValueError("jcmd not found: needs a JDK (set JAVA_HOME).")
+    cmd = run([env.jdk.jcmd, str(pid), "VM.command_line"], timeout=30)
+    props = run([env.jdk.jcmd, str(pid), "VM.system_properties"], timeout=30)
+    if not cmd.ok or "java_command" not in cmd.stdout:
+        raise ValueError(f"Could not read the command of process {pid}: {cmd.output.strip()[-300:]}")
+    return build_jvm_command(parse_command_line(cmd.stdout), parse_properties(props.stdout))

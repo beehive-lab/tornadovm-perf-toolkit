@@ -310,3 +310,25 @@ def test_trace_collect_variant(page, api):
     page.get_by_text("Stored in").wait_for()
     assert api._store.get(pending["id"]).status == "completed"
     assert not page.errors, page.errors
+
+
+@pytest.mark.skipif(shutil.which("javac") is None or shutil.which("jcmd") is None, reason="needs a JDK")
+def test_trace_copy_command_from_running_app(page, api, tmp_path):
+    classes = tmp_path / "classes"
+    subprocess.run(["javac", "-d", str(classes), str(CORE_DATA / "Busy.java")], check=True)
+    proc = subprocess.Popen(["java", "-cp", str(classes), "Busy", "60000", "--port", "8097"],
+                            stdout=subprocess.PIPE, text=True)
+    try:
+        assert proc.stdout.readline().strip() == "busy started"
+        to_system(page)
+        nav(page, "Trace")
+        page.get_by_role("button", name="Copy from a running app…").click()
+        row = page.locator("tr", has_text="Busy")
+        row.get_by_role("button", name="Use this command").click()
+        page.get_by_text("Command copied into the form.").wait_for()
+        command = page.locator("label.field:has-text('Start command') textarea").input_value()
+        assert "Busy 60000 --port 8097" in command and "-cp" in command
+        assert page.locator("label.field:has-text('URL') input").input_value() == "http://127.0.0.1:8097/"
+        assert not page.errors, page.errors
+    finally:
+        proc.kill()

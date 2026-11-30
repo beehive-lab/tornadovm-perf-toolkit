@@ -303,7 +303,12 @@ def cmd_collect(ctx: Ctx) -> int:
 
 
 def cmd_jvms(ctx: Ctx) -> int:
-    from .attach import list_jvms
+    from .attach import jvm_command, list_jvms
+    if ctx.args.command_of:
+        info = jvm_command(discover(ctx.settings), ctx.args.command_of)
+        ctx.out({"command": info}, info["command"] + "".join(f"\n# {n}" for n in info["notes"])
+                + (f"\n# working directory: {info['working_dir']}" if info["working_dir"] else ""))
+        return 0
     procs = list_jvms(discover(ctx.settings))
     ctx.out({"jvms": [p.to_dict() for p in procs]},
             "\n".join(f"{p.pid:>8}  {'[TornadoVM] ' if p.tornado else ''}{p.main}" for p in procs) or "No JVMs found.")
@@ -550,7 +555,9 @@ def main(argv: list[str] | None = None) -> int:
                                                          "jfr"])
     p.set_defaults(func=cmd_collect)
 
-    p = sub.add_parser("jvms", help="list running JVMs (for attach)")
+    p = sub.add_parser("jvms", help="list running JVMs (for attach), or print the start command of one")
+    p.add_argument("--command-of", type=int, metavar="PID", help="print a runnable start command for this JVM "
+                                                                 "(to paste into trace)")
     p.set_defaults(func=cmd_jvms)
 
     p = sub.add_parser("attach", help="record a running JVM with JFR and/or async-profiler")

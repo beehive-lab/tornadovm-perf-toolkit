@@ -244,6 +244,11 @@ class Api:
         return {"jvms": [p.to_dict() for p in list_jvms(self._environment())]}
 
     @safe
+    def jvm_command(self, pid: int) -> dict:
+        from tornado_perf_core.attach import jvm_command
+        return jvm_command(self._environment(), int(pid))
+
+    @safe
     def start_attach(self, pid: int, main: str, tools: list[str], duration_s: float) -> dict:
         from tornado_perf_core.attach import run_attach
         session = run_attach(self._runner, self._environment(), int(pid), main, tools, float(duration_s))

@@ -564,6 +564,25 @@ async function viewTrace(arg) {
   const save = () => { try { localStorage.setItem("traceConfig", JSON.stringify(tc)); } catch (e) { /* ignore */ } };
   const status = el("div");
   const form = el("div");
+  const copyBox = el("div");
+  const showCopy = async () => {
+    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" }, el("p", { class: "muted" }, "Looking for running JVMs…")));
+    let r;
+    try { r = await call("list_jvms"); } catch (e) { copyBox.replaceChildren(); return; }
+    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" },
+      el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, "Copy the start command of a running app"),
+        el("button", { class: "btn", onclick: () => copyBox.replaceChildren() }, "Close")),
+      el("p", { class: "small muted" }, "For apps that start Java internally (launchers, desktop apps, scripts): the JVM reports the exact "
+        + "command it was started with. The toolkit fills in the form; stop the running copy before you trace."),
+      r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
+        const c = await call("jvm_command", j.pid);
+        Object.assign(tc, { command: c.command, working_dir: c.working_dir || tc.working_dir, name: c.name || tc.name, shell: false });
+        if (c.ready_url) Object.assign(tc, { ready: "url", ready_value: c.ready_url, stop: tc.workload ? "after-workload" : "manual" });
+        save(); copyBox.replaceChildren(); render();
+        toast(["Command copied into the form.", ...c.notes].join(" "), "info"); } }, "Use this command") })),
+        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" }, { key: "act", label: "" }])
+        : el("p", { class: "muted" }, "No running JVMs found.")));
+  };
   const render = () => {
     const text = (key, ph, area = false) => { const i = el(area ? "textarea" : "input", area ? { placeholder: ph } : { type: "text", value: tc[key] ?? "", placeholder: ph });
       if (area) i.value = tc[key] ?? ""; i.addEventListener("input", () => { tc[key] = i.value; save(); }); return i; };
@@ -579,9 +598,12 @@ async function viewTrace(arg) {
     const shell = el("input", { type: "checkbox", checked: tc.shell });
     shell.addEventListener("change", () => { tc.shell = shell.checked; save(); });
     form.replaceChildren(
+      copyBox,
       el("div", { class: "row", style: "margin-bottom:12px" }, el("span", { class: "small muted" }, "Presets:"),
         Object.entries(TRACE_PRESETS).map(([key, p]) => el("button", { class: "btn", title: p.hint, onclick: () => {
-          Object.assign(tc, p.fill); save(); render(); toast(p.hint, "info"); } }, p.label))),
+          Object.assign(tc, p.fill); save(); render(); toast(p.hint, "info"); } }, p.label)),
+        el("button", { class: "btn primary", title: "Take the full Java command of an application that is running now",
+          onclick: () => showCopy() }, "Copy from a running app…")),
       el("div", { class: "split" },
         el("div", { class: "card" }, el("h3", {}, "Record"), sources),
         el("div", { class: "card" },
