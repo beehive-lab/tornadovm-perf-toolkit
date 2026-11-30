@@ -113,7 +113,7 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 // ---------- navigation ------------------------------------------------------------------------
 
 const views = { start: viewStart, system: viewSystem, run: viewRun, sessions: viewSessions, compare: viewCompare,
-                sweeps: viewSweeps,
+                sweeps: viewSweeps, attach: viewAttach,
                 pulse: viewPulse, viz: viewViz, settings: viewSettings };
 
 function go(view, arg) {
@@ -490,7 +490,7 @@ function watchRun(sessionId, container) {
   state.polling = setInterval(tick, 1000);
 }
 
-function attachCard(sys, status) {
+function attachCard(sys, status, open = false) {
   const box = el("div");
   const dur = el("input", { type: "text", value: "30", inputmode: "numeric" });
   const tools = new Set(["jfr"]);
@@ -512,12 +512,27 @@ function attachCard(sys, status) {
         : el("p", { class: "muted" }, "No running JVMs found."));
     } catch (e) { box.replaceChildren(el("p", { class: "muted" }, e.message)); }
   };
-  return el("details", { class: "card", style: "margin-top:16px" },
+  return el("details", { class: "card", style: "margin-top:16px", open },
     el("summary", {}, el("strong", {}, "Attach to a running JVM"), el("span", { class: "small muted" },
       " — for servers and long jobs: record JFR / async-profiler for a while")),
     el("div", { style: "margin-top:10px" },
       el("div", { class: "form-grid" }, field("Record for (seconds)", dur), field("Tools", el("div", {}, toolChecks))),
       el("button", { class: "btn", onclick: refresh }, "Find running JVMs"), box));
+}
+
+// ---------- Attach --------------------------------------------------------------------------
+
+async function viewAttach() {
+  const sys = await system();
+  const status = el("div");
+  const card = attachCard(sys, status, true);
+  main().replaceChildren(el("h1", {}, "Attach to a running JVM"),
+    el("p", { class: "sub" }, "For servers, long jobs and LLM inference that are already running: record the JVM with JFR "
+      + "and/or async-profiler for a while, then see hot methods, GC and JIT in a session. "
+      + "TornadoVM's own profiler cannot be switched on in a running JVM; for that, start the app from Run."),
+    card, el("h2", {}, "Progress"), status);
+  const find = card.querySelector("button");
+  if (find) find.click();  // list the JVMs right away
 }
 
 // ---------- Sweeps ----------------------------------------------------------------------------
