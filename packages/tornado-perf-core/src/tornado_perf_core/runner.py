@@ -116,6 +116,7 @@ class RunHandle:
     thread: threading.Thread | None = None
     process: subprocess.Popen | None = None
     cancelled: bool = False
+    stop_requested: bool = False  # trace: stop the application cleanly and collect
     child: "RunHandle | None" = None  # comparison: the run currently in progress
     log: list[str] = field(default_factory=list)  # recent output lines for the UI
 
@@ -250,6 +251,12 @@ class Runner:
     def rerun(self, env: Environment, session_id: str, overrides: dict | None = None, wait: bool = False) -> Session:
         """Run a session again with the same application, target(s) and tools (optionally changed)."""
         old = self.store.get(session_id)
+        if old.kind == "trace":
+            from .trace import TraceConfig, start_trace
+            if old.config.get("collect") is not None and "command" not in old.config:
+                raise ValueError("This trace was collected from an application started elsewhere; "
+                                 "start it again with the same settings and collect.")
+            return start_trace(self, env, TraceConfig.from_dict({**old.config, **(overrides or {})}), wait=wait)
         config = RunConfig.from_dict({**old.config, **(overrides or {})})
         if old.kind == "sweep":
             from .sweeps import SweepSpec

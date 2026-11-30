@@ -256,7 +256,7 @@ class Api:
     def _learn(self, session) -> None:
         try:
             project = self._projects.get(session.project)
-        except FileNotFoundError:
+        except (FileNotFoundError, ValueError):  # traces group by name, not by a saved project
             return
         for s in [session, *[self._store.get(c) for c in session.children]]:
             project = self._projects.learn_tasks(project, s)

@@ -1,0 +1,448 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Trace: profile any command that starts a TornadoVM JVM, however it is started.
+
+The toolkit does not build the command line. It runs the user's own command (a ``tornado …`` line,
+``java -jar``, a script, ``mvn exec:java``, ``gradle test`` …) with TornadoVM's profiler settings
+injected through ``JAVA_TOOL_OPTIONS``, which every JVM reads at start-up. Optionally it waits
+until the application is ready, runs a workload command, and stops the application cleanly so
+TornadoVM and JFR write their files. Everything is collected into one session.
+
+The *collect* variant is for applications started elsewhere (IDE, container, own terminal): the
+toolkit prepares an output folder and the settings to paste; the user runs the application and
+then asks the toolkit to collect.
+
+TornadoVM property names (verify per TornadoVM version, e.g. with ``tornado --printJavaFlags``):
+``tornado.profiler``, ``tornado.log.profiler``, ``tornado.profiler.dump.dir``,
+``tornado.print.bytecodes``, ``tornado.printKernel``.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .adapters import ADAPTERS, Artifact, RunContext
+from .discovery import Environment
+from .env.command import run
+from .models import Target, guess_device_type, normalize_backend, normalize_vendor
+from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, Session
+
+IS_WINDOWS = sys.platform.startswith("win")
+TRACE_SOURCES = ("tornado-profiler", "tornado-bytecodes", "tornado-kernels", "jfr")
+STOP_MODES = ("exit", "after-workload", "after-time", "manual")
+JFR_NAME = "tornado-perf"
+PICKED_UP = "Picked up JAVA_TOOL_OPTIONS"
+
+
+@dataclass
+class TraceConfig:
+    name: str = "trace"
+    command: str = ""  # the user's own command line
+    shell: bool = False  # run the command through the system shell (pipes, &&, env assignments)
+    working_dir: str = ""
+    env: dict[str, str] = field(default_factory=dict)
+    sources: list[str] = field(default_factory=lambda: ["tornado-profiler", "jfr"])
+    ready: str = "none"  # none | url | port | log
+    ready_value: str = ""  # URL, port number, or text/regex expected in the output
+    ready_timeout_s: float = 300.0
+    workload: str = ""  # optional command run (through the shell) once the application is ready
+    stop: str = "exit"  # exit | after-workload | after-time | manual
+    stop_after_s: float = 60.0  # stop == after-time: seconds after ready
+    timeout_s: float = 3600.0  # hard limit
+    project: str = ""  # groups traces for history and before/after (default: derived from the name)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "TraceConfig":
+        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+    def validate(self) -> None:
+        if not self.command.strip():
+            raise ValueError("Give the command that starts your application.")
+        if self.stop not in STOP_MODES:
+            raise ValueError(f"stop must be one of {', '.join(STOP_MODES)}")
+        if self.stop == "after-workload" and not self.workload.strip():
+            raise ValueError("'Stop after the workload' needs a workload command.")
+        if self.ready not in ("none", "url", "port", "log"):
+            raise ValueError("ready must be none, url, port or log")
+        if self.ready != "none" and not str(self.ready_value).strip():
+            raise ValueError("Give the URL, port or output text that means the application is ready.")
+        bad = [s for s in self.sources if s not in TRACE_SOURCES]
+        if bad:
+            raise ValueError(f"Unknown sources: {', '.join(bad)}")
+
+    @property
+    def group(self) -> str:
+        return self.project or "trace:" + (re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-") or "trace")
+
+
+# -- the settings injected into the JVM ---------------------------------------------------------
+
+def jvm_options(sources: list[str], out_dir: Path) -> list[str]:
+    """JVM options for the selected sources, writing into ``out_dir`` (a path without spaces)."""
+    opts: list[str] = []
+    if "tornado-profiler" in sources:
+        opts += ["-Dtornado.profiler=True", "-Dtornado.log.profiler=False",
+                 f"-Dtornado.profiler.dump.dir={out_dir / 'profile.json'}"]
+    if "tornado-bytecodes" in sources:
+        opts.append("-Dtornado.print.bytecodes=True")
+    if "tornado-kernels" in sources:
+        opts.append("-Dtornado.printKernel=True")
+    if "jfr" in sources:
+        # %p: one file per JVM when a command starts several (build tools, test forks).
+        opts.append(f"-XX:StartFlightRecording=name={JFR_NAME},settings=profile,dumponexit=true,"
+                    f"filename={out_dir / 'recording-%p.jfr'}")
+    return opts
+
+
+def injected_env(base: dict[str, str], options: list[str]) -> dict[str, str]:
+    env = dict(base)
+    existing = env.get("JAVA_TOOL_OPTIONS", "").strip()
+    env["JAVA_TOOL_OPTIONS"] = (existing + " " if existing else "") + " ".join(options)
+    return env
+
+
+def _output_dir() -> Path:
+    """A fresh folder whose path has no spaces: JAVA_TOOL_OPTIONS is split at spaces."""
+    candidates = [Path(tempfile.gettempdir())]
+    if not IS_WINDOWS:
+        candidates.append(Path("/tmp"))
+    for base in candidates:
+        if " " not in str(base) and base.is_dir():
+            return Path(tempfile.mkdtemp(prefix="tornado-perf-trace-", dir=base))
+    raise ValueError("No temporary folder without spaces in its path is available.")
+
+
+# -- readiness, JVM discovery, stopping ---------------------------------------------------------
+
+def _is_ready(cfg: TraceConfig, output: list[str]) -> bool:
+    value = str(cfg.ready_value).strip()
+    if cfg.ready == "url":
+        try:
+            with urllib.request.urlopen(value, timeout=2) as resp:  # noqa: S310 (user-given local URL)
+                return resp.status < 500
+        except urllib.error.HTTPError as exc:
+            return exc.code < 500
+        except (OSError, ValueError):
+            return False
+    if cfg.ready == "port":
+        host, _, port = value.rpartition(":")
+        try:
+            with socket.create_connection((host or "127.0.0.1", int(port)), timeout=1):
+                return True
+        except (OSError, ValueError):
+            return False
+    if cfg.ready == "log":
+        try:
+            pattern = re.compile(value)
+        except re.error:
+            pattern = re.compile(re.escape(value))
+        # Only the application's output: the toolkit's own "[trace] …" status lines quote the pattern.
+        return any(pattern.search(line) for line in output if not line.startswith("[trace]"))
+    return True
+
+
+def _jvm_pids(env: Environment) -> set[int]:
+    if not env.jdk.jcmd:
+        return set()
+    res = run([env.jdk.jcmd, "-l"], timeout=20)
+    return {int(m.group(1)) for m in re.finditer(r"^\s*(\d+)\s", res.stdout, re.M)}
+
+
+def _graceful_stop(proc: subprocess.Popen, wait_s: float = 30.0) -> None:
+    """SIGTERM to the process group (JVM shutdown hooks run, JFR and TornadoVM write their files),
+    then a hard kill if it does not exit. On Windows there is no SIGTERM for console programs: the
+    process tree is ended (files the JVM writes at exit may be incomplete; JFR is dumped before)."""
+    if proc.poll() is not None:
+        return
+    try:
+        if IS_WINDOWS:
+            subprocess.run(["taskkill", "/T", "/PID", str(proc.pid)], capture_output=True)
+            try:
+                proc.wait(timeout=10)
+                return
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=wait_s)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass
+
+
+# -- collecting ---------------------------------------------------------------------------------
+
+def _move_outputs(out_dir: Path, run_dir: Path) -> list[str]:
+    """Move what the JVM(s) wrote into the session; returns notes about what was found."""
+    notes = []
+    profiles = [p for p in out_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".json", ".log", ".txt")
+                and "TOTAL_TASK_GRAPH_TIME" in p.read_text(encoding="utf-8", errors="replace")[:200_000]]
+    if profiles:
+        largest = max(profiles, key=lambda p: p.stat().st_size)
+        shutil.move(str(largest), str(run_dir / "profile.json"))
+        for extra in profiles:
+            if extra != largest and extra.exists():
+                shutil.move(str(extra), str(run_dir / f"profile-{extra.stem}.json"))
+        if len(profiles) > 1:
+            notes.append(f"{len(profiles)} TornadoVM profiler files; the largest is analyzed.")
+    recordings = sorted(out_dir.glob("recording*.jfr"), key=lambda p: p.stat().st_size, reverse=True)
+    for i, rec in enumerate(recordings):
+        shutil.move(str(rec), str(run_dir / ("recording.jfr" if i == 0 else rec.name)))
+    if len(recordings) > 1:
+        notes.append(f"{len(recordings)} JVMs were recorded (e.g. a build tool and the application); "
+                     "the largest JFR recording is analyzed.")
+    return notes
+
+
+def _target_from_profile(env: Environment, summary: dict) -> Target | None:
+    devices = summary.get("devices") or []
+    backends = summary.get("backends") or []
+    if not devices:
+        return None
+    name = devices[0]
+    backend = normalize_backend(backends[0]) if backends else ""
+    matches = [t for t in env.tornado.targets if t.name == name or name in t.name or t.name in name]
+    for t in sorted(matches, key=lambda t: t.backend != backend):  # same backend first (PTX vs OpenCL)
+        return t
+    return Target(backend=normalize_backend(backends[0]) if backends else "unknown", vendor=normalize_vendor(name),
+                  device_type=guess_device_type(name), name=name)
+
+
+def _finish(runner, env: Environment, session: Session, cfg_sources: list[str], run_dir: Path,
+            out_dir: Path, handle_log: list[str]) -> None:
+    session.message = " ".join(_move_outputs(out_dir, run_dir) + ([session.message] if session.message else []))
+    shutil.rmtree(out_dir, ignore_errors=True)
+    base = runner.store.path(session.id)
+    ctx = RunContext(session_dir=base, run_dir=run_dir, target=Target(backend="java", vendor="other",
+                                                                      device_type="jvm", name="JVM"),
+                     os_name=env.hardware.os, tools=env.tools, java_home=env.jdk.home, jfr_tool=env.jdk.jfr)
+    for tool in cfg_sources:
+        session.artifacts += [a.to_dict() for a in ADAPTERS[tool].collect(ctx)]
+    if (run_dir / "stdout.log").is_file():
+        session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"), "Application output").to_dict())
+    if (run_dir / "workload.log").is_file():
+        session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "workload.log"), "Workload output").to_dict())
+    runner.store.resummarize(session)
+    target = _target_from_profile(env, session.summaries.get("tornado-profiler", {}))
+    if target:
+        session.target = target.to_dict()
+    injected = any(PICKED_UP in line for line in handle_log)
+    if not injected and handle_log:
+        session.message += (" No JVM reported 'Picked up JAVA_TOOL_OPTIONS': the command may not start a JVM, "
+                            "or it clears the environment of its child processes.")
+    if "tornado-profiler" in cfg_sources and "tornado-profiler" not in [a["tool"] for a in session.artifacts]:
+        session.message += (" No TornadoVM profiler output was written: check that the application uses "
+                            "TornadoVM, that it ran some task graphs, and that it stopped cleanly.")
+    session.message = session.message.strip()
+
+
+def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) -> Session:
+    cfg.validate()
+    for tool in cfg.sources:
+        status = env.tools.get(tool)
+        if tool == "jfr" and not (status and status.installed):
+            raise ValueError("JFR needs a JDK 11 or later (set JAVA_HOME).")
+    out_dir = _output_dir()
+    options = jvm_options(cfg.sources, out_dir)
+    session = runner.store.create(cfg.name, kind="trace", status=RUNNING, tools=list(cfg.sources),
+                                  config={**asdict(cfg), "jvm_options": options}, project=cfg.group,
+                                  target={"backend": "", "vendor": "", "device_type": "", "name": "(detected after "
+                                          "the run)", "key": "trace", "label": "detected from the profiler"},
+                                  environment={"os": env.hardware.os, "os_release": env.hardware.os_release,
+                                               "cpu": env.hardware.cpu_model, "tornado_version": env.tornado.version,
+                                               "jdk": f"{env.jdk.vendor} {env.jdk.version}".strip()})
+    from .runner import RunHandle
+    handle = RunHandle(session.id)
+    runner.handles[session.id] = handle
+
+    def work():
+        base = runner.store.path(session.id)
+        run_dir = base / "pass-1"
+        run_dir.mkdir(exist_ok=True)
+        proc_env = injected_env({**os.environ, **cfg.env}, options)
+        if env.tornado.sdk:
+            proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
+        (run_dir / "command.txt").write_text(cfg.command + "\n\nJAVA_TOOL_OPTIONS=" + proc_env["JAVA_TOOL_OPTIONS"]
+                                             + "\n", encoding="utf-8")
+        before = _jvm_pids(env) if "jfr" in cfg.sources else set()
+        start = time.perf_counter()
+        workload_proc = None
+        record = {"index": 1, "tools": list(cfg.sources), "command": [cfg.command], "exit_code": None,
+                  "wall_time_s": None, "dir": run_dir.name}
+        session.passes.append(record)
+        try:
+            # Windows: CreateProcess parses the command string itself (quotes included).
+            argv = cfg.command if (cfg.shell or IS_WINDOWS) else shlex.split(cfg.command)
+            kwargs: dict = {"start_new_session": True} if not IS_WINDOWS else {
+                "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+            out = open(run_dir / "stdout.log", "w", encoding="utf-8", errors="replace")
+            try:
+                proc = subprocess.Popen(argv, shell=cfg.shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, encoding="utf-8", errors="replace", env=proc_env,
+                                        cwd=cfg.working_dir or None, **kwargs)
+            except OSError as exc:
+                out.close()
+                raise ValueError(f"Could not start the command: {exc}") from None
+            handle.process = proc
+
+            def pump():
+                for line in proc.stdout:
+                    out.write(line)
+                    handle.log.append(line.rstrip("\n"))
+                    del handle.log[:-2000]
+                out.close()
+
+            reader = threading.Thread(target=pump, daemon=True)
+            reader.start()
+            deadline = time.time() + cfg.timeout_s
+
+            # 1. wait until ready
+            ready_at = time.time()
+            if cfg.ready != "none":
+                handle.log.append(f"[trace] waiting until ready ({cfg.ready}: {cfg.ready_value}) …")
+                limit = time.time() + cfg.ready_timeout_s
+                while not _is_ready(cfg, handle.log):
+                    if proc.poll() is not None:
+                        raise ValueError(f"The application exited (code {proc.returncode}) before it was ready.")
+                    if time.time() > limit or handle.cancelled or handle.stop_requested:
+                        raise ValueError("The application did not become ready in time." if not handle.cancelled
+                                         else "Cancelled.")
+                    time.sleep(0.5)
+                ready_at = time.time()
+                handle.log.append(f"[trace] ready after {ready_at - start:.1f} s")
+
+            # 2. workload
+            if cfg.workload.strip():
+                handle.log.append(f"[trace] workload: {cfg.workload}")
+                with open(run_dir / "workload.log", "w", encoding="utf-8", errors="replace") as wl:
+                    workload_proc = subprocess.Popen(cfg.workload, shell=True, stdout=wl, stderr=subprocess.STDOUT,
+                                                     cwd=cfg.working_dir or None, env={**os.environ, **cfg.env})
+            # 3. wait for the stop condition
+            while proc.poll() is None:
+                now = time.time()
+                if handle.cancelled or handle.stop_requested or now > deadline:
+                    if now > deadline:
+                        session.message += f"Stopped after the {cfg.timeout_s:.0f} s time limit. "
+                    break
+                if cfg.stop == "after-workload" and workload_proc and workload_proc.poll() is not None:
+                    handle.log.append(f"[trace] workload finished (exit code {workload_proc.returncode}); stopping")
+                    break
+                if cfg.stop == "after-time" and now - ready_at > cfg.stop_after_s:
+                    handle.log.append(f"[trace] {cfg.stop_after_s:.0f} s elapsed; stopping")
+                    break
+                time.sleep(0.25)
+            if workload_proc and workload_proc.poll() is None:
+                workload_proc.terminate()
+            # 4. stop cleanly: dump JFR first (works on every OS), then end the process tree
+            if proc.poll() is None:
+                if "jfr" in cfg.sources:
+                    for pid in sorted(_jvm_pids(env) - before):
+                        run([env.jdk.jcmd, str(pid), "JFR.dump", f"name={JFR_NAME}",
+                             f"filename={out_dir / f'recording-{pid}.jfr'}"], timeout=60)
+                _graceful_stop(proc)
+            reader.join(timeout=30)
+            record.update(exit_code=proc.returncode, wall_time_s=time.perf_counter() - start)
+            _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
+            if handle.cancelled:
+                session.status = CANCELLED
+            elif cfg.stop == "exit" and proc.returncode not in (0, None):
+                session.status = FAILED
+                session.message = f"The application exited with code {proc.returncode}. " + session.message
+            else:
+                session.status = COMPLETED
+        except Exception as exc:
+            session.status, session.message = FAILED, str(exc)
+            if handle.process and handle.process.poll() is None:
+                _graceful_stop(handle.process, wait_s=10)
+            try:
+                _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
+                session.message = str(exc) + (" " + session.message if session.message != str(exc) else "")
+            except Exception:
+                pass
+        finally:
+            runner._save(session)
+            runner.handles.pop(session.id, None)
+
+    handle.thread = threading.Thread(target=work, daemon=True, name=f"trace-{session.id}")
+    handle.thread.start()
+    if wait:
+        handle.thread.join()
+        return runner.store.get(session.id)
+    return session
+
+
+def stop_trace(runner, session_id: str) -> bool:
+    """Ask a running trace to stop the application cleanly and collect."""
+    handle = runner.handles.get(session_id)
+    if not handle:
+        return False
+    handle.stop_requested = True
+    return True
+
+
+# -- collect variant: the user starts the application -------------------------------------------
+
+def prepare_collect(runner, env: Environment, name: str, sources: list[str]) -> tuple[Session, dict]:
+    bad = [s for s in sources if s not in TRACE_SOURCES]
+    if bad:
+        raise ValueError(f"Unknown sources: {', '.join(bad)}")
+    out_dir = _output_dir()
+    options = jvm_options(sources, out_dir)
+    value = " ".join(options)
+    session = runner.store.create(name or "collect", kind="trace", status="pending", tools=list(sources),
+                                  config={"name": name, "sources": sources, "out_dir": str(out_dir),
+                                          "jvm_options": options, "collect": True},
+                                  project="trace:" + (re.sub(r"[^a-z0-9]+", "-", (name or "collect").lower())
+                                                      .strip("-") or "collect"),
+                                  environment={"os": env.hardware.os, "jdk": f"{env.jdk.vendor} {env.jdk.version}"})
+    output = out_dir / "stdout.log"
+    instructions = {
+        "out_dir": str(out_dir),
+        "jvm_options": value,
+        "posix_shell": f"export JAVA_TOOL_OPTIONS={shlex.quote(value)}",
+        "powershell": f"$env:JAVA_TOOL_OPTIONS = '{value}'",
+        "cmd": f"set JAVA_TOOL_OPTIONS={value}",
+        "docker": f"-e JAVA_TOOL_OPTIONS={shlex.quote(value)} -v {out_dir}:{out_dir}",
+        "output_file": str(output),
+        "needs_output": "tornado-bytecodes" in sources or "tornado-kernels" in sources,
+    }
+    return session, instructions
+
+
+def finish_collect(runner, env: Environment, session_id: str) -> Session:
+    session = runner.store.get(session_id)
+    out_dir = Path(session.config.get("out_dir", ""))
+    if not session.config.get("collect") or not out_dir.is_dir():
+        raise ValueError("This session is not waiting for collected files (or they were already collected).")
+    run_dir = runner.store.path(session.id) / "pass-1"
+    run_dir.mkdir(exist_ok=True)
+    output = out_dir / "stdout.log"
+    log: list[str] = []
+    if output.is_file():
+        shutil.move(str(output), str(run_dir / "stdout.log"))
+        log = (run_dir / "stdout.log").read_text(encoding="utf-8", errors="replace").splitlines()
+    session.passes.append({"index": 1, "tools": session.tools, "command": ["(started outside the toolkit)"],
+                           "exit_code": 0, "wall_time_s": None, "dir": run_dir.name})
+    _finish(runner, env, session, session.tools, run_dir, out_dir, log)
+    session.config["collect"] = False
+    found = [a for a in session.artifacts if a["tool"] in TRACE_SOURCES]
+    session.status = COMPLETED if found else FAILED
+    if not found:
+        session.message = ("Nothing was collected. Was the application started with the settings shown, and did it "
+                           "stop before collecting? " + session.message).strip()
+    runner._save(session)
+    return session

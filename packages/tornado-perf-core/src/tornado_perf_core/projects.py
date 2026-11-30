@@ -253,7 +253,8 @@ def previous_run(sessions: SessionStore, session: Session) -> Session | None:
     if not session.project:
         return None
     for s in sessions.list():  # newest first
-        if (s.id != session.id and s.project == session.project and s.kind == "run" and s.status == "completed"
+        if (s.id != session.id and s.project == session.project and s.kind == session.kind
+                and session.kind in ("run", "trace") and s.status == "completed"
                 and s.created <= session.created and s.target.get("key") == session.target.get("key")):
             return s
     return None
