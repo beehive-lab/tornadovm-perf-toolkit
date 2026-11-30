@@ -43,6 +43,19 @@ status = "supported"
 captures = "TornadoVM bytecodes: allocations, transfers, launches, barriers and deallocations per task graph."
 verified = true
 
+[[rule]]
+tool = "tornado-kernels"
+backends = ["java"]
+status = "unsupported"
+reason = "The plain-Java baseline runs without TornadoVM, so no kernels are generated."
+verified = true
+
+[[rule]]
+tool = "tornado-kernels"
+status = "supported"
+captures = "The OpenCL C / PTX / SPIR-V code TornadoVM generates for each task (--printKernel)."
+verified = false
+
 # --- JVM-level tools -------------------------------------------------------------------------
 [[rule]]
 tool = "jfr"

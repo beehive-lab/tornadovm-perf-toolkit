@@ -2,11 +2,11 @@
 """Profiler adapters: one per data source / vendor tool."""
 from .base import Artifact, ProfilerAdapter, RunContext
 from .jvm import AsyncProfilerAdapter, JFRAdapter
-from .tornado_native import TornadoBytecodesAdapter, TornadoProfilerAdapter
+from .tornado_native import TornadoBytecodesAdapter, TornadoKernelsAdapter, TornadoProfilerAdapter
 from .vendor import NsightSystemsAdapter, PerfAdapter, RGPAdapter, RocprofAdapter, UProfAdapter, VTuneAdapter
 
 ADAPTERS: dict[str, ProfilerAdapter] = {a.id: a for a in (
-    TornadoProfilerAdapter(), TornadoBytecodesAdapter(), JFRAdapter(), AsyncProfilerAdapter(),
+    TornadoProfilerAdapter(), TornadoBytecodesAdapter(), TornadoKernelsAdapter(), JFRAdapter(), AsyncProfilerAdapter(),
     NsightSystemsAdapter(), VTuneAdapter(), UProfAdapter(), PerfAdapter(), RocprofAdapter(), RGPAdapter(),
 )}
 

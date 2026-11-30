@@ -51,13 +51,23 @@ if "--dumpProfiler" in args:
             "TOTAL_COPY_IN_SIZE_BYTES": "4096",
             "compute.mxm": {"BACKEND": "PTX", "METHOD": "demo.MatMul.matrixMultiplication",
                             "DEVICE_ID": device, "DEVICE": "Fake Device " + device,
+                            "POWER_USAGE_mW": str(int(250_000 if scale < 1 else 40_000)),
                             "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
     out.write_text("\n\n".join(blocks) + "\n")
 if "--printBytecodes" in args:
     for _ in range(2):  # two executions of the same task graphs
         print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))
+if "--printKernel" in args:
+    kind = "double" if "--fp64" in joined else "float"
+    print(f"#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n__kernel void matrixMultiplication(__global {kind} *a) {{\n"
+          f"  {kind} sum = 0;\n}}")
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
 if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")
-time.sleep(0.05 * scale)
+size_match = re.search(r"--size[= ](\d+)", joined)
+size = int(size_match.group(1)) if size_match else 0
+if "--sequential" in joined:  # plain Java: no overhead, grows quickly with the input size
+    time.sleep(0.02 + size * 2e-4)
+else:  # accelerator: fixed launch/transfer overhead, grows slowly
+    time.sleep(0.15 * scale + size * 1e-5)
 print("RESULT ok device", device, "args", " ".join(args))

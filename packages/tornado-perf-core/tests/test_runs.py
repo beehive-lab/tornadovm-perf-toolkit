@@ -107,7 +107,9 @@ def test_nsight_wrapping_and_correlation(env, store):
     assert session.status == COMPLETED, session.message
     assert len(session.passes) == 2 and session.passes[1]["command"][1] == "profile"
     kernels = session.summaries["nsight-systems"]["kernels"]
-    assert kernels[0] == {"name": "matrixMultiplication", "time_ns": 2_400_000.0, "calls": 5}
+    assert {k: kernels[0][k] for k in ("name", "time_ns", "calls")} == \
+        {"name": "matrixMultiplication", "time_ns": 2_400_000.0, "calls": 5}
+    assert kernels[0]["metrics"]["Time (%)"] == 90.0
     corr = correlate(session)
     row = corr["rows"][0]
     assert row["task"] == "compute.mxm" and row["device_kernel_ns"] == 2_400_000.0

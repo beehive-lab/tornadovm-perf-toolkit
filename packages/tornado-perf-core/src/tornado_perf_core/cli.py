@@ -6,6 +6,7 @@
     tornado-perf project list | show ID
     tornado-perf run --target ptx:0:0 [--project ID | -- -cp app.jar demo.Main 1024] [--repeat 5 --warmup 1]
     tornado-perf compare --target ptx:0:0 --target opencl:1:1 --target java [--project ID | -- APP]
+    tornado-perf sweep --param size --values 128..4096x2 --target java --target ptx:0:0 [--project ID | -- APP {size}]
     tornado-perf rerun SESSION
     tornado-perf advise SESSION
     tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
@@ -30,6 +31,7 @@ from .projects import ProjectStore, detect, previous_run
 from .runner import Runner
 from .sessions import RunConfig, SessionStore
 from .settings import Settings
+from .sweeps import SweepSpec, parse_values, sweep_result
 from .validation import DEFAULT_APP, validate, write_report
 
 STATE_ICON = {"ready": "✔", "partial": "◐", "incompatible": "✖", "not_installed": "○"}
@@ -154,6 +156,8 @@ def _session_result(ctx: Ctx, session) -> dict:
             "advice": advise_session(ctx.sessions, session.id)}
     if session.kind == "comparison":
         data["comparison"] = compare([ctx.sessions.get(c) for c in session.children])
+    elif session.kind == "sweep":
+        data["sweep"] = sweep_result(session, [ctx.sessions.get(c) for c in session.children])
     else:
         prev = previous_run(ctx.sessions, session)
         if prev:
@@ -206,6 +210,31 @@ def cmd_compare(ctx: Ctx) -> int:
     for hint in data["comparison"]["hints"]:
         print(f"[{hint['level']}] {hint['target'] + ': ' if hint['target'] else ''}{hint['text']}")
     _print_findings(data["advice"])
+    return 0
+
+
+def cmd_sweep(ctx: Ctx) -> int:
+    a = ctx.args
+    env = discover(ctx.settings)
+    spec = SweepSpec(a.param, parse_values(a.values), where=a.where, template=a.template or "")
+    parent = Runner(ctx.sessions).start_sweep(env, _app_config(a, "cli", ctx), [_target(env, k) for k in a.target],
+                                              a.tool or ["tornado-profiler"], spec, wait=True)
+    _learn(ctx, parent.children)
+    data = _session_result(ctx, parent)
+    if ctx.json:
+        ctx.out(data)
+        return 0
+    result = data["sweep"]
+    header = f"{spec.parameter:>10} " + " ".join(f"{t['label'][:22]:>24}" for t in result["targets"])
+    print(header)
+    for row in result["rows"]:
+        cells = []
+        for t in result["targets"]:
+            value = row["times"][t["key"]]
+            cells.append(f"{value:.3f} s" if value else "-")
+        print(f"{row['value']:>10} " + " ".join(f"{c:>24}" for c in cells))
+    for line in result["summary"]:
+        print(line)
     return 0
 
 
@@ -319,6 +348,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--target", action="append", required=True)
     app_args(p)
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("sweep", help="run over a list of input sizes or parameter values (and devices)")
+    p.add_argument("--target", action="append", required=True)
+    p.add_argument("--param", default="size", help="placeholder name in the app arguments ({size}), or a label")
+    p.add_argument("--values", required=True, help="comma/space separated, or a range like 128..4096x2")
+    p.add_argument("--where", choices=["arg", "jvm", "setting"], default="arg")
+    p.add_argument("--template", help="jvm: option with {value}; setting: warmup_runs or repetitions")
+    app_args(p)
+    p.set_defaults(func=cmd_sweep)
 
     p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
     p.add_argument("session")

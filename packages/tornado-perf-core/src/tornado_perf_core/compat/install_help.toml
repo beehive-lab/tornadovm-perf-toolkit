@@ -10,6 +10,10 @@ steps = ["Install TornadoVM and set TORNADO_SDK, or choose the SDK folder in Set
 url = "https://tornadovm.readthedocs.io/en/latest/installation.html"
 steps = ["Install TornadoVM and set TORNADO_SDK, or choose the SDK folder in Settings."]
 
+[tornado-kernels]
+url = "https://tornadovm.readthedocs.io/en/latest/installation.html"
+steps = ["Install TornadoVM and set TORNADO_SDK, or choose the SDK folder in Settings."]
+
 [jfr]
 url = "https://docs.oracle.com/en/java/javase/21/jfapi/"
 steps = ["JFR ships with JDK 11 and later. Install a JDK and set JAVA_HOME."]

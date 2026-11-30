@@ -26,7 +26,15 @@ THRESHOLDS = {
     "compile_executions_ratio": 0.5,  # compilation seen in more than this share of executions
     "gc_share": 0.10,  # GC time share of wall time
     "noise_cv": 0.10,  # coefficient of variation of repeated runs
+    "low_occupancy_pct": 50.0,  # vendor-reported occupancy below this
+    "high_idle_pct": 40.0,  # vendor-reported idle / stalled share above this
+    "memory_bound_pct": 70.0,  # vendor-reported memory bandwidth / memory-bound share above this
+    "energy_gap": 0.15,  # most energy-efficient device saves at least this share vs. the fastest
 }
+
+# GPUs with full-rate FP64 (data-centre parts); elsewhere double precision is 1/16-1/64 rate or emulated.
+STRONG_FP64 = re.compile(r"\b(A100|H100|H200|B100|B200|V100|P100|GH200|MI\d{2,3}|Tesla|Max \d{4}|Ponte Vecchio)\b", re.I)
+DEVICE_KERNEL_TOOLS = ("nsight-systems", "vtune", "rocprofv3")
 
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
@@ -248,6 +256,26 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                          f"{best.target.get('device_id', '0:0').replace(':', ', ')});\n"
                          "plan.withDevice(device);"),
                 tasks=task_refs))
+    # 16. Energy: the most energy-efficient device is not the fastest -------------------------------
+    with_energy = [s for s in accel if s.summaries.get("tornado-profiler", {}).get("metrics", {}).get("energy_j")]
+    if len(with_energy) > 1:
+        def energy(x):
+            return x.summaries["tornado-profiler"]["metrics"]["energy_j"]
+        fastest = min(accel, key=lambda x: x.wall_time_s)
+        greenest = min(with_energy, key=energy)
+        if fastest in with_energy and greenest.id != fastest.id and \
+                energy(greenest) < (1 - th["energy_gap"]) * energy(fastest):
+            findings.append(Finding(
+                id="energy", title="The fastest device is not the most energy-efficient", severity="info",
+                impact_share=None,
+                explanation=f"{greenest.target.get('label')} uses {energy(greenest):.2f} J against "
+                            f"{energy(fastest):.2f} J on the fastest device {fastest.target.get('label')} "
+                            "(estimate from the reported power and TornadoVM time).",
+                fix="Prefer the energy-efficient device for batch work where time is less critical.",
+                evidence={"fastest": f"{fastest.target.get('label')}: {energy(fastest):.2f} J, "
+                                     f"{fastest.wall_time_s:.3f} s",
+                          "most efficient": f"{greenest.target.get('label')}: {energy(greenest):.2f} J, "
+                                            f"{greenest.wall_time_s:.3f} s"}))
     baseline = next((s for s in timed if s.target.get("backend") == "java"), None)
     if baseline and accel and all(s.wall_time_s >= baseline.wall_time_s for s in accel):
         findings.append(Finding(
@@ -258,7 +286,80 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
             fix="Check the first-run and transfer findings; try larger inputs and measure steady state.",
             evidence={"plain Java": f"{baseline.wall_time_s:.3f} s",
                       "fastest accelerated": f"{min(s.wall_time_s for s in accel):.3f} s"},
-            try_it={"kind": "size-sweep", "description": "Sweep input sizes to find the crossover point (P2)"}))
+            try_it={"kind": "size-sweep", "description": "Sweep input sizes to find the crossover point"}))
+
+    # 11. Double precision on a GPU with weak FP64 ------------------------------------------------
+    gen = session.summaries.get("tornado-kernels", {})
+    if gen.get("fp64") and target.get("device_type") == "gpu":
+        strong = bool(STRONG_FP64.search(target.get("name", "")))
+        findings.append(Finding(
+            id="fp64-on-gpu", title="Kernels use double precision" + ("" if strong else " on a GPU with slow FP64"),
+            severity="info" if strong else "medium", impact_share=None,
+            explanation=("This device has full-rate double precision, so doubles are fine if you need them."
+                         if strong else
+                         "Consumer and integrated GPUs run double-precision arithmetic at a small fraction of the "
+                         "single-precision rate (some Intel GPUs emulate it). Kernels using double can be many "
+                         "times slower than with float."),
+            fix="Use float (FloatArray) or half precision where the accuracy is sufficient; keep double only "
+                "where it is required.",
+            evidence={"device": target.get("name", ""), "double-precision lines": gen.get("metrics", {})
+                      .get("fp64_lines", 0), "examples": gen.get("fp64_examples", [])[:3]},
+            snippet=("// before: DoubleArray a, b; double sum\n"
+                     "FloatArray a = new FloatArray(n), b = new FloatArray(n);\n"
+                     "float sum = 0.0f;"),
+            tasks=task_refs))
+
+    # 8-10. Vendor kernel metrics: occupancy, idle/stalls, memory-bound ----------------------------
+    for tool in DEVICE_KERNEL_TOOLS:
+        dev_kernels = session.summaries.get(tool, {}).get("kernels", [])
+        total = sum(k.get("time_ns", 0) for k in dev_kernels) or 1
+        for k in dev_kernels[:5]:  # heaviest kernels only
+            share = k.get("time_ns", 0) / total
+            if share < 0.1:
+                continue
+            for metric, value in (k.get("metrics") or {}).items():
+                low = metric.lower()
+                if "occupancy" in low and value < th["low_occupancy_pct"]:
+                    findings.append(Finding(
+                        id="low-occupancy", title=f"Low occupancy in kernel {k['name']}", severity="medium",
+                        impact_share=share,
+                        explanation=f"{tool} reports {metric} = {value:.0f}%: the device runs far fewer threads "
+                                    "at once than it could, so it cannot hide memory latency.",
+                        fix="Expose more parallelism (@Parallel on more loops, larger problems) and tune the "
+                            "work-group size with WorkerGrid/GridScheduler; sweep it with a parameter sweep.",
+                        evidence={"kernel": k["name"], metric: value, "share of device time": share},
+                        snippet=("WorkerGrid grid = new WorkerGrid2D(size, size);\n"
+                                 "grid.setLocalWork(16, 16, 1);  // try 8x8, 16x16, 32x8 ...\n"
+                                 "GridScheduler scheduler = new GridScheduler(\"s0.t0\", grid);\n"
+                                 "plan.withGridScheduler(scheduler);"),
+                        tasks=task_refs,
+                        try_it={"kind": "parameter-sweep", "description": "Sweep the work-group size"}))
+                    break
+                if ("idle" in low or "stall" in low) and "%" in metric and value > th["high_idle_pct"]:
+                    findings.append(Finding(
+                        id="device-idle", title=f"Execution units idle or stalled in {k['name']}", severity="medium",
+                        impact_share=share,
+                        explanation=f"{tool} reports {metric} = {value:.0f}%. The device spends much of the kernel "
+                                    "waiting, usually for memory or because too few threads are active.",
+                        fix="Check memory access patterns (contiguous accesses by neighbouring threads) and the "
+                            "work-group size; consider local memory for reused data.",
+                        evidence={"kernel": k["name"], metric: value, "share of device time": share},
+                        tasks=task_refs,
+                        try_it={"kind": "parameter-sweep", "description": "Sweep the work-group size"}))
+                    break
+                if ("bandwidth" in low or "memory bound" in low) and "%" in metric and value > th["memory_bound_pct"]:
+                    findings.append(Finding(
+                        id="memory-bound", title=f"Kernel {k['name']} is memory-bound", severity="medium",
+                        impact_share=share,
+                        explanation=f"{tool} reports {metric} = {value:.0f}%: the kernel is limited by memory "
+                                    "bandwidth, not computation.",
+                        fix="Reuse data from local/shared memory (KernelContext API), improve the data layout "
+                            "(struct of arrays), use smaller types (half/float) or vector types.",
+                        evidence={"kernel": k["name"], metric: value, "share of device time": share},
+                        snippet=("// KernelContext: load a tile into local memory once, reuse it many times\n"
+                                 "float[] tile = context.allocateFloatLocalArray(TILE * TILE);"),
+                        tasks=task_refs, docs=DOCS + "programming.html"))
+                    break
 
     # 13. Host-side GC -------------------------------------------------------------------------------
     jfr = session.summaries.get("jfr", {}).get("metrics", {})
@@ -312,7 +413,7 @@ def advise_session(store: SessionStore, session_id: str, thresholds: dict | None
             fs = advise(child, store, [c for c in children if c.id != child.id], thresholds)
             items = []
             for f in fs:  # comparison-level findings appear once
-                key = f.id if f.id in ("wrong-default-device", "java-faster") else (child.id, f.id)
+                key = f.id if f.id in ("wrong-default-device", "java-faster", "energy") else (child.id, f.id)
                 if key in seen:
                     continue
                 seen.add(key)

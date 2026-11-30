@@ -180,20 +180,40 @@ class Runner:
             if "tornado-profiler" not in usable and target.backend != "java" and env.tools.get(
                     "tornado-profiler", None) and env.tools["tornado-profiler"].installed:
                 usable.insert(0, "tornado-profiler")  # the comparison needs the TornadoVM breakdown
-            plan.append((target, usable))
+            plan.append((config, target, usable))
         parent = self.store.create(f"{config.name} · comparison", kind="comparison", config=_config_dict(config),
                                    environment=_snapshot(env, tools), tools=list(tools),
                                    status=RUNNING, project=config.project)
+        return self._run_group(env, parent, plan, wait)
+
+    def start_sweep(self, env: Environment, config: RunConfig, targets: list[Target], tools: list[str],
+                    spec, wait: bool = False) -> Session:
+        """Run every (value, target) combination of a sweep, one after the other."""
+        from dataclasses import asdict
+        plan = []
+        for value in spec.values:
+            for target in targets:
+                usable = [t for t in tools if t in ADAPTERS and env.tools.get(t) and env.tools[t].installed
+                          and evaluate(t, target, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"]
+                plan.append((spec.apply(config, value, target), target, usable))
+        parent_config = {**_config_dict(config), "sweep": spec.to_dict()}
+        parent = self.store.create(f"{config.name} · {spec.parameter} sweep", kind="sweep", config=parent_config,
+                                   environment=_snapshot(env, tools), tools=list(tools), status=RUNNING,
+                                   project=config.project)
+        return self._run_group(env, parent, plan, wait)
+
+    def _run_group(self, env: Environment, parent: Session, plan: list, wait: bool) -> Session:
+        """Run (config, target, tools) items one after the other as children of ``parent``."""
         handle = RunHandle(parent.id)
         self.handles[parent.id] = handle
 
         def work():
             try:
-                for target, usable in plan:
+                for cfg, target, usable in plan:
                     if handle.cancelled:
                         break
                     try:
-                        child = self.start(env, config, target, usable)
+                        child = self.start(env, cfg, target, usable)
                     except ValueError as exc:
                         parent.message += f"{target.label}: {exc}\n"
                         continue
@@ -214,7 +234,7 @@ class Runner:
                 self._save(parent)
                 self.handles.pop(parent.id, None)
 
-        handle.thread = threading.Thread(target=work, daemon=True, name=f"compare-{parent.id}")
+        handle.thread = threading.Thread(target=work, daemon=True, name=f"group-{parent.id}")
         handle.thread.start()
         if wait:
             handle.thread.join()
@@ -225,6 +245,14 @@ class Runner:
         """Run a session again with the same application, target(s) and tools (optionally changed)."""
         old = self.store.get(session_id)
         config = RunConfig.from_dict({**old.config, **(overrides or {})})
+        if old.kind == "sweep":
+            from .sweeps import SweepSpec
+            spec = SweepSpec.from_dict(old.config["sweep"])
+            keys = list(dict.fromkeys(self.store.get(c).target.get("key", "") for c in old.children))
+            targets = [env.target(k) for k in keys]
+            if not targets or any(t is None for t in targets):
+                raise ValueError("Some devices of the original sweep are no longer available.")
+            return self.start_sweep(env, config, targets, old.tools, spec, wait=wait)
         if old.kind == "comparison":
             targets = [env.target(self.store.get(c).target.get("key", "")) for c in old.children]
             missing = [t for t in targets if t is None]
