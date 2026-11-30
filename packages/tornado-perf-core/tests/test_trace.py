@@ -102,7 +102,7 @@ def test_trace_after_time_and_manual_stop(env, runner):
     cfg = TraceConfig(name="srv", command=app_cmd("server", str(port)), ready="log", ready_value="listening on",
                       stop="after-time", stop_after_s=1, sources=["tornado-profiler"])
     session = start_trace(runner, env, cfg, wait=True)
-    assert session.status == COMPLETED
+    assert session.status == COMPLETED, session.message
     assert "No TornadoVM profiler output" in session.message  # no request, no task graph executed
 
     port = free_port()
@@ -127,7 +127,7 @@ def test_trace_failures(env, runner):
     cfg = TraceConfig(name="bad", command=app_cmd("program", "0"), ready="log", ready_value="never printed",
                       ready_timeout_s=5)
     session = start_trace(runner, env, cfg, wait=True)
-    assert session.status == FAILED and "exited" in session.message
+    assert session.status == FAILED and "exited" in session.message and "Last output: done" in session.message
     session = start_trace(runner, env, TraceConfig(name="missing", command="definitely-not-a-command-xyz"),
                           wait=True)
     assert session.status == FAILED and "Could not start" in session.message
