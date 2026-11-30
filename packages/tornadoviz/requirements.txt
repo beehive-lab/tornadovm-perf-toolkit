@@ -1,0 +1,14 @@
+# requirements.txt
+
+# Core parsing and data manipulation
+pandas>=2.2.0
+numpy>=1.26.3
+
+# Graph visualization and analysis
+networkx>=3.2.1
+matplotlib>=3.8.2
+plotly>=5.18.0
+graphviz>=0.20.1
+
+# Web application framework
+streamlit>=1.40.0
