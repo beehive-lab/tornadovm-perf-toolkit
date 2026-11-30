@@ -72,6 +72,21 @@ tornado-perf compare --project <id> --target java --target opencl:1:1 --target p
 With small inputs (try `MatMul 128 20`), the CPU or even plain Java often wins. With larger inputs
 (`MatMul 2048 20`), the GPU pulls ahead.
 
+To find the exact point, run a **size sweep**:
+
+1. Set the application arguments to `{size} 20`.
+2. Tick *Sweep a parameter* (parameter `size`, values `128..4096x2`).
+3. Select plain Java, the CPU and the GPU, then press **Start sweep**.
+
+The **Sweeps** page shows the size from which each device beats plain Java, and from which the GPU
+beats the CPU.
+
+From the command line, give the application with the `{size}` placeholder:
+
+```bash
+tornado-perf sweep --values 128..4096x2 --target java --target opencl:1:1 --target ptx:0:0 --task s0.t0 --baseline-arg=--sequential -- -cp classes MatMul {size} 20
+```
+
 ## 4. Drill down on the best device
 
 Add the vendor profiler for that device (**System** shows what is available):

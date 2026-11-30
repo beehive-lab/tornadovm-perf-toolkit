@@ -16,11 +16,18 @@ exit code 1.
 | `project show ID` | `project`, `sessions` (ids, newest first) |
 | `run --target KEY [--project ID \| -- APP] [--tool T]... [--task G.T]... [--repeat N] [--warmup N]` | `session`, `folder`, `advice`, `diff` (when an earlier run of the same project and device exists) |
 | `compare --target KEY... [...]` | `session` (the comparison), `folder`, `advice`, `comparison` (rows, baseline, hints) |
-| `rerun SESSION` | same as `run` / `compare` |
+| `sweep --param P --values V --target KEY... [--where arg\|jvm\|setting] [--template T] [...]` | `session` (the sweep), `folder`, `advice`, `sweep` (values, targets, rows, crossover, best_value, summary) |
+| `rerun SESSION` | same as `run` / `compare` / `sweep` |
+| `jvms` | `jvms` (pid, main, tornado) |
+| `attach --pid PID [--tool jfr\|async-profiler]... [--duration S]` | `session`, `folder`, `advice` |
+| `report SESSION --html FILE` | `report` |
+| `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [...]` | `session`, `baseline`, `diff`, `regression`, `report`, `saved_baseline`; exit code 2 on regression |
+| `remote HOST run\|compare\|sweep\|attach ...` | as the remote command, plus `remote` (host, remote session id); the session is copied to the local store |
+| `remote HOST list` / `remote HOST fetch SESSION` | `sessions` / `session`, `folder` |
 | `advise SESSION` | `advice` |
 | `diff BEFORE AFTER\|latest [--fail-above F]` | `diff`; exit code 2 when wall time grew by more than `F` (a fraction) |
 | `import FILE [--tool T]` | `session`, `advice` |
-| `sessions [--project ID]` | `sessions` |
+| `sessions [--project ID]` | `folder`, `sessions` |
 | `validate [--out DIR]` | `report`, `files` |
 
 Exit codes: `0` success, `1` error or failed run, `2` regression detected by `diff --fail-above`.
@@ -63,4 +70,9 @@ Exit codes: `0` success, `1` error or failed run, `2` regression detected by `di
 
 `not-accelerated`, `problem-too-small`, `transfers-dominate`, `repeated-transfers`,
 `first-run-cost`, `plan-rebuilt`, `dispatch-overhead`, `wrong-default-device`, `java-faster`,
-`gc-pressure`, `noisy`, `single-run`.
+`gc-pressure`, `noisy`, `single-run`, `fp64-on-gpu`, `low-occupancy`, `device-idle`, `memory-bound`,
+`energy`.
+
+Run options shared by `run`, `compare`, `sweep`, `gate` and `validate`: `--project`, `--tool`, `--task`,
+`--jvm`, `--repeat`, `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
+`--baseline-arg`, `--jmh JAR` (JMH options after `--`).

@@ -203,3 +203,44 @@ def test_theme_switch(page):
     page.reload()
     assert page.evaluate("document.documentElement.dataset.theme") == "light"  # remembered
     assert not page.errors, page.errors
+
+
+def test_size_sweep_from_run_page(page, api):
+    to_system(page)
+    nav(page, "Run")
+    page.get_by_text("Application", exact=True).wait_for()
+    page.locator("label.field:has-text('Main class') input").fill("demo.Main")
+    page.locator("label.field:has-text('Application arguments') input").fill("--size {size}")
+    page.locator("label.field:has-text('Baseline (plain Java)') input").fill("--sequential")
+    for label in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:2"):
+        box = page.locator(f"label.check:has-text('{label}') input")
+        if box.is_checked():
+            box.uncheck()
+    page.locator("label.check:has-text('PTX 2:0') input").check()
+    page.locator("label.check:has-text('Plain Java') input").check()
+    page.locator("label.check:has-text('Sweep a parameter') input").check()
+    page.locator("label.field:has-text('Values') input").fill("64, 1024")
+    page.get_by_role("button", name="Start sweep").click()
+    page.get_by_role("button", name="Open sweep").wait_for(timeout=90_000)
+    page.get_by_role("button", name="Open sweep").click()
+    page.get_by_text("faster than plain Java").first.wait_for()
+    page.locator(".plot .main-svg").first.wait_for()
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-sweep.png"), full_page=True)
+    assert not page.errors, page.errors
+
+
+def test_settings_remote_hosts_and_attach_card(page, api):
+    to_system(page)
+    nav(page, "Settings")
+    page.locator("label.field:has-text('SSH destinations') input").fill("me@gpu-a, me@gpu-b")
+    page.get_by_role("button", name="Save and re-scan").click()
+    page.get_by_text("Saved. System re-scanned.").wait_for()
+    assert api.get_settings()["settings"]["remote_hosts"] == ["me@gpu-a", "me@gpu-b"]
+    nav(page, "Run")
+    page.get_by_text("Attach to a running JVM").click()
+    page.get_by_role("button", name="Find running JVMs").click()
+    page.locator("text=/No running JVMs found|PID|jcmd not found/").first.wait_for()
+    nav(page, "Sessions")
+    page.get_by_role("button", name="Fetch from server…").click()
+    assert page.locator("input[list='remote-hosts']").input_value() == "me@gpu-a"
+    assert not page.errors, page.errors
