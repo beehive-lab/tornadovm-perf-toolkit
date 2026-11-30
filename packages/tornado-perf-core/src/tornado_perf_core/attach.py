@@ -73,8 +73,10 @@ def run_attach(runner, env: Environment, pid: int, main: str, tools: list[str], 
     if "async-profiler" in tools and not env.tools["async-profiler"].path:
         raise ValueError("asprof not found.")
     target = attach_target(pid, main)
-    session = runner.store.create(name or f"attach · {main or pid}", kind="attach", target=target.to_dict(),
-                                  tools=list(tools), config={"pid": pid, "duration_s": duration_s, "main": main},
+    short = (main.split()[0].rsplit(".", 1)[-1] if main else "") or "JVM"
+    session = runner.store.create(name or f"attach · {short} (pid {pid})", kind="attach", target=target.to_dict(),
+                                  tools=list(tools), config={"pid": pid, "duration_s": duration_s, "main": main,
+                                                             "command_line": main},
                                   environment={"os": env.hardware.os, "jdk": f"{env.jdk.vendor} {env.jdk.version}"})
     from .runner import RunHandle
     handle = RunHandle(session.id)

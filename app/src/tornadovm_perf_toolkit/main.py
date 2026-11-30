@@ -38,6 +38,31 @@ def prepare_web_dir(dest: Path | None = None) -> Path:
     return dest
 
 
+def set_app_identity(icon: Path) -> None:
+    """Show the toolkit's name and icon instead of Python's when running from source.
+
+    Installed builds (PyInstaller .app / .exe) carry the icon themselves; this only matters when the
+    app is started with ``tornadovm-perf-toolkit`` from a Python environment. Best effort: any failure
+    leaves the default icon.
+    """
+    try:
+        if sys.platform == "darwin":
+            from AppKit import NSApplication, NSImage  # PyObjC (MIT), installed with pywebview on macOS
+            from Foundation import NSBundle
+            info = NSBundle.mainBundle().infoDictionary()
+            if info is not None:
+                info["CFBundleName"] = APP_TITLE  # menu-bar and Dock name instead of "Python"
+            image = NSImage.alloc().initWithContentsOfFile_(str(icon))
+            if image is not None:
+                NSApplication.sharedApplication().setApplicationIconImage_(image)
+        elif sys.platform.startswith("win"):
+            import ctypes
+            # Own taskbar group (and icon) instead of python.exe's.
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BeehiveLab.TornadoVMPerformanceToolkit")
+    except Exception:  # cosmetic only
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornadovm-perf-toolkit", description=APP_TITLE)
     parser.add_argument("--settings", type=Path, help="settings.json to use")
@@ -74,8 +99,11 @@ def main(argv: list[str] | None = None) -> int:
     window = webview.create_window(APP_TITLE, url=(web_dir / "index.html").as_uri() + start, js_api=api,
                                    width=1400, height=900, min_size=(960, 640))
     api._attach(window)
+    icon = web_dir / "icon.png"
+    set_app_identity(icon)
     # http_server=False: load from file://, never start pywebview's built-in HTTP server.
-    webview.start(debug=args.debug, http_server=False, private_mode=True)
+    # icon: used by the GTK/Qt backends (Linux); macOS and Windows are handled in set_app_identity.
+    webview.start(debug=args.debug, http_server=False, private_mode=True, icon=str(icon))
     return 0
 
 
