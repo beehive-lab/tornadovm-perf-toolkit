@@ -57,7 +57,7 @@ def list_jvms(env: Environment) -> list[JVMProcess]:
 
 
 def attach_target(pid: int, main: str) -> Target:
-    return Target(backend="java", vendor="other", device_type="jvm", name=f"PID {pid} · {main}"[:120],
+    return Target(backend="jvm", vendor="other", device_type="jvm", name=f"PID {pid} · {main}"[:120],
                   device_id="")
 
 

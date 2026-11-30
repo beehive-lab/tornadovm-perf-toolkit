@@ -8,6 +8,9 @@
     tornado-perf compare --target ptx:0:0 --target opencl:1:1 --target java [--project ID | -- APP]
     tornado-perf sweep --param size --values 128..4096x2 --target java --target ptx:0:0 [--project ID | -- APP {size}]
     tornado-perf run --target ptx:0:0 --jmh benchmarks.jar -- "MatMul.*" -f 1     # JMH benchmarks
+    tornado-perf trace [--ready-url URL | --ready-port N | --ready-log TEXT] [--workload CMD]
+                       [--stop exit|after-workload|after-time|manual] [--source ...] -- YOUR START COMMAND
+    tornado-perf collect prepare NAME [--source ...]   /   tornado-perf collect finish SESSION
     tornado-perf jvms | attach --pid PID [--tool jfr --tool async-profiler] [--duration 30]
     tornado-perf report SESSION --html report.html
     tornado-perf gate --target ptx:0:0 [--baseline baseline.zip] [--threshold 0.05] [--save-baseline new.zip]
@@ -112,7 +115,7 @@ def _learn(ctx: Ctx, session_ids: list[str]) -> None:
         if s.project:
             try:
                 ctx.projects.learn_tasks(ctx.projects.get(s.project), s)
-            except FileNotFoundError:
+            except (FileNotFoundError, ValueError):  # traces group by name, not by a saved project
                 pass
 
 
@@ -251,6 +254,52 @@ def cmd_sweep(ctx: Ctx) -> int:
     for line in result["summary"]:
         print(line)
     return 0
+
+
+def cmd_trace(ctx: Ctx) -> int:
+    import shlex as _shlex
+    from .trace import TraceConfig, start_trace
+    a = ctx.args
+    rest = list(a.command_args or [])
+    if rest and rest[0] == "--":
+        rest = rest[1:]
+    command = a.command or (_shlex.join(rest) if rest else "")
+    ready, value = "none", ""
+    for kind in ("url", "port", "log"):
+        if getattr(a, f"ready_{kind}"):
+            ready, value = kind, getattr(a, f"ready_{kind}")
+    cfg = TraceConfig(name=a.name or "trace", command=command, shell=a.shell, working_dir=a.cwd or "",
+                      sources=a.source or ["tornado-profiler", "jfr"], ready=ready, ready_value=str(value),
+                      workload=a.workload or "", stop=a.stop, stop_after_s=a.duration, project=a.group or "")
+    session = start_trace(Runner(ctx.sessions), discover(ctx.settings), cfg, wait=True)
+    data = _session_result(ctx, session)
+    ctx.out(data, f"{session.status}: session {session.id} · device: {session.target.get('label', '?')}"
+            + (f"\n  {session.message}" if session.message else ""))
+    if not ctx.json:
+        _print_findings(data["advice"])
+    return 0 if session.status == "completed" else 1
+
+
+def cmd_collect(ctx: Ctx) -> int:
+    from .trace import finish_collect, prepare_collect
+    a = ctx.args
+    runner = Runner(ctx.sessions)
+    env = discover(ctx.settings)
+    if a.action == "prepare":
+        session, how = prepare_collect(runner, env, a.target or "collect", a.source or ["tornado-profiler", "jfr"])
+        text = (f"Session {session.id} is waiting. Start your application with these JVM settings:\n\n"
+                f"  {how['posix_shell']}\n\n(PowerShell: {how['powershell']})\n(IDE VM options: {how['jvm_options']})\n")
+        if how["needs_output"]:
+            text += f"\nSend the application's output to: {how['output_file']}\n"
+        text += f"\nWhen the application has stopped: tornado-perf collect finish {session.id}"
+        ctx.out({"session": session.to_dict(), "instructions": how}, text)
+        return 0
+    session = finish_collect(runner, env, a.target)
+    data = _session_result(ctx, session)
+    ctx.out(data, f"{session.status}: session {session.id}" + (f"\n  {session.message}" if session.message else ""))
+    if not ctx.json:
+        _print_findings(data["advice"])
+    return 0 if session.status == "completed" else 1
 
 
 def cmd_jvms(ctx: Ctx) -> int:
@@ -476,6 +525,30 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--template", help="jvm: option with {value}; setting: warmup_runs or repetitions")
     app_args(p)
     p.set_defaults(func=cmd_sweep)
+
+    p = sub.add_parser("trace", help="run YOUR start command with TornadoVM's profiler injected, collect a session")
+    p.add_argument("--name", help="name of the trace (traces with the same name form a history)")
+    p.add_argument("--command", help="the start command as one string (or give it after --)")
+    p.add_argument("--shell", action="store_true", help="run the command through the shell (pipes, &&)")
+    p.add_argument("--cwd", help="working directory")
+    p.add_argument("--source", action="append", choices=["tornado-profiler", "tornado-bytecodes", "tornado-kernels",
+                                                         "jfr"], help="what to record (default: profiler + JFR)")
+    p.add_argument("--ready-url", help="ready when this URL answers")
+    p.add_argument("--ready-port", help="ready when this port accepts connections ([host:]port)")
+    p.add_argument("--ready-log", help="ready when this text/regex appears in the output")
+    p.add_argument("--workload", help="command to run once ready (through the shell)")
+    p.add_argument("--stop", choices=["exit", "after-workload", "after-time", "manual"], default="exit")
+    p.add_argument("--duration", type=float, default=60.0, help="seconds after ready, for --stop after-time")
+    p.add_argument("--group", help="group traces under this id for history (default: from the name)")
+    p.add_argument("command_args", nargs=argparse.REMAINDER, help="-- YOUR START COMMAND")
+    p.set_defaults(func=cmd_trace)
+
+    p = sub.add_parser("collect", help="for apps started elsewhere: prepare settings, then collect the files")
+    p.add_argument("action", choices=["prepare", "finish"])
+    p.add_argument("target", nargs="?", help="prepare: a name; finish: the session id")
+    p.add_argument("--source", action="append", choices=["tornado-profiler", "tornado-bytecodes", "tornado-kernels",
+                                                         "jfr"])
+    p.set_defaults(func=cmd_collect)
 
     p = sub.add_parser("jvms", help="list running JVMs (for attach)")
     p.set_defaults(func=cmd_jvms)

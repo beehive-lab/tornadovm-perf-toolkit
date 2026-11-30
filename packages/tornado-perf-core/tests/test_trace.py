@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Trace: the user's own command, with TornadoVM's profiler injected through JAVA_TOOL_OPTIONS."""
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tornado_perf_core.advisor import advise
+from tornado_perf_core.comparison import diff
+from tornado_perf_core.discovery import discover
+from tornado_perf_core.projects import previous_run
+from tornado_perf_core.runner import Runner
+from tornado_perf_core.sessions import COMPLETED, FAILED, SessionStore
+from tornado_perf_core.settings import Settings
+from tornado_perf_core.trace import (TraceConfig, finish_collect, injected_env, jvm_options, prepare_collect,
+                                     start_trace, stop_trace)
+
+DATA = Path(__file__).parent / "data"
+POSIX_ONLY = pytest.mark.skipif(sys.platform.startswith("win"), reason="servers are stopped with SIGTERM")
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    root = tmp_path / "sdk"
+    (root / "bin").mkdir(parents=True)
+    for name in ("devices_mixed.txt", "bytecodes.txt"):
+        shutil.copy(DATA / name, root / "bin" / name)
+    shutil.copy(DATA / "fake_tornado.py", root / "bin" / "tornado.py")
+    monkeypatch.delenv("TORNADO_SDK", raising=False)
+    return discover(Settings(tornado_sdk=str(root)))
+
+
+@pytest.fixture
+def runner(tmp_path):
+    return Runner(SessionStore(tmp_path / "Application Support" / "sessions"))  # a space, as on macOS
+
+
+def app_cmd(*args) -> str:
+    return " ".join(shlex.quote(a) if not sys.platform.startswith("win") else f'"{a}"'
+                    for a in [sys.executable, str(DATA / "fake_app.py"), *args])
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_options_and_env(tmp_path):
+    opts = jvm_options(["tornado-profiler", "tornado-bytecodes", "jfr"], tmp_path)
+    assert "-Dtornado.profiler=True" in opts and "-Dtornado.print.bytecodes=True" in opts
+    assert any("recording-%p.jfr" in o and "dumponexit=true" in o for o in opts)
+    env = injected_env({"JAVA_TOOL_OPTIONS": "-Dexisting=1"}, ["-Da=b"])
+    assert env["JAVA_TOOL_OPTIONS"] == "-Dexisting=1 -Da=b"  # the user's own options are kept
+    with pytest.raises(ValueError):
+        TraceConfig(command="x", stop="after-workload").validate()
+    with pytest.raises(ValueError):
+        TraceConfig(command="").validate()
+
+
+def test_trace_program(env, runner):
+    cfg = TraceConfig(name="matmul", command=app_cmd("program", "5"),
+                      sources=["tornado-profiler", "tornado-bytecodes", "tornado-kernels"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.kind == "trace" and session.status == COMPLETED, session.message
+    assert session.target["key"] == "ptx:2:0"  # detected from the profiler (PTX before OpenCL)
+    pulse = session.summaries["tornado-profiler"]
+    assert pulse["metrics"]["kernel_time"] == 500_000 and pulse["executions"] == 5
+    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 15
+    assert session.summaries["tornado-kernels"]["metrics"]["kernels"] == 5
+    assert "transfers-dominate" in {f.id for f in advise(session, runner.store)}
+    log = (runner.store.path(session.id) / "pass-1" / "stdout.log").read_text(encoding="utf-8")
+    assert "Picked up JAVA_TOOL_OPTIONS" in log
+    # re-run and before/after work like for normal runs
+    again = runner.rerun(env, session.id, wait=True)
+    assert again.kind == "trace" and previous_run(runner.store, again).id == session.id
+    assert diff(session, again)["rows"]
+
+
+@POSIX_ONLY
+def test_trace_server_with_ready_and_workload(env, runner):
+    port = free_port()
+    workload = app_cmd("program", "0").split(" ")[0] + " -c " + shlex.quote(
+        f"import urllib.request as u; [u.urlopen('http://127.0.0.1:{port}/work').read() for _ in range(4)]")
+    cfg = TraceConfig(name="server", command=app_cmd("server", str(port)), ready="url",
+                      ready_value=f"http://127.0.0.1:{port}/", workload=workload, stop="after-workload",
+                      sources=["tornado-profiler", "jfr"], ready_timeout_s=30)
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == COMPLETED, session.message
+    assert session.summaries["tornado-profiler"]["executions"] == 4
+    assert any(a["kind"] == "jfr" for a in session.artifacts)  # written on SIGTERM, %p resolved
+    assert "server stopped" in (runner.store.path(session.id) / "pass-1" / "stdout.log").read_text(encoding="utf-8")
+
+
+@POSIX_ONLY
+def test_trace_after_time_and_manual_stop(env, runner):
+    port = free_port()
+    cfg = TraceConfig(name="srv", command=app_cmd("server", str(port)), ready="log", ready_value="listening on",
+                      stop="after-time", stop_after_s=1, sources=["tornado-profiler"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == COMPLETED
+    assert "No TornadoVM profiler output" in session.message  # no request, no task graph executed
+
+    port = free_port()
+    cfg = TraceConfig(name="srv", command=app_cmd("server", str(port)), ready="port", ready_value=str(port),
+                      stop="manual", sources=["tornado-profiler"])
+    session = start_trace(runner, env, cfg)
+    import time
+    import urllib.request
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/work").read()
+            break
+        except OSError:
+            time.sleep(0.1)
+    assert stop_trace(runner, session.id)
+    runner.handles[session.id].thread.join(timeout=60) if session.id in runner.handles else None
+    done = runner.store.get(session.id)
+    assert done.status == COMPLETED and done.summaries["tornado-profiler"]["executions"] == 1
+
+
+def test_trace_failures(env, runner):
+    cfg = TraceConfig(name="bad", command=app_cmd("program", "0"), ready="log", ready_value="never printed",
+                      ready_timeout_s=5)
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == FAILED and "exited" in session.message
+    session = start_trace(runner, env, TraceConfig(name="missing", command="definitely-not-a-command-xyz"),
+                          wait=True)
+    assert session.status == FAILED and "Could not start" in session.message
+
+
+def test_collect_variant(env, runner):
+    session, how = prepare_collect(runner, env, "ide run", ["tornado-profiler", "tornado-bytecodes"])
+    assert how["posix_shell"].startswith("export JAVA_TOOL_OPTIONS=") and how["needs_output"]
+    # the user runs the application with the shown settings, output redirected to the given file
+    with open(how["output_file"], "w", encoding="utf-8") as out:
+        subprocess.run([sys.executable, str(DATA / "fake_app.py"), "program", "3"], stdout=out, check=True,
+                       env={**__import__("os").environ, "JAVA_TOOL_OPTIONS": how["jvm_options"]})
+    done = finish_collect(runner, env, session.id)
+    assert done.status == COMPLETED and done.summaries["tornado-profiler"]["executions"] == 3
+    assert done.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 9
+    with pytest.raises(ValueError):
+        finish_collect(runner, env, session.id)  # already collected
+
+
+@pytest.mark.skipif(shutil.which("javac") is None or shutil.which("jcmd") is None or sys.platform.startswith("win"),
+                    reason="needs a JDK; stops with SIGTERM")
+def test_trace_real_jvm_jfr(env, runner, tmp_path):
+    classes = tmp_path / "classes"
+    subprocess.run(["javac", "-d", str(classes), str(DATA / "Busy.java")], check=True)
+    cfg = TraceConfig(name="busy", command=f"java -cp {shlex.quote(str(classes))} Busy 60000",
+                      stop="after-time", stop_after_s=3, sources=["jfr"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == COMPLETED, session.message
+    jfr = session.summaries["jfr"]
+    assert jfr["metrics"]["busy_samples"] > 0
+    assert any(m["method"].startswith("Busy.") for m in jfr["app_methods"])

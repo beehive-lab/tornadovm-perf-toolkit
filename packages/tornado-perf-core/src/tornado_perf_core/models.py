@@ -91,7 +91,8 @@ class Target:
     def label(self) -> str:
         if self.backend == "java":
             return "Plain Java (baseline)"
-        return f"{self.backend.upper()} {self.device_id} · {self.name}"
+        device = f" {self.device_id}" if self.device_id else ""
+        return f"{self.backend.upper()}{device} · {self.name}"
 
     def to_dict(self) -> dict:
         return {**asdict(self), "key": self.key, "label": self.label}
