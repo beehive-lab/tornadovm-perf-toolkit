@@ -381,6 +381,25 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                      "    plan.execute();\n"
                      "}")))
 
+    # Attach: recording mostly idle -----------------------------------------------------------------
+    jfr_metrics = session.summaries.get("jfr", {}).get("metrics", {})
+    idle_share = jfr_metrics.get("idle_share")
+    if session.kind == "attach" and idle_share is not None and idle_share > 0.9:
+        findings.append(Finding(
+            id="idle-recording", title="The JVM was mostly idle during the recording", severity="info",
+            impact_share=None,
+            explanation=f"{idle_share:.0%} of the samples are threads waiting (for connections, locks or "
+                        "sleep). There was little work to measure.",
+            fix="Send the application work while recording (for a server: requests in a loop), or record "
+                "for longer during a busy period.",
+            evidence={"samples": jfr_metrics.get("samples"), "idle share": idle_share}))
+    if session.kind == "attach" and jfr_metrics and not jfr_metrics.get("gc_count"):
+        findings.append(Finding(
+            id="no-gc", title="No garbage collection during the recording", severity="info", impact_share=None,
+            explanation="The heap was not under pressure. TornadoVM arrays (FloatArray, ...) and model data live "
+                        "off the Java heap, so accelerated applications often allocate little on the heap.",
+            fix="Nothing to do.", evidence={"GC count": 0}))
+
     # 15. Noisy measurements ---------------------------------------------------------------------------
     cv = session.wall_time_cv
     if cv is not None and cv > th["noise_cv"]:

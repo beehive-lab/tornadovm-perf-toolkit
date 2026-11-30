@@ -96,7 +96,32 @@ def test_attach_jfr_to_running_jvm(env, tmp_path):
         assert session.kind == "attach" and session.status == COMPLETED, session.message
         assert any(a["kind"] == "jfr" for a in session.artifacts)
         jfr = session.summaries["jfr"]
-        assert jfr["metrics"]["execution_samples"] > 0
-        assert any("Busy" in m["method"] or "Math" in m["method"] for m in jfr["hot_methods"])
+        assert jfr["metrics"]["busy_samples"] > 0
+        assert any(m["method"].startswith("Busy.") for m in jfr["app_methods"])
+        assert session.name == "attach · Busy (pid %d)" % proc.pid
     finally:
         proc.kill()
+
+
+def test_jfr_summary_splits_busy_native_idle():
+    from tornado_perf_core.adapters.jvm import summarize_jfr_json
+
+    def frame(cls, name):
+        return {"method": {"type": {"name": cls}, "name": name}}
+
+    def sample(kind, *frames):
+        return {"type": kind, "values": {"stackTrace": {"frames": [frame(c, n) for c, n in frames]}}}
+
+    events = [sample("jdk.NativeMethodSample", ("sun.nio.ch.KQueue", "poll"), ("sun.nio.ch.KQueueSelectorImpl", "doSelect"))] * 90
+    events += [sample("jdk.ExecutionSample", ("java.lang.Math", "fma"), ("org.beehive.jitllm.Sampler", "sample"))] * 6
+    events += [sample("jdk.NativeMethodSample", ("uk.ac.manchester.tornado.drivers.opencl.OCLCommandQueue", "clFinish"),
+                      ("uk.ac.manchester.tornado.runtime.TornadoVM", "execute"))] * 4
+    events += [{"type": "jdk.GarbageCollection", "values": {"duration": "PT0.012S"}}]
+    summary = summarize_jfr_json({"recording": {"events": events}})
+    m = summary["metrics"]
+    assert (m["samples"], m["busy_samples"], m["native_samples"], m["idle_samples"]) == (100, 6, 4, 90)
+    assert m["idle_share"] == 0.9 and m["gc_count"] == 1 and m["gc_time_ms"] == pytest.approx(12)
+    assert summary["hot_methods"][0]["method"] == "java.lang.Math.fma"
+    assert summary["app_methods"][0]["method"] == "org.beehive.jitllm.Sampler.sample"
+    assert summary["native_methods"][0]["method"].endswith("OCLCommandQueue.clFinish")
+    assert all("KQueue" not in r["method"] for r in summary["hot_methods"] + summary["native_methods"])

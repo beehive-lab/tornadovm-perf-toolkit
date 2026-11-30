@@ -657,13 +657,31 @@ async function showSession(id, container) {
       sum["tornado-bytecodes"] ? el("button", { class: "btn", onclick: () => go("viz", { session: id }) }, "Open in TornadoViz") : null),
     table(sum["tornado-profiler"].kernels, [{ key: "name", label: "Task" }, { key: "method", label: "Java method" },
       { key: "device", label: "Device" }, { key: "time_ns", label: "Kernel time", render: (r) => fmtNs(r.time_ns) }])) });
-  const host = ["jfr", "async-profiler", "vtune", "uprof", "perf"].filter((t) => sum[t] && sum[t].hot_methods && sum[t].hot_methods.length);
-  if (host.length || res.figures.flame) sections.push({ label: "Java / host", render: () => el("div", {},
-    sum.jfr && sum.jfr.metrics ? el("dl", { class: "kv" }, Object.entries(sum.jfr.metrics).flatMap(([k, v]) =>
-      [el("dt", {}, k), el("dd", {}, fmt(v))])) : null,
-    ...host.map((t) => el("div", {}, el("h3", { style: "margin-top:14px" }, `Hot methods — ${t}`),
-      table(sum[t].hot_methods, [{ key: "method", label: "Method" },
-        { key: "share", label: "Share", render: (r) => `${fmt(100 * (r.share || 0), 1)} %` }]))),
+  const host = ["async-profiler", "vtune", "uprof", "perf"].filter((t) => sum[t] && sum[t].hot_methods && sum[t].hot_methods.length);
+  const jfr = sum.jfr && sum.jfr.metrics ? sum.jfr : null;
+  const shareCol = { key: "share", label: "Share", render: (r) => `${fmt(100 * (r.share || 0), 1)} %` };
+  const methodTable = (title, hint, rows) => (rows && rows.length ? el("div", {}, el("h3", { style: "margin-top:16px" }, title),
+    hint ? el("p", { class: "small muted" }, hint) : null, table(rows, [{ key: "method", label: "Method" }, shareCol])) : null);
+  const renderJfr = () => {
+    const m = jfr.metrics;
+    const total = m.samples || m.execution_samples || 0;
+    const pct = (n) => (total ? `${fmt(100 * (n || 0) / total, 0)} %` : "–");
+    const known = m.busy_samples !== undefined;
+    return el("div", {},
+      known ? el("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(170px,1fr))" },
+        [["Running Java code", m.busy_samples], ["In native code", m.native_samples], ["Idle / waiting", m.idle_samples]].map(([label, n]) =>
+          el("div", { class: "card tight" }, el("div", { class: "small muted" }, label),
+            el("div", { style: "font-size:20px;font-weight:600" }, pct(n)), el("div", { class: "small muted" }, `${fmt(n, 0)} samples`)))) : null,
+      el("dl", { class: "kv", style: "margin-top:12px" },
+        el("dt", {}, "Garbage collection"), el("dd", {}, m.gc_count ? `${fmt(m.gc_count, 0)} collections, ${fmt(m.gc_time_ms)} ms` : "none during the recording"),
+        el("dt", {}, "JIT compilation"), el("dd", {}, m.jit_compilations ? `${fmt(m.jit_compilations, 0)} long compilations, ${fmt(m.jit_time_ms)} ms` : "no long compilations (≥100 ms) recorded")),
+      methodTable("Your code", "Where samples first enter application code (not the JDK): usually the place to optimize.", jfr.app_methods),
+      methodTable("Hot methods (running Java code)", "", jfr.hot_methods),
+      methodTable("Native code", "Threads inside native code that are not just waiting: e.g. TornadoVM calls into the GPU driver.", jfr.native_methods));
+  };
+  if (jfr || host.length || res.figures.flame) sections.push({ label: "Java / host", render: () => el("div", {},
+    jfr ? renderJfr() : null,
+    ...host.map((t) => methodTable(`Hot methods — ${t}`, "", sum[t].hot_methods)),
     res.figures.flame ? plot(res.figures.flame, 600) : null) });
   const dev = ["nsight-systems", "vtune", "rocprofv3"].filter((t) => sum[t] && sum[t].kernels && sum[t].kernels.length);
   if (dev.length) sections.push({ label: "Device kernels", render: () => el("div", {}, dev.map((t) => el("div", {},
