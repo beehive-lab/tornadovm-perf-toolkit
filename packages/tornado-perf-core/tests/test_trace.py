@@ -235,3 +235,28 @@ def test_parent_pid_is_dropped():
     assert any("parent" in n for n in info["notes"]) and info["ready_url"] == "http://127.0.0.1:11435/"
     if not sys.platform.startswith("win"):
         assert "'/Applications/jitLLM Desktop.app/Contents/Resources/runtime/bin/java'" in info["command"]
+
+
+@POSIX_ONLY
+def test_port_already_in_use_is_reported(env, runner):
+    import http.server
+    import threading
+    busy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=busy.serve_forever, daemon=True).start()
+    port = busy.server_address[1]
+    try:
+        cfg = TraceConfig(name="dup", command=app_cmd("server", str(port)), ready="url",
+                          ready_value=f"http://127.0.0.1:{port}/", workload="true", stop="after-workload")
+        with pytest.raises(ValueError, match="already answering"):
+            start_trace(runner, env, cfg)
+    finally:
+        busy.shutdown()
+
+
+@POSIX_ONLY
+def test_failed_workload_is_reported(env, runner):
+    port = free_port()
+    cfg = TraceConfig(name="wl", command=app_cmd("server", str(port)), ready="port", ready_value=str(port),
+                      workload="exit 7", stop="after-workload", sources=["tornado-profiler"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert "workload exited with code 7" in session.message

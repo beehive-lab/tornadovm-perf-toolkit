@@ -268,6 +268,10 @@ def _finish(runner, env: Environment, session: Session, cfg_sources: list[str], 
 
 def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) -> Session:
     cfg.validate()
+    if cfg.ready in ("url", "port") and _is_ready(cfg, []):
+        raise ValueError(f"Something is already answering at {cfg.ready_value} before the application starts — "
+                         "probably a running copy of it. Quit that copy (or change the port in the command and in "
+                         "'Ready when'), then start the trace again.")
     for tool in cfg.sources:
         status = env.tools.get(tool)
         if tool == "jfr" and not (status and status.installed):
@@ -377,6 +381,9 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                 time.sleep(0.25)
             if workload_proc and workload_proc.poll() is None:
                 workload_proc.terminate()
+            elif workload_proc and workload_proc.returncode not in (0, None):
+                session.message += (f"The workload exited with code {workload_proc.returncode} (see Workload output): "
+                                    "check its URL/port and command. ")
             # 4. stop cleanly: dump JFR first (works on every OS), then end the process tree
             if proc.poll() is None:
                 if "jfr" in cfg.sources:
@@ -386,6 +393,8 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                 _graceful_stop(proc)
             reader.join(timeout=30)
             record.update(exit_code=proc.returncode, wall_time_s=time.perf_counter() - start)
+            if record["wall_time_s"] < 5 and cfg.stop != "exit":
+                session.message += f"The application ran for only {record['wall_time_s']:.1f} s. "
             _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
             if handle.cancelled:
                 session.status = CANCELLED
