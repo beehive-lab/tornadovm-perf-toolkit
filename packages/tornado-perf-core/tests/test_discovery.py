@@ -15,7 +15,7 @@ DATA = Path(__file__).parent / "data"
 
 
 def targets(name):
-    return parse_devices((DATA / name).read_text())
+    return parse_devices((DATA / name).read_text(encoding="utf-8"))
 
 
 def test_parse_mixed_devices():

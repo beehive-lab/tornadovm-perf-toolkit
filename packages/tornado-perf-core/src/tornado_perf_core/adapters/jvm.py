@@ -132,4 +132,4 @@ class AsyncProfilerAdapter(ProfilerAdapter):
         art = next((a for a in artifacts if a.kind == "flamegraph"), None)
         if not art:
             return {"notes": ["async-profiler wrote no output (check that the agent library loaded)."]}
-        return summarize_collapsed((session_dir / art.path).read_text(errors="replace"))
+        return summarize_collapsed((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))

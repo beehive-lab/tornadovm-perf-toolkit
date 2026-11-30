@@ -48,7 +48,7 @@ def test_figures_and_report(profile, tmp_path):
     html = render_html(profile)
     assert "<script" in html and "layer_0" in html
     assert main([str(EXAMPLE), "--csv", str(tmp_path / "o.csv"), "--html", str(tmp_path / "o.html")]) == 0
-    assert (tmp_path / "o.csv").read_text().startswith("Task Graph,")
+    assert (tmp_path / "o.csv").read_text(encoding="utf-8").startswith("Task Graph,")
 
 
 def test_rejects_garbage():

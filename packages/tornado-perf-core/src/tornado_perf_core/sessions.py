@@ -194,7 +194,7 @@ def detect_tool(path: Path) -> str:
     if path.is_dir():
         return "vtune" if (path / "config").exists() or any(path.glob("*.vtune")) else ""
     try:
-        head = path.read_text(errors="replace")[:200_000]
+        head = path.read_text(encoding="utf-8", errors="replace")[:200_000]
     except OSError:
         return ""
     if "Interpreter instance running bytecodes" in head:

@@ -53,9 +53,20 @@ def find_launcher(sdk: str | None = None) -> tuple[str, list[str]]:
     return "", []
 
 
+def _python() -> Path | None:
+    """A Python interpreter for running ``tornado.py`` (not the toolkit's own, which may be frozen)."""
+    names = ("python", "py", "python3") if IS_WINDOWS else ("python3", "python")
+    for name in names:
+        found = which(name)
+        # Skip the Microsoft Store "App Execution Alias" stubs, which only open the Store.
+        if found and "windowsapps" not in str(found).lower():
+            return found
+    return None
+
+
 def _command_for(path: Path) -> list[str]:
     if path.suffix == ".py":
-        python = which("python3") or which("python")
+        python = _python()
         return [str(python), str(path)] if python else [str(path)]
     if IS_WINDOWS and path.suffix.lower() in (".cmd", ".bat"):
         return ["cmd", "/c", str(path)]
@@ -159,7 +170,7 @@ def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInst
         env.setdefault("TORNADO_SDK", sdk_dir)
         backend_file = Path(sdk_dir) / "etc" / "tornado.backend"
         if backend_file.is_file():
-            install.backends = parse_backend_file(backend_file.read_text(errors="replace"))
+            install.backends = parse_backend_file(backend_file.read_text(encoding="utf-8", errors="replace"))
     version = run(launcher + ["--version"], timeout=timeout, env=env)
     install.version = parse_version(version.output)
     devices = run(launcher + ["--devices"], timeout=timeout, env=env)

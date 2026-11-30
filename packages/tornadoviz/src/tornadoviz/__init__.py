@@ -4,7 +4,7 @@
 Typical use::
 
     from tornadoviz import load_log
-    viz = load_log(open("bytecodes.log").read())
+    viz = load_log(open("bytecodes.log", encoding="utf-8").read())
     viz.summary_metrics()                         # graphs, dependencies, operations, ...
     viz.visualize_memory_timeline_interactive()   # Plotly figure
 """

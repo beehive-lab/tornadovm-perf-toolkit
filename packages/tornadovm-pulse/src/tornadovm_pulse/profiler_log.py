@@ -9,7 +9,7 @@ def parse_json_file(file_path):
     Parse a file containing multiple JSON objects separated by newlines.
     Returns a list of parsed JSON objects.
     """
-    with open(file_path, 'r') as f:
+    with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
         return parse_json_text(f.read())
 
 
@@ -350,7 +350,7 @@ def export_to_csv(results, output_file):
     """
     import csv
 
-    with open(output_file, 'w', newline='') as csvfile:
+    with open(output_file, 'w', newline='', encoding='utf-8') as csvfile:
         writer = csv.writer(csvfile)
 
         # Write header

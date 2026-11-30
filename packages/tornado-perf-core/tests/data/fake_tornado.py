@@ -14,9 +14,10 @@ import time
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent
+sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to a legacy code page
 args = sys.argv[1:]
 if "--devices" in args:
-    print((DATA / "devices_mixed.txt").read_text())
+    print((DATA / "devices_mixed.txt").read_text(encoding="utf-8"))
     sys.exit(0)
 if "--version" in args:
     print("version=1.1.1-dev\nbranch=develop")
@@ -47,7 +48,7 @@ if "--dumpProfiler" in args:
                             "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
     out.write_text("\n\n".join(blocks) + "\n")
 if "--printBytecodes" in args:
-    print((DATA / "bytecodes.txt").read_text())
+    print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
 if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")
