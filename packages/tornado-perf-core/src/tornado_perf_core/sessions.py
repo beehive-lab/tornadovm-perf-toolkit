@@ -42,6 +42,9 @@ class RunConfig:
     timeout_s: float = 3600.0
     combine_passes: bool = False  # run vendor profilers in the same launch as TornadoVM/JVM sources
     tool_options: dict = field(default_factory=dict)
+    repetitions: int = 1  # measured launches of the reference pass (wall time: median of these)
+    warmup_runs: int = 0  # extra launches before the measured ones, excluded from statistics
+    project: str = ""  # project id this configuration belongs to
 
     @classmethod
     def from_dict(cls, data: dict) -> "RunConfig":
@@ -65,6 +68,15 @@ class Session:
     children: list[str] = field(default_factory=list)  # comparison -> run sessions
     parent: str = ""
     message: str = ""
+    project: str = ""
+
+    @property
+    def wall_times(self) -> list[float]:
+        """Measured wall times of the reference pass (warm-up launches excluded)."""
+        for p in self.passes:
+            if p.get("exit_code") == 0:
+                return list(p.get("wall_times") or [p.get("wall_time_s")])
+        return []
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -75,9 +87,22 @@ class Session:
 
     @property
     def wall_time_s(self) -> float | None:
-        """Wall time of the reference pass: the first pass (TornadoVM/JVM sources, lowest overhead)."""
-        times = [p.get("wall_time_s") for p in self.passes if p.get("exit_code") == 0]
-        return times[0] if times else None
+        """Median wall time of the reference pass (TornadoVM/JVM sources, lowest overhead)."""
+        times = sorted(t for t in self.wall_times if t is not None)
+        if not times:
+            return None
+        mid = len(times) // 2
+        return times[mid] if len(times) % 2 else (times[mid - 1] + times[mid]) / 2
+
+    @property
+    def wall_time_cv(self) -> float | None:
+        """Coefficient of variation of the measured wall times (None for fewer than 2 runs)."""
+        times = [t for t in self.wall_times if t is not None]
+        if len(times) < 2:
+            return None
+        mean = sum(times) / len(times)
+        var = sum((t - mean) ** 2 for t in times) / (len(times) - 1)
+        return (var ** 0.5) / mean if mean > 0 else None
 
 
 def _slug(text: str) -> str:

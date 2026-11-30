@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Optimization advisor: turn the measurements of a session into ranked, explained findings.
+
+Every finding carries its evidence (the numbers that triggered it), the share of time at stake,
+an explanation, a concrete fix with a Java snippet, and the affected tasks / Java methods. The
+JSON form is the contract for TornadoInsight, including its LLM-assisted code transformation:
+``prompt_context`` gives a compact, self-contained description of the problem to hand to a model,
+and the toolkit verifies any transformation by re-running and comparing (before/after).
+
+Thresholds live in ``THRESHOLDS`` and can be overridden per call.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass, field
+from .sessions import Session, SessionStore
+
+DOCS = "https://tornadovm.readthedocs.io/en/latest/"
+
+THRESHOLDS = {
+    "transfer_share": 0.40,  # copy-in + copy-out share of task-graph time
+    "dispatch_share": 0.20,
+    "tiny_kernel_ns": 20_000,  # average kernel time per execution considered "tiny"
+    "small_problem_kernel_share": 0.10,  # kernel share below which the GPU mostly waits
+    "first_to_warm": 5.0,
+    "compile_executions_ratio": 0.5,  # compilation seen in more than this share of executions
+    "gc_share": 0.10,  # GC time share of wall time
+    "noise_cv": 0.10,  # coefficient of variation of repeated runs
+}
+
+SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
+
+# TornadoVM messages printed when a task cannot be compiled and runs as plain Java (verify per version).
+BAILOUT_RE = re.compile(r"bail(ing)?[ -]?out|falling back to (the )?(sequential|java)|"
+                        r"running (the )?sequential (implementation|code)", re.I)
+
+
+@dataclass
+class Finding:
+    id: str
+    title: str
+    severity: str  # high | medium | low | info
+    impact_share: float | None  # share of TornadoVM (or wall) time at stake, 0..1
+    explanation: str
+    fix: str
+    evidence: dict = field(default_factory=dict)
+    snippet: str = ""
+    docs: str = DOCS
+    tasks: list[dict] = field(default_factory=list)  # {"task", "method", "device"}
+    try_it: dict | None = None  # a configuration change the toolkit can test automatically
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data["prompt_context"] = self.prompt_context()
+        return data
+
+    def prompt_context(self) -> str:
+        """Compact description for an LLM-assisted code transformation (TornadoInsight)."""
+        lines = [f"Performance finding: {self.title}.", self.explanation]
+        if self.evidence:
+            lines.append("Evidence: " + "; ".join(f"{k} = {_fmt(v)}" for k, v in self.evidence.items()) + ".")
+        methods = sorted({t["method"] for t in self.tasks if t.get("method")})
+        if methods:
+            lines.append("Affected Java methods: " + ", ".join(methods) + ".")
+        lines.append("Suggested change: " + self.fix)
+        if self.snippet:
+            lines.append("Example (TornadoVM API):\n" + self.snippet)
+        lines.append("Keep the program's results unchanged; the change will be verified by re-running "
+                     "and comparing before/after.")
+        return "\n".join(lines)
+
+
+def _fmt(v) -> str:
+    if isinstance(v, float):
+        return f"{v:.3g}"
+    return str(v)
+
+
+def _ms(ns: float) -> str:
+    return f"{ns / 1e6:,.2f} ms"
+
+
+def _read_logs(store: SessionStore | None, session: Session) -> str:
+    if store is None:
+        return ""
+    base = store.path(session.id)
+    text = []
+    for p in sorted(base.glob("pass-*/stdout.log")) + sorted(base.glob("imported/*.log")):
+        try:
+            text.append(p.read_text(encoding="utf-8", errors="replace")[-2_000_000:])
+        except OSError:
+            continue
+    return "\n".join(text)
+
+
+def advise(session: Session, store: SessionStore | None = None, siblings: list[Session] | None = None,
+           thresholds: dict | None = None) -> list[Finding]:
+    """Findings for one run session. ``siblings`` are runs of the same app on other targets."""
+    th = {**THRESHOLDS, **(thresholds or {})}
+    pulse = session.summaries.get("tornado-profiler", {})
+    totals = pulse.get("metrics", {})
+    kernels = pulse.get("kernels", [])
+    task_refs = [{"task": k["name"], "method": k.get("method", ""), "device": k.get("device", "")} for k in kernels]
+    tg_total = totals.get("task_graph_time", 0.0)
+    # Shares are computed on steady-state time: the first execution's one-time excess (kernel
+    # compilation, first transfers) would otherwise hide where the time goes on every later run.
+    fw = pulse.get("first_vs_warm", [])
+    first = sum(r.get("first", 0) for r in fw)
+    warm = sum(r.get("warm_mean", 0) for r in fw if r.get("executions", 0) > 1)
+    excess = max(first - warm, 0.0) if warm > 0 else 0.0
+    tg = tg_total - excess if tg_total - excess > 0 else tg_total
+    target = session.target or {}
+    findings: list[Finding] = []
+
+    # 1. Not running on the accelerator --------------------------------------------------------
+    logs = _read_logs(store, session)
+    bailouts = [line.strip() for line in logs.splitlines() if BAILOUT_RE.search(line)]
+    no_kernels = target.get("backend") not in (None, "", "java") and "tornado-profiler" in session.tools \
+        and session.status == "completed" and not kernels
+    if bailouts or no_kernels:
+        findings.append(Finding(
+            id="not-accelerated", title="Code is not running on the accelerator", severity="high", impact_share=1.0,
+            explanation="TornadoVM could not compile one or more tasks for the device and executed them as plain "
+                        "Java, or the profiler recorded no kernel at all. Every other number is then meaningless.",
+            fix="Check the reported reason. Common causes: unsupported Java constructs in the task (objects, "
+                "exceptions, recursion, unsupported library calls), or a missing @Parallel annotation. "
+                "TornadoInsight's static checks point to the line.",
+            evidence={"messages": bailouts[:5] or ["no kernels recorded by the TornadoVM profiler"]},
+            tasks=task_refs, docs=DOCS + "programming.html"))
+
+    if tg > 0:
+        transfer = totals.get("copy_in_time", 0.0) + totals.get("copy_out_time", 0.0)
+        kernel = totals.get("kernel_time", 0.0)
+        dispatch = totals.get("dispatch_time", 0.0)
+        executions = max(int(pulse.get("executions") or 0), 1)
+
+        # 2. Problem too small for the GPU ----------------------------------------------------------
+        if target.get("device_type") == "gpu" and kernel / tg < th["small_problem_kernel_share"] \
+                and (transfer + dispatch) > kernel:
+            findings.append(Finding(
+                id="problem-too-small", title="Problem too small for the GPU", severity="high",
+                impact_share=(transfer + dispatch) / tg,
+                explanation="The GPU computes for only a small part of the time; the rest is spent moving data and "
+                            "launching kernels. At this input size the overheads outweigh the GPU's throughput.",
+                fix="Run on the multi-core CPU, give each execution more work (larger inputs or batching several "
+                    "items per execution), or keep data on the device across executions.",
+                evidence={"kernel share": kernel / tg, "transfer + dispatch share": (transfer + dispatch) / tg,
+                          "bytes copied in": totals.get("copy_in_bytes", 0.0), "executions": executions},
+                tasks=task_refs,
+                try_it={"kind": "compare-devices", "description": "Compare with the multi-core CPU and plain Java"}))
+
+        # 3. Transfers dominate ------------------------------------------------------------------
+        if transfer / tg > th["transfer_share"]:
+            findings.append(Finding(
+                id="transfers-dominate", title="Data transfers dominate", severity="high",
+                impact_share=transfer / tg,
+                explanation=f"Copying data between host and device takes {transfer / tg:.0%} of the steady-state "
+                            f"TornadoVM time ({_ms(transfer)} of {_ms(tg)}, first-run compilation excluded).",
+                fix="Copy read-only inputs once with DataTransferMode.FIRST_EXECUTION, copy results back only when "
+                    "needed with DataTransferMode.UNDER_DEMAND, and keep intermediate buffers on the device.",
+                evidence={"copy-in": _ms(totals.get("copy_in_time", 0.0)),
+                          "copy-out": _ms(totals.get("copy_out_time", 0.0)),
+                          "share": transfer / tg},
+                snippet=("TaskGraph tg = new TaskGraph(\"s0\")\n"
+                         "    .transferToDevice(DataTransferMode.FIRST_EXECUTION, a, b) // read-only: copy once\n"
+                         "    .task(\"t0\", Kernels::compute, a, b, c)\n"
+                         "    .transferToHost(DataTransferMode.UNDER_DEMAND, c);         // copy back on demand\n"
+                         "TornadoExecutionResult result = plan.execute();\n"
+                         "result.transferToHost(c); // only when the host needs c"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
+
+        # 5. First-run compilation cost ------------------------------------------------------------
+        if warm > 0 and first / warm > th["first_to_warm"]:
+            findings.append(Finding(
+                id="first-run-cost", title="First execution is much slower than later ones", severity="medium",
+                impact_share=excess / tg_total if tg_total else None,
+                explanation=f"The first execution takes {first / warm:.0f}x longer than a warm execution: it includes "
+                            "JIT compilation of the kernels and the first data transfers. Short runs are dominated "
+                            "by this one-time cost.",
+                fix="Measure steady state (warm up before timing) and make sure the execution plan is built once "
+                    "and executed many times.",
+                evidence={"first execution": _ms(first), "warm execution (mean)": _ms(warm), "ratio": first / warm},
+                tasks=task_refs, try_it={"kind": "warmup", "description": "Re-run with warm-up launches"}))
+
+        # 6. Execution plan rebuilt -----------------------------------------------------------------
+        compile_execs = int(pulse.get("compile_executions") or 0)
+        if executions > 2 and compile_execs / executions > th["compile_executions_ratio"]:
+            findings.append(Finding(
+                id="plan-rebuilt", title="Kernels are compiled again and again", severity="high",
+                impact_share=totals.get("compile_time", 0.0) / tg_total if tg_total else None,
+                explanation=f"Compilation time appears in {compile_execs} of {executions} executions. This usually "
+                            "means a new TaskGraph or TornadoExecutionPlan is created inside a loop.",
+                fix="Create the TaskGraph and the TornadoExecutionPlan once, outside the loop, and call execute() "
+                    "repeatedly.",
+                evidence={"executions with compilation": compile_execs, "executions": executions,
+                          "compilation time": _ms(totals.get("compile_time", 0.0))},
+                snippet=("ImmutableTaskGraph itg = taskGraph.snapshot();\n"
+                         "try (TornadoExecutionPlan plan = new TornadoExecutionPlan(itg)) {\n"
+                         "    for (int i = 0; i < iterations; i++) {\n"
+                         "        plan.execute(); // compiled once, executed many times\n"
+                         "    }\n"
+                         "}"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
+
+        # 7. Many tiny kernels / dispatch overhead --------------------------------------------------
+        tiny = [k for k in kernels if k.get("time_ns", 0) / executions < th["tiny_kernel_ns"]]
+        if dispatch / tg > th["dispatch_share"] or (len(kernels) > 1 and len(tiny) == len(kernels)):
+            findings.append(Finding(
+                id="dispatch-overhead", title="Many small kernels: launch overhead", severity="medium",
+                impact_share=dispatch / tg,
+                explanation=f"Launching kernels takes {dispatch / tg:.0%} of the TornadoVM time and "
+                            f"{len(tiny)} of {len(kernels)} kernels run for less than "
+                            f"{th['tiny_kernel_ns'] / 1000:.0f} µs per execution.",
+                fix="Merge small tasks into fewer kernels, or give each kernel more work.",
+                evidence={"dispatch share": dispatch / tg, "tiny kernels": [k["name"] for k in tiny][:10]},
+                tasks=[t for t in task_refs if t["task"] in {k["name"] for k in tiny}] or task_refs))
+
+    # 4. Redundant transfers (bytecode log) ---------------------------------------------------------
+    repeated = session.summaries.get("tornado-bytecodes", {}).get("repeated_transfers", [])
+    if repeated:
+        findings.append(Finding(
+            id="repeated-transfers", title="The same data is copied to the device in every execution",
+            severity="medium", impact_share=None,
+            explanation="These objects are transferred host-to-device every time the task graph runs. If they do "
+                        "not change between executions, copying them once is enough.",
+            fix="Use DataTransferMode.FIRST_EXECUTION for inputs that do not change, or keep the data on the device "
+                "between task graphs (persist on device / consume from device).",
+            evidence={"objects": [f"{r['object']} in {r['graph']}: {r['transfers']} transfers" for r in repeated[:5]]},
+            tasks=task_refs, docs=DOCS + "programming.html"))
+
+    # 12. Wrong default device / 2. (comparison) ------------------------------------------------------
+    timed = [s for s in [session, *(siblings or [])] if s.wall_time_s and s.status == "completed"]
+    accel = [s for s in timed if s.target.get("backend") not in ("", "java")]
+    if len(accel) > 1:
+        best = min(accel, key=lambda s: s.wall_time_s)
+        default = next((s for s in accel if s.target.get("is_default")), None)
+        if default and best.id != default.id and best.wall_time_s < 0.9 * default.wall_time_s:
+            findings.append(Finding(
+                id="wrong-default-device", title="The default device is not the fastest", severity="medium",
+                impact_share=1 - best.wall_time_s / default.wall_time_s,
+                explanation=f"{best.target.get('label')} is {default.wall_time_s / best.wall_time_s:.1f}x faster "
+                            f"than the default device {default.target.get('label')}.",
+                fix=f"Select device {best.target.get('device_id')} in the execution plan, or pass "
+                    f"-D<graph>.<task>.device={best.target.get('device_id')} when launching.",
+                evidence={"fastest": f"{best.target.get('label')}: {best.wall_time_s:.3f} s",
+                          "default": f"{default.target.get('label')}: {default.wall_time_s:.3f} s"},
+                snippet=(f"TornadoDevice device = TornadoExecutionPlan.getDevice("
+                         f"{best.target.get('device_id', '0:0').replace(':', ', ')});\n"
+                         "plan.withDevice(device);"),
+                tasks=task_refs))
+    baseline = next((s for s in timed if s.target.get("backend") == "java"), None)
+    if baseline and accel and all(s.wall_time_s >= baseline.wall_time_s for s in accel):
+        findings.append(Finding(
+            id="java-faster", title="Plain Java is faster than every accelerated run", severity="high",
+            impact_share=None,
+            explanation="No device beats the plain-Java run. Usually the input is too small, the run too short "
+                        "(compilation dominates), or transfers dominate.",
+            fix="Check the first-run and transfer findings; try larger inputs and measure steady state.",
+            evidence={"plain Java": f"{baseline.wall_time_s:.3f} s",
+                      "fastest accelerated": f"{min(s.wall_time_s for s in accel):.3f} s"},
+            try_it={"kind": "size-sweep", "description": "Sweep input sizes to find the crossover point (P2)"}))
+
+    # 13. Host-side GC -------------------------------------------------------------------------------
+    jfr = session.summaries.get("jfr", {}).get("metrics", {})
+    gc_ms = jfr.get("gc_time_ms") or 0
+    if session.wall_time_s and gc_ms / 1000 > th["gc_share"] * session.wall_time_s:
+        findings.append(Finding(
+            id="gc-pressure", title="Garbage collection slows the host side", severity="medium",
+            impact_share=(gc_ms / 1000) / session.wall_time_s,
+            explanation=f"The JVM spends {gc_ms / 1000:.2f} s in garbage collection "
+                        f"({jfr.get('gc_count', 0)} collections).",
+            fix="Allocate TornadoVM arrays (FloatArray, IntArray, ...) once and reuse them; avoid boxing and "
+                "allocation inside the execution loop.",
+            evidence={"GC time": f"{gc_ms:.0f} ms", "collections": jfr.get("gc_count", 0),
+                      "top host methods": [m["method"] for m in session.summaries.get("jfr", {})
+                                           .get("hot_methods", [])[:5]]},
+            snippet=("FloatArray input = new FloatArray(size);  // allocate once, off-heap\n"
+                     "for (int i = 0; i < iterations; i++) {\n"
+                     "    fill(input, i);                         // reuse the same buffer\n"
+                     "    plan.execute();\n"
+                     "}")))
+
+    # 15. Noisy measurements ---------------------------------------------------------------------------
+    cv = session.wall_time_cv
+    if cv is not None and cv > th["noise_cv"]:
+        findings.append(Finding(
+            id="noisy", title="Measurements vary a lot between runs", severity="low", impact_share=None,
+            explanation=f"Wall time varies by {cv:.0%} between repetitions, so small improvements cannot be "
+                        "distinguished from noise.",
+            fix="Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.",
+            evidence={"coefficient of variation": cv, "runs": len(session.wall_times)},
+            try_it={"kind": "repetitions", "description": "Re-run with more repetitions"}))
+    elif cv is None and session.kind == "run" and session.status == "completed" and len(session.wall_times) < 2:
+        findings.append(Finding(
+            id="single-run", title="Single measurement", severity="info", impact_share=None,
+            explanation="This run was measured once; the variation between runs is unknown.",
+            fix="Use 3–5 repetitions to get a median and see the noise.",
+            try_it={"kind": "repetitions", "description": "Re-run with 5 repetitions"}))
+
+    findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], -(f.impact_share or 0)))
+    return findings
+
+
+def advise_session(store: SessionStore, session_id: str, thresholds: dict | None = None) -> dict:
+    """Findings for a run, or for every run of a comparison (each with its siblings as context)."""
+    session = store.get(session_id)
+    if session.kind == "comparison":
+        children = [store.get(c) for c in session.children]
+        result = {"session": session_id, "runs": []}
+        seen = set()
+        for child in children:
+            fs = advise(child, store, [c for c in children if c.id != child.id], thresholds)
+            items = []
+            for f in fs:  # comparison-level findings appear once
+                key = f.id if f.id in ("wrong-default-device", "java-faster") else (child.id, f.id)
+                if key in seen:
+                    continue
+                seen.add(key)
+                items.append(f.to_dict())
+            result["runs"].append({"session": child.id, "target": child.target.get("label", ""), "findings": items})
+        return result
+    siblings = []
+    if session.parent:
+        siblings = [store.get(c) for c in store.get(session.parent).children if c != session.id]
+    return {"session": session_id, "runs": [{"session": session_id, "target": session.target.get("label", ""),
+                                            "findings": [f.to_dict() for f in advise(session, store, siblings,
+                                                                                    thresholds)]}]}

@@ -79,7 +79,7 @@ def test_run_session_with_profiler_and_bytecodes(env, store):
     pulse = session.summaries["tornado-profiler"]
     assert pulse["metrics"]["kernel_time"] == pytest.approx(5 * 600_000 * 0.4)
     assert pulse["kernels"][0]["method"] == "demo.MatMul.matrixMultiplication"
-    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 3
+    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 6  # 3 task graphs x 2 executions
     assert {a["kind"] for a in session.artifacts} >= {"profile", "bytecodes", "log"}
 
 

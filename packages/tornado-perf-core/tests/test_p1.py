@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Projects, repetitions, re-run, before/after diff, advisor and the JSON command-line contract."""
+import json
+import shutil
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from tornado_perf_core.advisor import advise, advise_session
+from tornado_perf_core.cli import main
+from tornado_perf_core.comparison import diff
+from tornado_perf_core.discovery import discover
+from tornado_perf_core.projects import ProjectStore, detect, jar_main_class, previous_run
+from tornado_perf_core.runner import Runner
+from tornado_perf_core.sessions import COMPLETED, RunConfig, SessionStore
+from tornado_perf_core.settings import Settings
+
+DATA = Path(__file__).parent / "data"
+
+
+@pytest.fixture
+def sdk(tmp_path):
+    root = tmp_path / "sdk"
+    (root / "bin").mkdir(parents=True)
+    for name in ("devices_mixed.txt", "bytecodes.txt"):
+        shutil.copy(DATA / name, root / "bin" / name)
+    shutil.copy(DATA / "fake_tornado.py", root / "bin" / "tornado.py")
+    return root
+
+
+@pytest.fixture
+def env(sdk, monkeypatch):
+    monkeypatch.delenv("TORNADO_SDK", raising=False)
+    return discover(Settings(tornado_sdk=str(sdk)))
+
+
+@pytest.fixture
+def store(tmp_path):
+    return SessionStore(tmp_path / "sessions")
+
+
+def _maven_project(root: Path) -> Path:
+    src = root / "app" / "src" / "main" / "java" / "demo"
+    src.mkdir(parents=True)
+    (root / "app" / "pom.xml").write_text("<project/>", encoding="utf-8")
+    (src / "MatMul.java").write_text("package demo;\npublic class MatMul {\n"
+                                     "  public static void main(String[] args) {}\n}\n", encoding="utf-8")
+    (src / "Util.java").write_text("package demo;\nclass Util {}\n", encoding="utf-8")
+    (root / "app" / "target" / "classes").mkdir(parents=True)
+    return root / "app"
+
+
+def test_detect_maven_jar_and_classes(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", "")  # no mvn: the project is still created, with a note
+    project = detect(_maven_project(tmp_path))
+    assert project.source == "maven"
+    assert project.main_classes == ["demo.MatMul"]
+    assert project.config["main_class"] == "demo.MatMul"
+    assert project.config["classpath"].startswith(str(tmp_path / "app" / "target" / "classes"))
+    assert any("Maven not found" in n for n in project.notes)
+
+    jar = tmp_path / "app.jar"
+    with zipfile.ZipFile(jar, "w") as zf:
+        zf.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMain-Class: demo.Ma\r\n inMat\r\n")
+    assert jar_main_class(jar) == "demo.MainMat"
+    assert detect(jar).config["mode"] == "jar"
+
+    classes = tmp_path / "out" / "classes"
+    classes.mkdir(parents=True)
+    (tmp_path / "out" / "lib").mkdir()
+    assert "lib" in detect(classes).config["classpath"]
+
+
+def test_project_store_learns_tasks_and_history(tmp_path, env, store, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    projects = ProjectStore(tmp_path / "projects")
+    project = projects.save(detect(_maven_project(tmp_path), run_build_tool=False))
+    monkeypatch.undo()
+    cfg = project.run_config()
+    cfg.device_tasks = ["compute.mxm"]
+    cfg.repetitions, cfg.warmup_runs = 3, 1
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler", "tornado-bytecodes"],
+                                  wait=True)
+    assert session.status == COMPLETED and session.project == project.id
+    assert len(session.wall_times) == 3 and session.passes[0]["warmup_runs"] == 1
+    assert session.wall_time_cv is not None
+    project = projects.learn_tasks(projects.get(project.id), session)
+    assert "compute.mxm" in project.known_tasks
+    assert [s.id for s in projects.history(project.id, store)] == [session.id]
+
+
+def test_rerun_and_diff(env, store):
+    runner = Runner(store)
+    cfg = RunConfig(name="demo", main_class="demo.Main", device_tasks=["compute.mxm"], project="p1",
+                    app_args=["--heavy-transfers"])
+    first = runner.start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    second = runner.rerun(env, first.id, overrides={"app_args": []}, wait=True)
+    assert second.status == COMPLETED and second.tools == first.tools
+    assert previous_run(store, second).id == first.id
+    result = diff(first, second)
+    copy_in = next(r for r in result["rows"] if r["metric"] == "Copy-in time")
+    assert copy_in["change"] == pytest.approx(-0.9) and copy_in["verdict"] == "better"
+    assert result["tasks"][0]["task"] == "compute.mxm"
+    assert "Wall time" in result["summary"] or "Not enough" in result["summary"]
+
+
+def _findings(env, store, args, target="ptx:2:0", tools=("tornado-profiler", "tornado-bytecodes"), **cfg):
+    config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], app_args=args, **cfg)
+    session = Runner(store).start(env, config, env.target(target), list(tools), wait=True)
+    return {f.id: f for f in advise(session, store)}, session
+
+
+def test_advisor_findings(env, store):
+    found, _ = _findings(env, store, ["--heavy-transfers"])
+    assert "transfers-dominate" in found and found["transfers-dominate"].severity == "high"
+    assert "first-run-cost" in found
+    assert "repeated-transfers" in found  # bytecode log transfers the same objects repeatedly
+    assert "single-run" in found
+    t = found["transfers-dominate"]
+    assert t.tasks[0]["method"] == "demo.MatMul.matrixMultiplication"
+    ctx = t.to_dict()["prompt_context"]
+    assert "DataTransferMode.FIRST_EXECUTION" in ctx and "demo.MatMul.matrixMultiplication" in ctx
+
+    found, _ = _findings(env, store, ["--recompile"])
+    assert "plan-rebuilt" in found
+
+    found, _ = _findings(env, store, ["--bailout"])
+    assert found["not-accelerated"].severity == "high"
+    assert "Bailout" in found["not-accelerated"].evidence["messages"][0]
+
+
+def test_advisor_comparison_level_findings(env, store):
+    cfg = RunConfig(name="cmp", main_class="demo.Main", device_tasks=["compute.mxm"])
+    # spirv 0:0 is the default device; ptx 2:0 is faster in the fake launcher
+    parent = Runner(store).start_comparison(env, cfg, [env.target("spirv:0:0"), env.target("ptx:2:0")],
+                                            ["tornado-profiler"], wait=True)
+    advice = advise_session(store, parent.id)
+    ids = [f["id"] for run in advice["runs"] for f in run["findings"]]
+    assert ids.count("wrong-default-device") == 1
+    wrong = next(f for run in advice["runs"] for f in run["findings"] if f["id"] == "wrong-default-device")
+    assert "getDevice(2, 0)" in wrong["snippet"]
+
+
+def test_json_contract(sdk, tmp_path, monkeypatch, capsys):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"sessions_dir": str(tmp_path / "s")}), encoding="utf-8")
+    base = ["--settings", str(settings), "--tornado-sdk", str(sdk), "--json"]
+
+    def call(*args):
+        code = main([*base, *args])
+        return code, json.loads(capsys.readouterr().out)
+
+    monkeypatch.setenv("PATH", "")
+    code, out = call("project", "create", str(_maven_project(tmp_path)), "--no-build-tool")
+    monkeypatch.undo()
+    project = out["project"]["id"]
+    assert code == 0 and out["contract"] == 1
+    code, out = call("run", "--target", "ptx:2:0", "--project", project, "--task", "compute.mxm", "--repeat", "2")
+    assert code == 0 and out["session"]["status"] == "completed"
+    assert {"session", "folder", "advice"} <= set(out)
+    first = out["session"]["id"]
+    code, out = call("rerun", first)
+    assert out["diff"]["before"] == first
+    code, out = call("diff", first, "latest", "--fail-above", "100")
+    assert code == 0 and out["diff"]["rows"]
+    code, out = call("advise", first)
+    assert out["advice"]["runs"][0]["findings"]
+    code, out = call("project", "show", project)
+    assert "compute.mxm" in out["project"]["known_tasks"] and len(out["sessions"]) == 2
+    code, out = call("advise", "does-not-exist")
+    assert code == 1 and "error" in out

@@ -28,6 +28,8 @@ def _row(session: Session) -> dict:
         "device_type": target.get("device_type", ""),
         "status": session.status,
         "wall_time_s": session.wall_time_s,
+        "wall_time_cv": session.wall_time_cv,
+        "repetitions": len(session.wall_times),
         "task_graph_time_ns": tg,
         **{f"{c}_ns": totals.get(c, 0.0) for c in COMPONENTS},
         "other_time_ns": max(tg - known, 0.0),
@@ -98,3 +100,45 @@ def hints(rows: list[dict]) -> list[dict]:
             out.append({"level": "warn", "target": r["label"], "text": f"GC takes {gc / 1000:.2f} s: reduce host "
                         "allocation (reuse TornadoVM arrays, avoid boxing)."})
     return out
+
+
+DIFF_METRICS = (
+    ("wall_time_s", "Wall time (median)", "s"),
+    ("task_graph_time_ns", "TornadoVM task-graph time", "ns"),
+    ("kernel_time_ns", "Kernel time", "ns"),
+    ("copy_in_time_ns", "Copy-in time", "ns"),
+    ("copy_out_time_ns", "Copy-out time", "ns"),
+    ("dispatch_time_ns", "Dispatch time", "ns"),
+    ("compile_time_ns", "Compilation time", "ns"),
+    ("gc_time_ms", "GC time", "ms"),
+)
+
+
+def diff(before: Session, after: Session) -> dict:
+    """Before/after comparison of two runs (lower is better for every metric)."""
+    b, a = _row(before), _row(after)
+    rows = []
+    for key, label, unit in DIFF_METRICS:
+        old, new = b.get(key), a.get(key)
+        if old in (None, 0) and new in (None, 0):
+            continue
+        change = ((new - old) / old) if old and new is not None else None
+        rows.append({"metric": label, "unit": unit, "before": old, "after": new, "change": change,
+                     "verdict": None if change is None or abs(change) < 0.03 else
+                     ("better" if change < 0 else "worse")})
+    tasks_b = {k["name"]: k["time_ns"] for k in before.summaries.get("tornado-profiler", {}).get("kernels", [])}
+    tasks_a = {k["name"]: k["time_ns"] for k in after.summaries.get("tornado-profiler", {}).get("kernels", [])}
+    tasks = [{"task": t, "before": tasks_b.get(t), "after": tasks_a.get(t),
+              "change": ((tasks_a[t] - tasks_b[t]) / tasks_b[t]) if tasks_b.get(t) and t in tasks_a else None}
+             for t in dict.fromkeys([*tasks_b, *tasks_a])]
+    wall = next((r for r in rows if r["metric"].startswith("Wall")), None)
+    noise = max(before.wall_time_cv or 0, after.wall_time_cv or 0)
+    summary = "Not enough data to compare."
+    if wall and wall["change"] is not None:
+        pct = abs(wall["change"]) * 100
+        if noise and pct / 100 < 2 * noise:
+            summary = (f"Wall time changed by {pct:.1f}%, within measurement noise "
+                       f"(variation {noise:.0%}); repeat with more repetitions.")
+        else:
+            summary = f"Wall time {'improved' if wall['change'] < 0 else 'regressed'} by {pct:.1f}%."
+    return {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary}
