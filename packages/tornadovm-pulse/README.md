@@ -23,7 +23,7 @@ TornadoVMPulse is an interactive  profilling tool for visualizing and analyzing 
   - Copy-In/Copy-Out Analysis
   - Total Execution Time Analysis (table, stacked bar, and sunburst chart)
   - Task Graph Analysis (per-task breakdown for a selected task graph)
-- **Sidebar Configuration:** Select which metrics to display and the time unit (ns, ms, sec).
+- **Time units:** Report times in ns, µs, ms or seconds.
 - **Downloadable Results:** Download generated CSVs after processing.
 - **Modern UI:** Custom logo, collapsible info panels, and beautiful charts.
 
@@ -31,23 +31,32 @@ TornadoVMPulse is an interactive  profilling tool for visualizing and analyzing 
 
 ## Usage
 
-1. **Install dependencies:**
+TornadoVMPulse is part of the [TornadoVM Performance Toolkit](../../README.md). The desktop
+application includes it; it can also be used on its own as a library or command-line tool.
+
+1. **Install:**
    ```bash
-   pip install -r requirements.txt
+   pip install ./packages/tornadovm-pulse
    ```
 
-2. **Run the dashboard:**
+2. **Produce a profiler log** with TornadoVM:
    ```bash
-   streamlit run src/app.py
+   tornado --enableProfiler silent --dumpProfiler prof.json -cp app.jar com.example.Main
    ```
 
-3. **Upload a profiling log file:**
-   - Drag and drop a raw JSON/log or CSV file into the uploader.
-   - If a raw file is uploaded, it will be converted to CSV and available for download.
+3. **Analyze it from the command line:**
+   ```bash
+   tornadovm-pulse prof.json --csv prof.csv --html report.html --unit ms
+   ```
+   The HTML report is self-contained (Plotly.js inlined) and opens offline in any browser.
 
-4. **Explore the dashboard:**
-   - Use the sidebar to select which metrics to display and the time unit.
-   - Review the visualizations and download the generated CSV if needed.
+4. **Or from Python:**
+   ```python
+   from tornadovm_pulse import ProfileData, charts
+   profile = ProfileData.from_file("prof.json")
+   profile.totals()
+   charts.all_figures(profile)["breakdown_sunburst"].show()
+   ```
 
 ---
 
@@ -95,14 +104,6 @@ TornadoVMPulse is an interactive  profilling tool for visualizing and analyzing 
 
 ---
 
-## Sidebar Controls
-
-- **Metrics Configuration:** Select which visualizations to display.
-- **Select time unit:** Choose between nanoseconds, milliseconds, or seconds.
-- **Status:** See CSV generation status and download the generated CSV.
-
----
-
 ## About the TornadoVM Profiler
 
 - [Official Documentation](https://tornadovm.readthedocs.io/en/latest/profiler.html)
@@ -110,13 +111,6 @@ TornadoVMPulse is an interactive  profilling tool for visualizing and analyzing 
 - Profiler output includes kernel, dispatch, copy-in/out, and power metrics.
 - Supported power metrics: NVIDIA NVML (OpenCL/PTX) and oneAPI Level Zero SYSMAN (SPIRV).
 - Save profiler output with `--dumpProfiler <FILENAME>`.
-
----
-
-## Customization
-
-- The dashboard uses a custom logo (`static/pulse-logo.png`).
-- You can further customize the UI and add new visualizations as needed.
 
 ---
 

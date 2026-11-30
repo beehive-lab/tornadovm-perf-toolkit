@@ -64,19 +64,41 @@ The visualization shows:
 
 ## Installation
 
+TornadoViz is part of the [TornadoVM Performance Toolkit](../../README.md). The desktop
+application includes it; it can also be used on its own as a library or command-line tool.
+
 ### Prerequisites
-- Python 3.8 or higher
+- Python 3.11 or higher
 
 ### Setup
 
-1. Install dependencies:
 ```bash
-pip install -r requirements.txt
+pip install ./packages/tornadoviz
 ```
 
-2. Run the analyzer:
+### Producing a bytecode log
+
+Run your TornadoVM application with bytecode printing enabled and save the output:
+
 ```bash
-streamlit run tornado-visualizer-fixed.py
+tornado --printBytecodes -cp app.jar com.example.Main > bytecodes.log
+```
+
+### Command line
+
+```bash
+tornadoviz bytecodes.log --html report.html --csv bytecodes.csv
+```
+
+The HTML report is self-contained (Plotly.js inlined) and opens offline in any browser.
+
+### Library
+
+```python
+from tornadoviz import load_log
+viz = load_log(open("bytecodes.log").read())
+viz.summary_metrics()
+viz.visualize_memory_timeline_interactive().show()
 ```
 
 ## Contributing
