@@ -155,7 +155,7 @@ class Runner:
         passes = plan_passes(tools, config.combine_passes)
         session = self.store.create(f"{config.name} · {target.label}", kind="run", target=target.to_dict(),
                                     tools=list(tools), config=_config_dict(config),
-                                    environment=_snapshot(env, tools))
+                                    environment=_snapshot(env, tools), project=config.project)
         handle = RunHandle(session.id)
         self.handles[session.id] = handle
         handle.thread = threading.Thread(target=self._run, args=(handle, session, env, config, target, passes),
@@ -183,7 +183,7 @@ class Runner:
             plan.append((target, usable))
         parent = self.store.create(f"{config.name} · comparison", kind="comparison", config=_config_dict(config),
                                    environment=_snapshot(env, tools), tools=list(tools),
-                                   status=RUNNING)
+                                   status=RUNNING, project=config.project)
         handle = RunHandle(parent.id)
         self.handles[parent.id] = handle
 
@@ -221,6 +221,21 @@ class Runner:
             return self.store.get(parent.id)
         return parent
 
+    def rerun(self, env: Environment, session_id: str, overrides: dict | None = None, wait: bool = False) -> Session:
+        """Run a session again with the same application, target(s) and tools (optionally changed)."""
+        old = self.store.get(session_id)
+        config = RunConfig.from_dict({**old.config, **(overrides or {})})
+        if old.kind == "comparison":
+            targets = [env.target(self.store.get(c).target.get("key", "")) for c in old.children]
+            missing = [t for t in targets if t is None]
+            if missing or not targets:
+                raise ValueError("Some devices of the original comparison are no longer available.")
+            return self.start_comparison(env, config, targets, old.tools, wait=wait)
+        target = env.target(old.target.get("key", ""))
+        if target is None:
+            raise ValueError(f"Device {old.target.get('label', '?')} is not available on this machine.")
+        return self.start(env, config, target, old.tools, wait=wait)
+
     def cancel(self, session_id: str) -> None:
         handle = self.handles.get(session_id)
         if handle:
@@ -251,8 +266,24 @@ class Runner:
                           "wall_time_s": None, "dir": run_dir.name}
                 session.passes.append(record)
                 self._save(session)
-                code, wall = self._launch(handle, command, run_dir, config, env, extra_env)
-                record.update(exit_code=code, wall_time_s=wall)
+                # The first pass is the reference: warm-up launches, then measured repetitions.
+                warmup = max(0, int(config.warmup_runs)) if index == 1 else 0
+                measured = max(1, int(config.repetitions)) if index == 1 else 1
+                times = []
+                code = 0
+                for launch in range(warmup + measured):
+                    if handle.cancelled:
+                        break
+                    if warmup + measured > 1:
+                        handle.log.append(f"--- launch {launch + 1}/{warmup + measured}"
+                                          f"{' (warm-up)' if launch < warmup else ''} ---")
+                    code, wall = self._launch(handle, command, run_dir, config, env, extra_env)
+                    if code != 0:
+                        break
+                    if launch >= warmup:
+                        times.append(wall)
+                record.update(exit_code=code, wall_time_s=times[0] if times else None, wall_times=times,
+                              warmup_runs=warmup)
                 for adapter in adapters:
                     session.artifacts += [a.to_dict() for a in adapter.collect(ctx)]
                 session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"),

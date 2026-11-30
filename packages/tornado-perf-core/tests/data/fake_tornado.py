@@ -31,16 +31,22 @@ if "--fail" in " ".join(args):
     print("simulated failure", file=sys.stderr)
     sys.exit(3)
 
+joined = " ".join(args)
+heavy = "--heavy-transfers" in joined
+if "--bailout" in joined:
+    print("[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.")
 if "--dumpProfiler" in args:
     out = Path(args[args.index("--dumpProfiler") + 1])
     blocks = []
     for i in range(5):
         first = 20 if i == 0 else 1
+        compile_ns = 500_000 if (i == 0 or "--recompile" in joined) else 0
         blocks.append(json.dumps({"compute": {
-            "TOTAL_TASK_GRAPH_TIME": str(int(1_000_000 * scale * first)),
+            "TOTAL_TASK_GRAPH_TIME": str(int((3_000_000 if heavy else 1_000_000) * scale * first)),
             "TOTAL_KERNEL_TIME": str(int(600_000 * scale)),
-            "COPY_IN_TIME": str(int(200_000 * scale)),
+            "COPY_IN_TIME": str(int((2_000_000 if heavy else 200_000) * scale)),
             "COPY_OUT_TIME": str(int(100_000 * scale)),
+            "TOTAL_GRAAL_COMPILE_TIME": str(compile_ns),
             "TOTAL_DISPATCH_KERNEL_TIME": "20000",
             "TOTAL_COPY_IN_SIZE_BYTES": "4096",
             "compute.mxm": {"BACKEND": "PTX", "METHOD": "demo.MatMul.matrixMultiplication",
@@ -48,7 +54,8 @@ if "--dumpProfiler" in args:
                             "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
     out.write_text("\n\n".join(blocks) + "\n")
 if "--printBytecodes" in args:
-    print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))
+    for _ in range(2):  # two executions of the same task graphs
+        print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
 if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")

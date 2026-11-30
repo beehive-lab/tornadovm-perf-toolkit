@@ -22,6 +22,10 @@ class Settings:
     def sessions_path(self) -> Path:
         return Path(self.sessions_dir) if self.sessions_dir else Path(user_data_dir(APP_NAME)) / "sessions"
 
+    @property
+    def projects_path(self) -> Path:
+        return self.sessions_path.parent / "projects"
+
     @staticmethod
     def default_file() -> Path:
         return Path(user_config_dir(APP_NAME)) / "settings.json"
@@ -48,4 +52,4 @@ class Settings:
         return self
 
     def to_dict(self) -> dict:
-        return {**asdict(self), "sessions_path": str(self.sessions_path)}
+        return {**asdict(self), "sessions_path": str(self.sessions_path), "projects_path": str(self.projects_path)}

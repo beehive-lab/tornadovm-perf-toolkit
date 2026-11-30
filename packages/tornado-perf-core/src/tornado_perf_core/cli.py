@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``tornado-perf``: command-line access to discovery, runs, comparison and validation.
+"""``tornado-perf``: command-line access to discovery, projects, runs, comparison, advice and validation.
 
     tornado-perf system [--json]
-    tornado-perf run --target ptx:0:0 --tool tornado-profiler --tool jfr -- -cp app.jar demo.Main 1024
-    tornado-perf compare --target ptx:0:0 --target opencl:1:1 --target java -- -cp app.jar demo.Main
+    tornado-perf project create PATH [--name NAME]          # Maven/Gradle folder, JAR, or classes folder
+    tornado-perf project list | show ID
+    tornado-perf run --target ptx:0:0 [--project ID | -- -cp app.jar demo.Main 1024] [--repeat 5 --warmup 1]
+    tornado-perf compare --target ptx:0:0 --target opencl:1:1 --target java [--project ID | -- APP]
+    tornado-perf rerun SESSION
+    tornado-perf advise SESSION
+    tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
     tornado-perf import FILE
-    tornado-perf sessions
-    tornado-perf validate [--out DIR] [--module M --arg 512 --task s0.t0]
+    tornado-perf sessions [--project ID]
+    tornado-perf validate [--out DIR] [-- APP]
+
+``--json`` (before the command) prints one JSON document on stdout instead of text; this is the
+contract used by TornadoInsight and CI scripts (see docs/CLI_CONTRACT.md).
 """
 from __future__ import annotations
 
@@ -15,40 +23,87 @@ import json
 import sys
 from pathlib import Path
 
-from .comparison import compare
+from .advisor import advise_session
+from .comparison import compare, diff
 from .discovery import availability, discover
+from .projects import ProjectStore, detect, previous_run
 from .runner import Runner
 from .sessions import RunConfig, SessionStore
 from .settings import Settings
 from .validation import DEFAULT_APP, validate, write_report
 
 STATE_ICON = {"ready": "✔", "partial": "◐", "incompatible": "✖", "not_installed": "○"}
+CONTRACT_VERSION = 1
 
 
-def _app_config(args, name: str) -> RunConfig:
-    rest = list(args.app or [])
-    if rest and rest[0] == "--":
-        rest = rest[1:]
-    cfg = RunConfig(name=name, device_tasks=args.task or [], jvm_options=args.jvm or [],
-                    args_style="positional" if args.positional else "params", combine_passes=args.combine)
-    if rest[:1] == ["-jar"] and len(rest) > 1:
-        cfg.mode, cfg.jar, cfg.app_args = "jar", rest[1], rest[2:]
-    elif rest[:1] == ["-m"] and len(rest) > 1:
-        cfg.mode, cfg.module, cfg.app_args = "module", rest[1], rest[2:]
-    elif rest[:1] in (["-cp"], ["-classpath"]) and len(rest) > 2:
-        cfg.classpath, cfg.main_class, cfg.app_args = rest[1], rest[2], rest[3:]
-    elif rest:
-        cfg.main_class, cfg.app_args = rest[0], rest[1:]
+class Ctx:
+    def __init__(self, args, settings: Settings):
+        self.args = args
+        self.settings = settings
+        self.json = args.json
+        self.sessions = SessionStore(settings.sessions_path)
+        self.projects = ProjectStore(settings.projects_path)
+
+    def out(self, data: dict, text: str = "") -> None:
+        if self.json:
+            print(json.dumps({"contract": CONTRACT_VERSION, **data}, indent=2, default=str))
+        elif text:
+            print(text)
+
+
+def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
+    if getattr(args, "project", None) and ctx:
+        cfg = ctx.projects.get(args.project).run_config()
     else:
-        raise SystemExit("Give the application after `--`, e.g. -- -cp app.jar demo.Main 1024")
+        rest = list(args.app or [])
+        if rest and rest[0] == "--":
+            rest = rest[1:]
+        cfg = RunConfig(name=name, args_style="positional" if args.positional else "params")
+        if rest[:1] == ["-jar"] and len(rest) > 1:
+            cfg.mode, cfg.jar, cfg.app_args = "jar", rest[1], rest[2:]
+        elif rest[:1] == ["-m"] and len(rest) > 1:
+            cfg.mode, cfg.module, cfg.app_args = "module", rest[1], rest[2:]
+        elif rest[:1] in (["-cp"], ["-classpath"]) and len(rest) > 2:
+            cfg.classpath, cfg.main_class, cfg.app_args = rest[1], rest[2], rest[3:]
+        elif rest:
+            cfg.main_class, cfg.app_args = rest[0], rest[1:]
+        else:
+            raise SystemExit("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID")
+    if args.task:
+        cfg.device_tasks = args.task
+    if args.jvm:
+        cfg.jvm_options = [*cfg.jvm_options, *args.jvm]
+    if args.combine:
+        cfg.combine_passes = True
+    if args.repeat:
+        cfg.repetitions = args.repeat
+    if args.warmup is not None:
+        cfg.warmup_runs = args.warmup
     return cfg
 
 
-def cmd_system(args, settings: Settings) -> int:
-    env = discover(settings)
+def _target(env, key):
+    target = env.target(key)
+    if not target:
+        raise SystemExit(f"Unknown target {key!r}; run `tornado-perf system` to list targets.")
+    return target
+
+
+def _learn(ctx: Ctx, session_ids: list[str]) -> None:
+    for sid in session_ids:
+        s = ctx.sessions.get(sid)
+        if s.project:
+            try:
+                ctx.projects.learn_tasks(ctx.projects.get(s.project), s)
+            except FileNotFoundError:
+                pass
+
+
+def cmd_system(ctx: Ctx) -> int:
+    env = discover(ctx.settings)
     cards = availability(env)
-    if args.json:
-        print(json.dumps({"environment": env.to_dict(), "tools": [c.to_dict() for c in cards]}, indent=2))
+    if ctx.json:
+        ctx.out({"environment": env.to_dict(), "tools": [c.to_dict() for c in cards]})
         return 0
     hw = env.hardware
     print(f"OS        {hw.os} {hw.os_release} ({hw.arch})")
@@ -71,59 +126,159 @@ def cmd_system(args, settings: Settings) -> int:
     return 0
 
 
-def _target(env, key):
-    target = env.target(key)
-    if not target:
-        raise SystemExit(f"Unknown target {key!r}; run `tornado-perf system` to list targets.")
-    return target
+def cmd_project(ctx: Ctx) -> int:
+    a = ctx.args
+    if a.action == "create":
+        project = detect(a.path, run_build_tool=not a.no_build_tool)
+        if a.name:
+            project.name = a.name
+        ctx.projects.save(project)
+        ctx.out({"project": project.to_dict()},
+                f"Created project {project.id} ({project.source})\n"
+                f"  main class: {project.config.get('main_class') or project.config.get('jar') or '?'}\n"
+                + "".join(f"  note: {n}\n" for n in project.notes))
+    elif a.action == "list":
+        projects = ctx.projects.list()
+        ctx.out({"projects": [p.to_dict() for p in projects]},
+                "\n".join(f"{p.id:<36} {p.source:<8} {p.name}" for p in projects) or "No projects.")
+    elif a.action == "show":
+        p = ctx.projects.get(a.path)
+        history = ctx.projects.history(p.id, ctx.sessions)
+        ctx.out({"project": p.to_dict(), "sessions": [s.id for s in history]},
+                json.dumps(p.to_dict(), indent=2) + "\n" + "\n".join(f"  {s.id} {s.status}" for s in history))
+    return 0
 
 
-def cmd_run(args, settings: Settings) -> int:
-    env = discover(settings)
-    store = SessionStore(settings.sessions_path)
-    session = Runner(store).start(env, _app_config(args, "cli"), _target(env, args.target),
-                                  args.tool or ["tornado-profiler"], wait=True)
-    print(f"{session.status}: session {session.id} ({store.path(session.id)})")
-    print(json.dumps(session.summaries, indent=2, default=str)[:4000])
+def _session_result(ctx: Ctx, session) -> dict:
+    data = {"session": session.to_dict(), "folder": str(ctx.sessions.path(session.id)),
+            "advice": advise_session(ctx.sessions, session.id)}
+    if session.kind == "comparison":
+        data["comparison"] = compare([ctx.sessions.get(c) for c in session.children])
+    else:
+        prev = previous_run(ctx.sessions, session)
+        if prev:
+            data["diff"] = diff(prev, session)
+    return data
+
+
+def _print_findings(advice: dict) -> None:
+    for run in advice["runs"]:
+        for f in run["findings"]:
+            if f["severity"] == "info":
+                continue
+            impact = f" ({f['impact_share']:.0%} of time)" if f.get("impact_share") else ""
+            print(f"[{f['severity']}] {run['target']}: {f['title']}{impact}\n         → {f['fix']}")
+
+
+def cmd_run(ctx: Ctx) -> int:
+    env = discover(ctx.settings)
+    session = Runner(ctx.sessions).start(env, _app_config(ctx.args, "cli", ctx), _target(env, ctx.args.target),
+                                         ctx.args.tool or ["tornado-profiler"], wait=True)
+    _learn(ctx, [session.id])
+    data = _session_result(ctx, session)
+    if not ctx.json:
+        wall = f"{session.wall_time_s:.3f} s (median of {len(session.wall_times)})" if session.wall_time_s else "-"
+        print(f"{session.status}: session {session.id}\n  wall time {wall}")
+        if session.message:
+            print(f"  {session.message}")
+        if "diff" in data:
+            print(f"  vs previous run: {data['diff']['summary']}")
+        _print_findings(data["advice"])
+    else:
+        ctx.out(data)
     return 0 if session.status == "completed" else 1
 
 
-def cmd_compare(args, settings: Settings) -> int:
-    env = discover(settings)
-    store = SessionStore(settings.sessions_path)
-    parent = Runner(store).start_comparison(env, _app_config(args, "cli"), [_target(env, k) for k in args.target],
-                                            args.tool or ["tornado-profiler"], wait=True)
-    result = compare([store.get(c) for c in parent.children])
-    for row in result["rows"]:
+def cmd_compare(ctx: Ctx) -> int:
+    env = discover(ctx.settings)
+    parent = Runner(ctx.sessions).start_comparison(env, _app_config(ctx.args, "cli", ctx),
+                                                   [_target(env, k) for k in ctx.args.target],
+                                                   ctx.args.tool or ["tornado-profiler"], wait=True)
+    _learn(ctx, parent.children)
+    data = _session_result(ctx, parent)
+    if ctx.json:
+        ctx.out(data)
+        return 0
+    for row in data["comparison"]["rows"]:
         speed = f"{row['speedup']:.2f}x" if row["speedup"] else "-"
         wall = f"{row['wall_time_s']:.3f} s" if row["wall_time_s"] else "-"
         print(f"{row['label']:<50} {wall:>12} {speed:>8}  {row['status']}")
-    for hint in result["hints"]:
+    for hint in data["comparison"]["hints"]:
         print(f"[{hint['level']}] {hint['target'] + ': ' if hint['target'] else ''}{hint['text']}")
+    _print_findings(data["advice"])
     return 0
 
 
-def cmd_import(args, settings: Settings) -> int:
-    session = SessionStore(settings.sessions_path).import_file(Path(args.file), tool=args.tool)
-    print(f"Imported into session {session.id}")
+def cmd_rerun(ctx: Ctx) -> int:
+    env = discover(ctx.settings)
+    session = Runner(ctx.sessions).rerun(env, ctx.args.session, wait=True)
+    _learn(ctx, [session.id, *session.children])
+    data = _session_result(ctx, session)
+    ctx.out(data, f"{session.status}: session {session.id}"
+            + (f"\n  vs previous run: {data['diff']['summary']}" if "diff" in data else ""))
+    return 0 if session.status == "completed" else 1
+
+
+def cmd_advise(ctx: Ctx) -> int:
+    advice = advise_session(ctx.sessions, ctx.args.session)
+    if ctx.json:
+        ctx.out({"advice": advice})
+    else:
+        _print_findings(advice)
     return 0
 
 
-def cmd_sessions(args, settings: Settings) -> int:
-    for s in SessionStore(settings.sessions_path).list():
-        print(f"{s.id:<48} {s.kind:<10} {s.status:<10} {s.name}")
+def cmd_diff(ctx: Ctx) -> int:
+    after = ctx.sessions.get(ctx.args.after) if ctx.args.after != "latest" else None
+    before = ctx.sessions.get(ctx.args.before)
+    if after is None:
+        candidates = [s for s in ctx.sessions.list() if s.project == before.project and s.kind == "run"
+                      and s.target.get("key") == before.target.get("key") and s.id != before.id]
+        if not candidates:
+            raise SystemExit("No later run of the same project and device.")
+        after = candidates[0]
+    result = diff(before, after)
+    def cell(v):
+        return "-" if v is None else f"{v:,.4g}"
+
+    lines = []
+    for r in result["rows"]:
+        change = "" if r["change"] is None else f"{r['change']:+.1%}"
+        lines.append(f"{r['metric']:<28} {cell(r['before']):>12} → {cell(r['after']):<12} {r['unit']:<3} {change}")
+    text = "\n".join(lines) + f"\n{result['summary']}"
+    ctx.out({"diff": result}, text)
+    if ctx.args.fail_above is not None:
+        wall = next((r for r in result["rows"] if r["metric"].startswith("Wall")), None)
+        if wall and wall["change"] is not None and wall["change"] > ctx.args.fail_above:
+            print(f"Regression: wall time +{wall['change']:.1%} > {ctx.args.fail_above:.1%}", file=sys.stderr)
+            return 2
     return 0
 
 
-def cmd_validate(args, settings: Settings) -> int:
-    env = discover(settings)
-    store = SessionStore(settings.sessions_path)
-    config = DEFAULT_APP
-    if args.app:
-        config = _app_config(args, "validation")
-    report = validate(env, store, config, tools=args.tool, include_unsupported=args.include_unsupported)
-    json_path, md_path = write_report(report, Path(args.out))
-    print(f"Report written to {md_path} and {json_path}")
+def cmd_import(ctx: Ctx) -> int:
+    session = ctx.sessions.import_file(Path(ctx.args.file), tool=ctx.args.tool)
+    ctx.out({"session": session.to_dict(), "advice": advise_session(ctx.sessions, session.id)},
+            f"Imported into session {session.id}")
+    return 0
+
+
+def cmd_sessions(ctx: Ctx) -> int:
+    sessions = [s for s in ctx.sessions.list() if not ctx.args.project or s.project == ctx.args.project]
+    ctx.out({"sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "project": s.project,
+                           "target": s.target.get("label", ""), "wall_time_s": s.wall_time_s} for s in sessions]},
+            "\n".join(f"{s.id:<48} {s.kind:<10} {s.status:<10} {s.name}" for s in sessions))
+    return 0
+
+
+def cmd_validate(ctx: Ctx) -> int:
+    env = discover(ctx.settings)
+    config = _app_config(ctx.args, "validation", ctx) if (ctx.args.app or ctx.args.project) else DEFAULT_APP
+    report = validate(env, ctx.sessions, config, tools=ctx.args.tool,
+                      include_unsupported=ctx.args.include_unsupported,
+                      progress=(lambda *_: None) if ctx.json else print)
+    json_path, md_path = write_report(report, Path(ctx.args.out))
+    ctx.out({"report": report.to_dict(), "files": [str(md_path), str(json_path)]},
+            f"Report written to {md_path} and {json_path}")
     return 0
 
 
@@ -131,16 +286,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornado-perf", description="TornadoVM Performance Toolkit")
     parser.add_argument("--settings", type=Path, help="settings.json to use (default: per-user settings)")
     parser.add_argument("--tornado-sdk", help="TornadoVM SDK folder (overrides settings and TORNADO_SDK)")
+    parser.add_argument("--json", action="store_true", help="print a JSON document instead of text")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("system", help="show hardware, TornadoVM devices and tool availability")
-    p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_system)
 
+    p = sub.add_parser("project", help="create, list or show projects")
+    p.add_argument("action", choices=["create", "list", "show"])
+    p.add_argument("path", nargs="?", help="create: Maven/Gradle folder, JAR or classes folder; show: project id")
+    p.add_argument("--name")
+    p.add_argument("--no-build-tool", action="store_true", help="do not call Maven/Gradle to get the classpath")
+    p.set_defaults(func=cmd_project)
+
     def app_args(p):
+        p.add_argument("--project", help="use the application setup of this project")
         p.add_argument("--tool", action="append", help="tool id (repeatable), default tornado-profiler")
         p.add_argument("--task", action="append", help="graph.task to place on the target device (repeatable)")
         p.add_argument("--jvm", action="append", help="extra JVM option (repeatable)")
+        p.add_argument("--repeat", type=int, help="measured launches (median wall time)")
+        p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
         p.add_argument("app", nargs=argparse.REMAINDER, help="-- -cp CP MAIN ARGS | -jar JAR ARGS | -m MODULE ARGS")
@@ -155,12 +320,28 @@ def main(argv: list[str] | None = None) -> int:
     app_args(p)
     p.set_defaults(func=cmd_compare)
 
+    p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
+    p.add_argument("session")
+    p.set_defaults(func=cmd_rerun)
+
+    p = sub.add_parser("advise", help="optimization findings for a session")
+    p.add_argument("session")
+    p.set_defaults(func=cmd_advise)
+
+    p = sub.add_parser("diff", help="before/after comparison of two runs")
+    p.add_argument("before")
+    p.add_argument("after", help="session id, or 'latest' for the newest run of the same project and device")
+    p.add_argument("--fail-above", type=float, help="exit with code 2 if wall time grows by more than this "
+                                                    "fraction (e.g. 0.05), for CI regression checks")
+    p.set_defaults(func=cmd_diff)
+
     p = sub.add_parser("import", help="import a profiler output file into a new session")
     p.add_argument("file")
     p.add_argument("--tool", help="tool that produced the file (auto-detected when omitted)")
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("sessions", help="list sessions")
+    p.add_argument("--project")
     p.set_defaults(func=cmd_sessions)
 
     p = sub.add_parser("validate", help="Phase 0: check every tool/target combination on this machine")
@@ -173,7 +354,14 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.load(args.settings)
     if args.tornado_sdk:
         settings.tornado_sdk = args.tornado_sdk
-    return args.func(args, settings)
+    try:
+        return args.func(Ctx(args, settings))
+    except (ValueError, FileNotFoundError) as exc:
+        if args.json:
+            print(json.dumps({"contract": CONTRACT_VERSION, "error": str(exc)}))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

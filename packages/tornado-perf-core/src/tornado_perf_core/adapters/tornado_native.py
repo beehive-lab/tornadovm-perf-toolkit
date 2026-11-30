@@ -27,8 +27,14 @@ class TornadoProfilerAdapter(ProfilerAdapter):
             return {"notes": ["No profiler output was written."]}
         profile = ProfileData.from_file(session_dir / profile_art.path)
         kernels = profile.kernels()
+        compile_cols = [c for c in ("TOTAL_GRAAL_COMPILE_TIME", "TOTAL_DRIVER_COMPILE_TIME",
+                                    "TOTAL_BYTE_CODE_GENERATION") if c in profile.records.columns]
+        compile_execs = int((profile.records[compile_cols].fillna(0).sum(axis=1) > 0).sum()) if compile_cols else 0
         return {
             "metrics": profile.totals(),
+            "executions": int(len(profile.records)),
+            "compile_executions": compile_execs,
+            "task_graphs": profile.task_graphs,
             "kernels": [{"name": r["Task"], "method": r.get("METHOD", ""), "time_ns": float(r["total_kernel_time"]),
                          "device": r.get("DEVICE", "")} for _, r in kernels.iterrows()],
             "first_vs_warm": profile.first_vs_warm().fillna(0).to_dict("records"),
@@ -57,4 +63,25 @@ class TornadoBytecodesAdapter(ProfilerAdapter):
             return {"notes": ["No bytecode log found in the application output."]}
         viz = load_log((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
         return {"metrics": viz.summary_metrics(),
-                "tasks": sorted({t for g in viz.task_graphs for t in g.tasks})}
+                "tasks": sorted({t for g in viz.task_graphs for t in g.tasks}),
+                "repeated_transfers": repeated_transfers(viz)}
+
+
+def repeated_transfers(viz, top: int = 10) -> list[dict]:
+    """Objects copied host-to-device in more than one execution of the same task graph.
+
+    Only ``TRANSFER_HOST_TO_DEVICE_ALWAYS`` counts: ``..._ONCE`` transfers are listed in every
+    execution's bytecodes but only copy data the first time.
+    """
+    counts: dict = {}
+    for graph in viz.task_graphs:
+        for op in graph.operations:
+            if op.operation == "TRANSFER_HOST_TO_DEVICE_ALWAYS":
+                for obj in op.objects:
+                    key = (graph.graph_id, obj)
+                    entry = counts.setdefault(key, {"graph": graph.graph_id, "object": obj, "transfers": 0,
+                                                    "bytes": 0, "mode": op.operation})
+                    entry["transfers"] += 1
+                    entry["bytes"] += op.size or 0
+    repeated = [e for e in counts.values() if e["transfers"] > 1]
+    return sorted(repeated, key=lambda e: (-e["bytes"], -e["transfers"]))[:top]
