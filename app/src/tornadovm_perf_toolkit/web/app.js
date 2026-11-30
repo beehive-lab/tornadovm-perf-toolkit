@@ -577,7 +577,12 @@ async function viewTrace(arg) {
       r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
         const c = await call("jvm_command", j.pid);
         Object.assign(tc, { command: c.command, working_dir: c.working_dir || tc.working_dir, name: c.name || tc.name, shell: false });
-        if (c.ready_url) Object.assign(tc, { ready: "url", ready_value: c.ready_url, stop: tc.workload ? "after-workload" : "manual" });
+        if (c.ready_url) {
+          Object.assign(tc, { ready: "url", ready_value: c.ready_url, stop: tc.workload ? "after-workload" : "manual" });
+          // point a workload at the app's own port (e.g. the preset's 8080 -> 11435)
+          const base = c.ready_url.replace(/\/$/, "");
+          if (tc.workload) tc.workload = tc.workload.replace(/https?:\/\/(127\.0\.0\.1|localhost):\d+/g, base);
+        }
         save(); copyBox.replaceChildren(); render();
         toast(["Command copied into the form.", ...c.notes].join(" "), "info"); } }, "Use this command") })),
         [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" }, { key: "act", label: "" }])
