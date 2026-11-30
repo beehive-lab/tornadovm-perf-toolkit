@@ -127,7 +127,7 @@ def _async_profiler_lib(asprof: Path) -> str:
 
 def _read_int(path: str) -> int | None:
     try:
-        return int(Path(path).read_text().strip())
+        return int(Path(path).read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
 

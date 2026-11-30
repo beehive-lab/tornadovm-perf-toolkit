@@ -47,7 +47,7 @@ class TornadoBytecodesAdapter(ProfilerAdapter):
     def collect(self, ctx: RunContext) -> list[Artifact]:
         # The bytecodes are printed to stdout; the runner saves stdout as logs/stdout.log.
         stdout = ctx.run_dir / "stdout.log"
-        if stdout.is_file() and "Interpreter instance running bytecodes" in stdout.read_text(errors="replace"):
+        if stdout.is_file() and "Interpreter instance running bytecodes" in stdout.read_text(encoding="utf-8", errors="replace"):
             return [Artifact(self.id, "bytecodes", ctx.rel(stdout), "TornadoVM bytecode log")]
         return []
 
@@ -55,6 +55,6 @@ class TornadoBytecodesAdapter(ProfilerAdapter):
         art = next((a for a in artifacts if a.kind == "bytecodes"), None)
         if not art:
             return {"notes": ["No bytecode log found in the application output."]}
-        viz = load_log((session_dir / art.path).read_text(errors="replace"))
+        viz = load_log((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
         return {"metrics": viz.summary_metrics(),
                 "tasks": sorted({t for g in viz.task_graphs for t in g.tasks})}

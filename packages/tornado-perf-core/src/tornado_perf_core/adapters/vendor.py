@@ -58,7 +58,7 @@ class NsightSystemsAdapter(ProfilerAdapter):
         for art in artifacts:
             if art.kind != "export":
                 continue
-            rows = read_csv_rows((session_dir / art.path).read_text(errors="replace"))
+            rows = read_csv_rows((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
             if art.label == "cuda_gpu_kern_sum":
                 result["kernels"] = _kernels_from_rows(rows, ("name",), ("total time",), ("instances", "count"))
             else:
@@ -109,7 +109,7 @@ class VTuneAdapter(ProfilerAdapter):
         for art in artifacts:
             if art.kind != "export":
                 continue
-            rows = read_csv_rows((session_dir / art.path).read_text(errors="replace"))
+            rows = read_csv_rows((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
             if art.label == "gpu":
                 result["kernels"] = [{**k, "time_ns": k["time_ns"] * 1e9} for k in _kernels_from_rows(
                     rows, ("computing task",), ("computing task:total time", "total time", "gpu time"),
@@ -151,7 +151,7 @@ class UProfAdapter(ProfilerAdapter):
         art = next((a for a in artifacts if a.kind == "export"), None)
         if not art:
             return {"notes": ["uProf report not generated."]}
-        text = (session_dir / art.path).read_text(errors="replace")
+        text = (session_dir / art.path).read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         start = next((i for i, line in enumerate(lines) if line.upper().startswith("FUNCTION")), None)
         if start is None:
@@ -197,7 +197,7 @@ class PerfAdapter(ProfilerAdapter):
         if not art:
             return {}
         hot = []
-        for line in (session_dir / art.path).read_text(errors="replace").splitlines():
+        for line in (session_dir / art.path).read_text(encoding="utf-8", errors="replace").splitlines():
             match = re.match(r"\s*(\d+(?:\.\d+)?)%\s+\[[.k]\]\s+(.+)$", line)
             if match:
                 hot.append({"method": match.group(2).strip(), "share": float(match.group(1)) / 100})
@@ -225,7 +225,7 @@ class RocprofAdapter(ProfilerAdapter):
         art = next((a for a in artifacts if a.kind == "export"), None)
         if not art:
             return {"notes": ["No kernel statistics (is the OpenCL runtime ROCm-based?)."]}
-        rows = read_csv_rows((session_dir / art.path).read_text(errors="replace"))
+        rows = read_csv_rows((session_dir / art.path).read_text(encoding="utf-8", errors="replace"))
         return {"kernels": _kernels_from_rows(rows, ("name", "kernel_name"), ("totaldurationns", "total_duration"),
                                               ("calls",))}
 

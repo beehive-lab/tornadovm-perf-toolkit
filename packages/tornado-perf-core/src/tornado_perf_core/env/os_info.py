@@ -24,7 +24,7 @@ def current_os() -> str:
 def _cpu_model(os_name: str) -> str:
     if os_name == "linux":
         try:
-            for line in Path("/proc/cpuinfo").read_text(errors="replace").splitlines():
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.lower().startswith(("model name", "hardware", "cpu model")):
                     return line.split(":", 1)[1].strip()
         except OSError:
@@ -46,7 +46,7 @@ def _physical_cores(os_name: str) -> int | None:
         try:
             pairs = set()
             phys = core = None
-            for line in Path("/proc/cpuinfo").read_text(errors="replace").splitlines():
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("physical id"):
                     phys = line.split(":")[1].strip()
                 elif line.startswith("core id"):
@@ -108,7 +108,7 @@ def _gpus(os_name: str) -> list[GPUInfo]:
             vendor_ids = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
             for card in sorted(Path("/sys/class/drm").glob("card[0-9]")):
                 try:
-                    vid = (card / "device" / "vendor").read_text().strip()
+                    vid = (card / "device" / "vendor").read_text(encoding="utf-8").strip()
                 except OSError:
                     continue
                 gpus.append(GPUInfo(name=f"{card.name} ({vid})", vendor=vendor_ids.get(vid, "other"), source="drm"))

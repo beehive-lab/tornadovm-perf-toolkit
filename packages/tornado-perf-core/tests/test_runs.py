@@ -90,6 +90,7 @@ def test_failed_run_is_reported(env, store):
 
 
 def test_unsupported_tool_is_rejected(env, store):
+    env.hardware.os = "linux"  # the matrix answer depends on the host OS
     env.tools["nsight-systems"].installed = True
     with pytest.raises(ValueError, match="only traces NVIDIA"):
         Runner(store).start(env, RunConfig(main_class="m"), env.target("opencl:1:2"), ["nsight-systems"])
@@ -97,6 +98,7 @@ def test_unsupported_tool_is_rejected(env, store):
 
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="fake nsys is a POSIX script")
 def test_nsight_wrapping_and_correlation(env, store):
+    env.hardware.os = "linux"  # Nsight Systems does not collect on macOS; the fake tool does
     env.tools["nsight-systems"].installed = True
     env.tools["nsight-systems"].path = str(DATA / "fake_nsys.py")
     cfg = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"])
@@ -148,7 +150,7 @@ def test_validation_and_cli(sdk, env, store, tmp_path, monkeypatch, capsys):
     assert checks[("tornado-profiler", env.target("ptx:2:0").label)].observed == "works"
     assert checks[("tornado-profiler", "Plain Java (baseline)")].observed == "skipped"
     _, md = write_report(report, tmp_path / "val")
-    assert "| tornado-profiler |" in md.read_text()
+    assert "| tornado-profiler |" in md.read_text(encoding="utf-8")
 
     settings = tmp_path / "settings.json"
     settings.write_text('{"sessions_dir": "%s"}' % (tmp_path / "cli-sessions").as_posix())
