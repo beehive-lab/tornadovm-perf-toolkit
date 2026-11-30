@@ -69,8 +69,9 @@ if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")
 size_match = re.search(r"--size[= ](\d+)", joined)
 size = int(size_match.group(1)) if size_match else 0
+# Gaps of 80+ ms between the cases the tests compare, so slow CI runners' start-up noise does not matter.
 if "--sequential" in joined:  # plain Java: no overhead, grows quickly with the input size
-    time.sleep(0.02 + size * 2e-4)
+    time.sleep(0.01 + size * 4e-4)
 else:  # accelerator: fixed launch/transfer overhead, grows slowly
-    time.sleep(0.15 * scale + size * 1e-5)
+    time.sleep(0.3 * scale + size * 1e-5)
 print("RESULT ok device", device, "args", " ".join(args))
