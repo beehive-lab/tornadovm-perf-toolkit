@@ -213,6 +213,31 @@ class Api:
         result["session"] = parent.to_dict()
         return result
 
+    # -- trace ------------------------------------------------------------------------------------
+
+    @safe
+    def start_trace(self, config: dict) -> dict:
+        from tornado_perf_core.trace import TraceConfig, start_trace
+        session = start_trace(self._runner, self._environment(), TraceConfig.from_dict(config))
+        return {"session": session.id, "kind": session.kind}
+
+    @safe
+    def stop_trace(self, session_id: str) -> dict:
+        from tornado_perf_core.trace import stop_trace
+        return {"ok": stop_trace(self._runner, session_id)}
+
+    @safe
+    def prepare_collect(self, name: str, sources: list[str]) -> dict:
+        from tornado_perf_core.trace import prepare_collect
+        session, how = prepare_collect(self._runner, self._environment(), name, sources)
+        return {"session": session.id, "instructions": how}
+
+    @safe
+    def finish_collect(self, session_id: str) -> dict:
+        from tornado_perf_core.trace import finish_collect
+        session = finish_collect(self._runner, self._environment(), session_id)
+        return {"session": session.id, "status": session.status, "message": session.message}
+
     @safe
     def list_jvms(self) -> dict:
         from tornado_perf_core.attach import list_jvms

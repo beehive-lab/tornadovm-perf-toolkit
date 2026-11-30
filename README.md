@@ -18,6 +18,11 @@ profilers, and brings the results together in one place.
 - **Correlation:** joins TornadoVM tasks, device kernels and Java host methods into one per-task view.
 - **Projects and the everyday loop:** create a project from a Maven/Gradle folder or a JAR, run it
   with repetitions and warm-up, re-run after a change, and see a before/after comparison.
+- **Trace any start command:** profile your application however you start it (a script, `java -jar`, the
+  `tornado` launcher, Maven/Gradle, tests or a server). The toolkit switches TornadoVM's profiler on through
+  `JAVA_TOOL_OPTIONS`, can wait until a server is ready and run a workload, stops it cleanly, and collects
+  TornadoPulse, TornadoViz and JFR data. For apps started from the IDE or a container, it shows the
+  settings to paste and collects afterwards.
 - **Sweeps:** run input sizes across devices to find the crossover point where the GPU starts to win;
   sweep any other parameter (work-group size, a JVM option, warm-up) to find the best value.
 - **Beyond the launcher:** attach to a running JVM (JFR, async-profiler), run JMH benchmarks, start with

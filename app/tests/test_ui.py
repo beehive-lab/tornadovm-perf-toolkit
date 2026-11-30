@@ -6,7 +6,10 @@ specific browser binary.
 """
 import json
 import os
+import shlex
 import shutil
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -99,7 +102,7 @@ def test_run_compare_and_sessions(page, api):
     # targets: first is preselected (spirv 0:0); add the PTX GPU and the Java baseline
     page.locator("label.check:has-text('PTX 2:0') input").check()
     page.locator("label.check:has-text('Plain Java') input").check()
-    page.locator("label.check:has-text('TornadoVM bytecode log') input").check()
+    page.locator("label.check:has-text('TornadoVM bytecode log') input").first.check()  # the Record card
     page.get_by_role("button", name="Start comparison").click()
     page.get_by_role("button", name="Open comparison").wait_for(timeout=60_000)
     page.get_by_role("button", name="Open comparison").click()
@@ -243,4 +246,67 @@ def test_settings_remote_hosts_and_attach_card(page, api):
     nav(page, "Sessions")
     page.get_by_role("button", name="Fetch from server…").click()
     assert page.locator("input[list='remote-hosts']").input_value() == "me@gpu-a"
+    assert not page.errors, page.errors
+
+
+FAKE_APP = ROOT / "packages" / "tornado-perf-core" / "tests" / "data" / "fake_app.py"
+
+
+def _fill_trace(page, command):
+    nav(page, "Trace")
+    page.get_by_role("button", name="Start trace").wait_for()
+    page.locator("label.field:has-text('Start command') textarea").fill(command)
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="shell quoting / SIGTERM")
+def test_trace_program_and_server(page, api, tmp_path):
+    to_system(page)
+    _fill_trace(page, f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE_APP))} program 3")
+    page.locator("label.check:has-text('TornadoVM bytecode log') input").first.check()  # the Record card
+    page.get_by_role("button", name="Start trace").click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Findings").click()
+    page.get_by_text("Data transfers dominate").first.wait_for()
+    page.get_by_role("button", name="TornadoVM", exact=True).click()
+    page.get_by_role("button", name="Open in TornadoViz").wait_for()
+
+    # a server, stopped by hand
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    _fill_trace(page, f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE_APP))} server {port}")
+    page.locator("label.field:has-text('Ready when') select").select_option("log")
+    page.locator("label.field:has-text('Text or regex') input").fill("listening on")
+    page.locator("label.field:has-text('Stop') select").select_option("manual")
+    page.get_by_role("button", name="Start trace").click()
+    page.get_by_role("button", name="Stop & collect").wait_for(timeout=30_000)
+    page.get_by_text("[trace] ready after").first.wait_for(timeout=30_000)
+    import urllib.request
+    urllib.request.urlopen(f"http://127.0.0.1:{port}/work").read()
+    page.get_by_role("button", name="Stop & collect").click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    traces = [s for s in api.list_sessions()["sessions"] if s["kind"] == "trace"]
+    assert len(traces) == 2 and all(s["status"] == "completed" for s in traces)
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-trace.png"), full_page=True)
+    assert "null" not in page.inner_text("main")
+    assert not page.errors, page.errors
+
+
+def test_trace_collect_variant(page, api):
+    to_system(page)
+    nav(page, "Trace")
+    page.get_by_text("Start the application yourself").click()
+    page.get_by_role("button", name="Prepare settings").click()
+    page.get_by_text("IntelliJ / Eclipse: VM options").wait_for()
+    options = page.locator("pre").first.inner_text()
+    assert "-Dtornado.profiler=True" in options
+    pending = [s for s in api.list_sessions()["sessions"] if s["kind"] == "trace"][0]
+    # run the "application" the way a user would, with the shown VM options
+    subprocess.run([sys.executable, str(FAKE_APP), "program", "2"], check=True, capture_output=True,
+                   env={**os.environ, "JAVA_TOOL_OPTIONS": options})
+    page.get_by_role("button", name="Collect", exact=True).click()
+    page.get_by_text("Stored in").wait_for()
+    assert api._store.get(pending["id"]).status == "completed"
     assert not page.errors, page.errors
