@@ -1,15 +1,108 @@
 # TornadoVM Performance Toolkit
 
-A cross-platform desktop application (macOS, Linux, Windows) for performance analysis of
+A desktop application for macOS, Linux and Windows for **performance analysis of
 [TornadoVM](https://github.com/beehive-lab/TornadoVM) applications written in Java and
-accelerated on GPUs and multi-core CPUs.
+accelerated on GPUs and multi-core CPUs**.
 
-It bundles TornadoPulse (profiler-log analysis), TornadoViz (bytecode-log analysis) and
-integrations with JVM and vendor profilers (JFR, async-profiler, NVIDIA Nsight Systems,
-Intel VTune Profiler, AMD Radeon GPU Profiler, AMD uProf).
+It detects the TornadoVM backends and devices of the machine and the profilers installed on it,
+shows which profiler works with which device, runs your Java application under the selected
+profilers, and brings the results together in one place.
 
-Status: planning. See [docs/BUNDLE_PLAN.md](docs/BUNDLE_PLAN.md).
+- **TornadoVM layer:** TornadoPulse (profiler-log analysis) and TornadoViz (bytecode-log analysis).
+- **JVM layer:** JDK Flight Recorder and async-profiler.
+- **Device layer:** NVIDIA Nsight Systems, Intel VTune Profiler, AMD Radeon GPU Profiler,
+  AMD rocprofv3, AMD uProf and Linux perf. These are detected, never bundled.
+- **Device comparison:** runs the same application on plain Java, the multi-core CPU and each GPU,
+  then reports speedups, a time breakdown (kernel, transfers, dispatch, compilation), first-run vs.
+  warm-run cost, and hints on what to do next.
+- **Correlation:** joins TornadoVM tasks, device kernels and Java host methods into one per-task view.
+
+The app is a native window. It runs locally, opens no network port and starts no web server.
+TornadoInsight (the IDE plugin) remains a separate project and can hand results to the app
+(see [docs/SESSION_FORMAT.md](docs/SESSION_FORMAT.md)).
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `packages/tornadovm-pulse` | TornadoVMPulse: profiler-log analysis library and CLI (`tornadovm-pulse`) |
+| `packages/tornadoviz` | TornadoViz: bytecode-log analysis library and CLI (`tornadoviz`) |
+| `packages/tornado-perf-core` | Discovery, compatibility matrix, profiler adapters, sessions, runner, comparison, CLI (`tornado-perf`) |
+| `app` | Desktop application (`tornadovm-perf-toolkit`) |
+| `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
+| `docs` | [Plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md) |
+
+TornadoVMPulse and TornadoViz were imported with their full Git history.
+
+## Install
+
+Release builds are attached to GitHub releases:
+
+- **Windows:** `TornadoVM-Performance-Toolkit-<version>-windows-x64-setup.exe` (per-user install).
+- **macOS:** `TornadoVM-Performance-Toolkit-<version>-macos-<arch>.dmg`.
+- **Linux:** `tornadovm-perf-toolkit-<version>-linux.tar.gz`. Install the system web view first
+  (for example `sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1`), then run `./install.sh`.
+
+From source (Python 3.11 or later):
+
+```bash
+pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core ./app
+```
+
+```bash
+tornadovm-perf-toolkit
+```
+
+## Command line
+
+Everything is also available without the window:
+
+```bash
+tornado-perf system
+```
+
+```bash
+tornado-perf compare --target ptx:0:0 --target opencl:1:0 --target java --task s0.t0 -- -cp app.jar com.example.Main 1024
+```
+
+```bash
+tornadovm-pulse prof.json --html report.html
+```
+
+```bash
+tornadoviz bytecodes.log --html report.html
+```
+
+## Development
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e packages/tornadovm-pulse -e packages/tornadoviz -e packages/tornado-perf-core -e ./app pytest
+```
+
+```bash
+python -m pytest
+```
+
+UI tests drive the real UI in Chromium. They need `pip install playwright`, plus
+`python -m playwright install chromium` or `PW_CHROMIUM=/path/to/chrome`; without these they are skipped.
+
+Dependencies must be permissively licensed (MIT, BSD, Apache, PSF). `python tools/check_licenses.py`
+enforces this, and CI runs it. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Status
+
+The compatibility matrix (`packages/tornado-perf-core/src/tornado_perf_core/compat/matrix.toml`)
+is a first draft: rules marked `verified = false` still have to be confirmed on real hardware
+(Phase 0, see [docs/VALIDATION.md](docs/VALIDATION.md)).
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE)
+
+## Acknowledgments
+
+This work is partially funded by the EU Horizon Europe & UKRI grants
+[AERO 101092850](https://aero-project.eu/), [P2CODE 101093069](https://p2code-project.eu/),
+[ENCRYPT 101070670](https://encrypt-project.eu) and [TANGO 101070052](https://tango-project.eu),
+as acknowledged by the imported projects.

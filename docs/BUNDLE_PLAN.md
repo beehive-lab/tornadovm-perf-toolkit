@@ -1,6 +1,6 @@
 # TornadoVM Performance Toolkit — Bundle Plan
 
-> Status: **Draft / proposal**. Items marked **(verify)** must be confirmed on real hardware or against the TornadoVM documentation before implementation.
+> Status: **Implemented on branch `feat/toolkit-phases`; hardware validation pending**. Items marked **(verify)** must be confirmed on real hardware or against the TornadoVM documentation before implementation.
 
 ## 1. Goal
 
@@ -63,31 +63,33 @@ Migration of the existing repositories:
 
 The toolkit is **installed as a native application** on macOS, Linux and Windows. It must **not** run as a web server on `localhost` (as the current Streamlit apps do): no open port, no browser tab, no firewall prompts, works offline.
 
-### 4.1 Recommended stack: Python + Qt (PySide6)
+### 4.1 Chosen stack: Python + pywebview (license-driven)
+
+The first draft proposed PySide6 (Qt). It was replaced because Qt is LGPLv3, and bundling it in
+installers brings relinking and source-offer obligations. **All bundled dependencies must be
+permissively licensed** (see `THIRD_PARTY_NOTICES.md` and `tools/check_licenses.py`).
 
 | Concern | Choice |
 |---|---|
-| UI toolkit | **PySide6 (Qt 6)** — native windows on all three OSes, LGPL |
-| Charts | Existing **Plotly** figures rendered in-process via `QWebEngineView.setHtml()` with plotly.js bundled offline (no HTTP server, no network); `pyqtgraph` for very large timelines if needed |
-| Tables | `QTableView` backed by pandas models |
-| Analysis | Existing pandas/Plotly code from Pulse and Viz, called **in-process** |
-| Long-running work | Profiler runs and parsing in `QThread` / `QProcess` workers with progress + cancel |
-| Packaging | **PyInstaller** (or **Briefcase**) → `.dmg` / `.pkg` (macOS, signed + notarized), `.msi` / `.exe` (Windows, signed), `.AppImage` / `.deb` / `.rpm` (Linux) |
-| Settings / cache | `QSettings` + per-user app data dir (`platformdirs`) |
+| Window | **pywebview** (BSD-3-Clause), using the OS web view: WebView2 (Windows), WKWebView (macOS), WebKitGTK (Linux, from the distribution) |
+| UI | Plain HTML/CSS/JavaScript, no framework; loaded from local files (`file://`) with `http_server=False`, so no server and no open port |
+| Python ↔ UI | pywebview's in-process JavaScript bridge (`window.pywebview.api`) |
+| Charts | The existing **Plotly** figures, serialized to JSON and drawn with plotly.js (MIT) taken from the installed plotly package |
+| Analysis | Pulse and Viz analysis code called in-process |
+| Long-running work | Runs in background threads, with process-tree cancel and live log polling |
+| Packaging | **PyInstaller** one-folder builds → `.dmg` (macOS, optional signing and notarization), Inno Setup `.exe` installer (Windows, optional signing); Linux: wheels + `install.sh` (per-user venv that uses the distribution's PyGObject and WebKitGTK, so no LGPL component is redistributed) |
+| Settings / data | JSON settings and session folders in per-user directories (`platformdirs`, MIT) |
 
-Why this stack:
+### 4.2 Alternatives considered
 
-- Both analyzers are Python; the parsing and figure-building code is reused directly, in the same process — no IPC, no server.
-- In TornadoPulse, Streamlit is used **only** in `src/app.py`; the parser (`tornadovm_profiler_log_json_analyzer.py`) and figure builders (`visualizer.py`, `visualization/*`) are already UI-free. TornadoViz has a similar `parsers/`, `analyzers/`, `visualizers/` split. Only the UI layer needs to be rewritten.
-- One language for the whole team; mature cross-platform packaging.
-
-### 4.2 Alternative considered
-
-**Tauri** (Rust shell + web front end) with the Python analyzers frozen as a sidecar process communicating over **stdio JSON-RPC** (no port). Smaller installers and a web-style UI, but two/three languages and a front-end rewrite. Revisit only if Qt proves limiting. Electron is excluded (size), Streamlit + pywebview is excluded (still a localhost server underneath).
+- **PySide6/Qt:** rejected (LGPL bundling obligations).
+- **Tauri** with a Python sidecar: permissive, but adds Rust and a front-end build step. Reconsider only if pywebview becomes limiting.
+- **Electron:** rejected (size).
+- **Streamlit + pywebview:** rejected, because it still runs a localhost server underneath.
 
 ### 4.3 Refactoring rule
 
-All analyzer packages must be **UI-agnostic**: they take files/DataFrames and return DataFrames, summary objects and Plotly figures. The Qt app is the only UI. During the transition, the existing Streamlit entry points may be kept as optional, unsupported dev tools.
+All analyzer packages must be **UI-agnostic**: they take files/DataFrames and return DataFrames, summary objects and Plotly figures. The desktop app is the only interactive UI. The Streamlit front ends were removed; for standalone use, each analyzer has a CLI that writes CSV files and self-contained offline HTML reports.
 
 ### 4.4 Core module structure
 
@@ -99,7 +101,8 @@ tornado_perf_core/
 │   ├── jdk_probe.py         # JDK version, JFR availability
 │   └── tool_probe.py        # nsys / vtune / RGP / async-profiler / uProf / perf
 ├── compat/
-│   ├── matrix.yaml          # tool × backend × device vendor × device type × OS → support
+│   ├── matrix.toml          # tool × OS × backend × device vendor × device type × host CPU vendor → support
+│   ├── install_help.toml
 │   └── matrix.py
 ├── adapters/
 │   ├── base.py              # ProfilerAdapter interface
@@ -161,7 +164,7 @@ Results are cached; the UI offers **Re-scan** and **Set path manually** per tool
 
 ## 6. Compatibility matrix
 
-Data-driven (`matrix.yaml`), keyed on **tool × backend × device vendor × device type × OS**. Every cell holds a status and a human-readable reason shown in the UI. Draft content — **all to verify in Phase 0**:
+Data-driven (`matrix.toml`, read with the standard-library `tomllib`), keyed on **tool × OS × backend × device vendor × device type × host CPU vendor**. Rules are ordered, and the first match wins. Every cell holds a status and a human-readable reason shown in the UI. Draft content — **all to verify in Phase 0**:
 
 | Tool | Target | Linux | Windows | macOS |
 |---|---|---|---|---|
@@ -241,18 +244,20 @@ Sessions can be reopened, compared, exported (zip) and shared. TornadoInsight ca
 7. **Vendor reports** — key kernel/transfer/utilization metrics parsed from tool exports, with **Open in Nsight / VTune / RGP / uProf**.
 8. **Correlation** (later) — one per-task table joining Java frames, TornadoVM tasks (Pulse/Viz) and device kernels (vendor tools).
 
-## 9. Phases
+## 9. Phases and implementation status
 
-| Phase | Deliverables |
-|---|---|
-| **0. Validate** | Verify every matrix cell on real hardware (NVIDIA PTX/OpenCL, Intel GPU SPIR-V/OpenCL, AMD GPU OpenCL, Intel/AMD multi-core CPU OpenCL) on Linux and Windows, plus macOS behaviour. Confirm TornadoVM flags, RGP compute support, Java symbol resolution per tool. |
-| **1. Monorepo + refactor** | Create the new repo, import Pulse and Viz with history, extract UI-free analyzer packages, set up CI (ubuntu/windows/macos). |
-| **2. Desktop shell + discovery** | PySide6 app skeleton, System view, `tornado_probe`, `tool_probe`, `jdk_probe`, `matrix.yaml`, install guidance. Unit tests with recorded `tornado --devices` outputs and fake tool directories per OS. |
-| **3. Native views** | Port Pulse and Viz views to Qt (Plotly via offline `QWebEngineView`). File import + session model. |
-| **4. Runs + device comparison** | Run view, Java baseline run, multi-device comparison, JFR capture. |
-| **5. Vendor adapters** | Order: Nsight Systems → VTune (GPU + CPU) → async-profiler → AMD uProf → RGP / rocprofv3. |
-| **6. Packaging + release** | Signed installers: `.dmg` (notarized), `.msi`, `.AppImage`/`.deb`/`.rpm`; auto-update check (optional, opt-in). |
-| **7. Correlation + integration** | Unified per-task view, session comparison over time, TornadoInsight deep-link. |
+All phases are implemented on one branch (`feat/toolkit-phases`). Items marked ⏳ need real hardware or credentials and cannot be finished in CI.
+
+| Phase | Deliverables | Status |
+|---|---|---|
+| **0. Validate** | Validation kit: `tornado-perf validate` runs every allowed tool/target combination and writes a Markdown/JSON report; manual checklist in `docs/VALIDATION.md`. | Kit ✅ · runs on hardware ⏳ |
+| **1. Monorepo + refactor** | Pulse and Viz imported with history; UI-free packages with CLIs and offline HTML reports; CI on Ubuntu/Windows/macOS; license check. | ✅ |
+| **2. Discovery** | OS/CPU/GPU, TornadoVM (`tornado --devices`, `tornado.backend`), JDK/JFR and tool probes; `matrix.toml`; install guidance; availability cards. | ✅ |
+| **3. Native views** | pywebview desktop app: System, TornadoPulse and TornadoViz views; session model. | ✅ |
+| **4. Runs + device comparison** | Run view, plain-Java baseline, multi-target comparison, JFR, hints. | ✅ |
+| **5. Vendor adapters** | Nsight Systems, VTune (GPU + CPU), async-profiler, AMD uProf, perf, rocprofv3, guided RGP capture. | ✅ (exports to verify ⏳) |
+| **6. Packaging + release** | PyInstaller spec, `.dmg`, Windows installer, Linux bundle, release workflow with optional signing, frozen-app self-test. | ✅ · signing certificates ⏳ |
+| **7. Correlation + integration** | Per-task correlation (TornadoVM tasks ↔ device kernels ↔ host methods), flame graph, comparison of any sessions, `--import` deep link and session format for TornadoInsight. | ✅ |
 
 ## 10. Risks and open questions
 
@@ -260,6 +265,6 @@ Sessions can be reopened, compared, exported (zip) and shared. TornadoInsight ca
 - **macOS**: none of the vendor GPU profilers collect on macOS. If a Metal backend is targeted, Apple Instruments becomes the natural adapter.
 - **Permissions**: GPU counters and kernel sampling may need elevated rights or driver settings (`perf_event_paranoid`, NVIDIA `NVreg_RestrictProfilingToAdminUsers`, Windows admin). The app must detect and explain, not fail silently.
 - **Java baseline**: required or optional? Depends on whether applications can run without TornadoVM acceleration (sequential fallback).
-- **Qt WebEngine size**: adds ~100 MB to installers; acceptable for a desktop tool, otherwise fall back to native Qt charts / pyqtgraph for some views.
+- **Linux web view**: the window needs the distribution's PyGObject + WebKitGTK (LGPL, used from the system, not bundled). Without them, the CLI tools still work.
 - **Code signing**: Apple Developer ID and a Windows code-signing certificate are needed for frictionless installs.
-- **Licensing**: PySide6 (LGPL) is compatible with Apache-2.0 distribution when dynamically linked; vendor tools are linked to, never bundled.
+- **Licensing**: only permissive dependencies are bundled (CI-enforced). Before the first Windows release, review the license of the Microsoft WebView2 SDK assemblies shipped inside pywebview. Vendor tools are linked to, never bundled.
