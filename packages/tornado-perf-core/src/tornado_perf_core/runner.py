@@ -73,7 +73,8 @@ def _args(config: RunConfig, target: Target, baseline: bool) -> list[str]:
 
 
 def build_command(config: RunConfig, target: Target, launcher: list[str], tornado_flags: list[str],
-                  jvm_options: list[str]) -> list[str]:
+                  jvm_options: list[str], java: str = "", tornado_java_flags: list[str] | None = None,
+                  jmh_result: str = "") -> list[str]:
     """Application command line for one pass (without any wrapping vendor tool)."""
     baseline = target.backend == "java"
     jvm = list(config.jvm_options) + jvm_options
@@ -88,6 +89,9 @@ def build_command(config: RunConfig, target: Target, launcher: list[str], tornad
                 .replace("{device}", target.device_id)
                 .replace("{args}", " ".join(shlex.quote(a) for a in args)))
         return shlex.split(text, posix=not IS_WINDOWS)
+    if config.launcher == "java" or config.mode == "jmh":
+        from .launch import build_java_command
+        return build_java_command(config, java, tornado_java_flags or [], jvm, tornado_flags, args, jmh_result)
     if not launcher:
         raise ValueError("TornadoVM launcher not found.")
     command = [*launcher, *tornado_flags]
@@ -149,6 +153,8 @@ class Runner:
 
     def start(self, env: Environment, config: RunConfig, target: Target, tools: list[str],
               wait: bool = False) -> Session:
+        if config.mode == "jmh" and "jmh" not in tools:
+            tools = [*tools, "jmh"]
         problems = check_tools(env, target, tools)
         if problems:
             raise ValueError("\n".join(problems))
@@ -286,7 +292,12 @@ class Runner:
                 adapters = [ADAPTERS[t] for t in run_pass.tools]
                 flags = [f for a in adapters for f in a.tornado_flags(ctx)]
                 jvm = [o for a in adapters for o in a.jvm_options(ctx)]
-                command = build_command(config, target, env.tornado.launcher, flags, jvm)
+                java_flags = None
+                if config.launcher == "java" or config.mode == "jmh":
+                    from .launch import java_flags as read_java_flags
+                    java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk)
+                command = build_command(config, target, env.tornado.launcher, flags, jvm, env.jdk.java, java_flags,
+                                        str(run_dir / "jmh.json"))
                 if run_pass.wrapper:
                     command = ADAPTERS[run_pass.wrapper].wrap(ctx, command)
                 extra_env = {k: v for a in adapters for k, v in a.env(ctx).items()} | config.env
