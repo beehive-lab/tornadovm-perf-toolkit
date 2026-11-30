@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+name: TornadoVM performance gate
+description: >
+  Run a TornadoVM application with the TornadoVM Performance Toolkit, compare it with a baseline
+  run, publish an HTML report, and fail the job when wall time regresses. Needs a runner with
+  TornadoVM and the target device (a self-hosted GPU runner).
+inputs:
+  target:
+    description: "Target device key from `tornado-perf system`, e.g. ptx:0:0"
+    required: true
+  app:
+    description: "Application, as after `--` on the command line, e.g. -cp target/classes demo.Main 2048"
+    required: true
+  tasks:
+    description: Space-separated graph.task names to place on the target device, e.g. "s0.t0"
+    default: ""
+  baseline:
+    description: "Path of the baseline session .zip (restored from a cache or artifact); missing = first run"
+    default: tornado-perf-baseline.zip
+  threshold:
+    description: Allowed wall-time growth as a fraction (0.05 = 5%)
+    default: "0.05"
+  repeat:
+    description: Measured repetitions (median wall time)
+    default: "5"
+  warmup:
+    description: Warm-up launches before measuring
+    default: "1"
+  tornado-sdk:
+    description: "TornadoVM SDK folder (default: $TORNADO_SDK on the runner)"
+    default: ""
+  save-baseline:
+    description: Write this run as the new baseline .zip (e.g. on the main branch)
+    default: "false"
+outputs:
+  regression:
+    description: "'true' when the run regressed"
+    value: ${{ steps.gate.outputs.regression }}
+  report:
+    description: Path of the HTML report
+    value: tornado-perf-report.html
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install the toolkit
+      shell: bash
+      run: |
+        root="${{ github.action_path }}/../../.."
+        python -m pip install --quiet "$root/packages/tornadovm-pulse" "$root/packages/tornadoviz" "$root/packages/tornado-perf-core"
+    - name: Run the gate
+      id: gate
+      shell: bash
+      env:
+        INPUT_APP: ${{ inputs.app }}
+        INPUT_TASKS: ${{ inputs.tasks }}
+      run: |
+        args=(--json)
+        [ -n "${{ inputs.tornado-sdk }}" ] && args+=(--tornado-sdk "${{ inputs.tornado-sdk }}")
+        args+=(gate --target "${{ inputs.target }}" --baseline "${{ inputs.baseline }}"
+               --threshold "${{ inputs.threshold }}" --repeat "${{ inputs.repeat }}" --warmup "${{ inputs.warmup }}"
+               --report tornado-perf-report.html)
+        for t in $INPUT_TASKS; do args+=(--task "$t"); done
+        [ "${{ inputs.save-baseline }}" = "true" ] && args+=(--save-baseline "${{ inputs.baseline }}")
+        read -r -a app <<< "$INPUT_APP"
+        set +e
+        tornado-perf "${args[@]}" -- "${app[@]}" > tornado-perf-result.json
+        code=$?
+        set -e
+        python -c "import json;d=json.load(open('tornado-perf-result.json'));print(d.get('diff',{}).get('summary','')); print(d.get('error',''))"
+        echo "regression=$([ $code -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        exit $code
+    - name: Upload the report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: tornado-perf-report
+        path: |
+          tornado-perf-report.html
+          tornado-perf-result.json

@@ -160,7 +160,7 @@ class SessionStore:
                     zf.write(file, Path(session_id) / file.relative_to(src))
         return dest
 
-    def import_zip(self, archive: Path) -> Session:
+    def import_zip(self, archive: Path, exist_ok: bool = False) -> Session:
         with zipfile.ZipFile(archive) as zf:
             names = zf.namelist()
             top = {n.split("/", 1)[0] for n in names}
@@ -168,6 +168,8 @@ class SessionStore:
                 raise ValueError("Not a session archive")
             session_id = top.pop()
             if self.path(session_id).exists():
+                if exist_ok:
+                    return self.get(session_id)
                 raise ValueError(f"Session {session_id} already exists")
             zf.extractall(self.root)
         return self.get(session_id)

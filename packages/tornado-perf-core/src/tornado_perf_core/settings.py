@@ -17,6 +17,8 @@ class Settings:
     java_home: str = ""  # empty: use JAVA_HOME / PATH
     tool_paths: dict[str, str] = field(default_factory=dict)  # tool id -> executable or install folder
     sessions_dir: str = ""  # empty: per-user data directory
+    remote_hosts: list[str] = field(default_factory=list)  # ssh destinations, e.g. "me@gpu-server"
+    remote_command: str = "tornado-perf"  # how to start tornado-perf on remote hosts
 
     @property
     def sessions_path(self) -> Path:
