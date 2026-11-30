@@ -33,6 +33,10 @@ profilers, and brings the results together in one place.
   includes its evidence and a concrete fix, and can be handed to TornadoInsight's LLM-assisted code
   transformation.
 
+![Tour of the toolkit](docs/images/toolkit-tour.gif)
+
+*Tour with simulated devices. All pages and options are described in [docs/TUTORIAL.md](docs/TUTORIAL.md).*
+
 The app is a native window. It runs locally, opens no network port and starts no web server.
 TornadoInsight (the IDE plugin) remains a separate project and can hand results to the app
 (see [docs/SESSION_FORMAT.md](docs/SESSION_FORMAT.md)).
@@ -47,7 +51,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `app` | Desktop application (`tornadovm-perf-toolkit`) |
 | `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
 | `examples/matmul` | Getting-started example |
-| `docs` | [Getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md) |
+| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history.
 
