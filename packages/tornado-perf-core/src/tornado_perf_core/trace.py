@@ -284,6 +284,21 @@ def _finish(runner, env: Environment, session: Session, cfg_sources: list[str], 
     session.message = session.message.strip()
 
 
+def _command_jdk(command: str) -> str:
+    """The JDK a command starts, when it calls java by path (e.g. .../jdk-27.jdk/Contents/Home/bin/java)."""
+    try:
+        first = (split_command(command)[0] if not IS_WINDOWS else command.split())[0]  # skips NAME=value
+    except (ValueError, IndexError):
+        return ""
+    path = Path(first.strip('"'))
+    if path.name.lower() not in ("java", "java.exe"):
+        return ""
+    for part in reversed(path.parts):
+        if re.search(r"jdk|jre|java|openjdk|graal|zulu|temurin|corretto", part, re.I) and part not in ("bin", "java"):
+            return f"{part} (from the command)"
+    return f"{path} (from the command)"
+
+
 def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) -> Session:
     cfg.validate()
     if cfg.ready in ("url", "port") and _is_ready(cfg, []):
@@ -302,7 +317,8 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                                           "the run)", "key": "trace", "label": "detected from the profiler"},
                                   environment={"os": env.hardware.os, "os_release": env.hardware.os_release,
                                                "cpu": env.hardware.cpu_model, "tornado_version": env.tornado.version,
-                                               "jdk": f"{env.jdk.vendor} {env.jdk.version}".strip()})
+                                               "jdk": _command_jdk(cfg.command) or
+                                               f"{env.jdk.vendor} {env.jdk.version}".strip()})
     from .runner import RunHandle
     handle = RunHandle(session.id)
     runner.handles[session.id] = handle
@@ -403,6 +419,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                 session.message += (f"The workload exited with code {workload_proc.returncode} (see Workload output): "
                                     "check its URL/port and command. ")
             # 4. stop cleanly: dump JFR first (works on every OS), then end the process tree
+            exited_by_itself = proc.poll() is not None
             if proc.poll() is None:
                 if "jfr" in cfg.sources:
                     for pid in sorted(_jvm_pids(env) - before):
@@ -416,9 +433,13 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
             _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
             if handle.cancelled:
                 session.status = CANCELLED
-            elif cfg.stop == "exit" and proc.returncode not in (0, None):
+            elif exited_by_itself and proc.returncode not in (0, None):
+                # The application ended on its own with an error (not stopped by the toolkit).
+                lines = [ln for ln in handle.log if not ln.startswith("[trace]") and PICKED_UP not in ln][-8:]
                 session.status = FAILED
-                session.message = f"The application exited with code {proc.returncode}. " + session.message
+                session.message = (f"The application exited with code {proc.returncode} after "
+                                   f"{record['wall_time_s']:.1f} s. "
+                                   + ("Last output: " + " | ".join(lines) + " " if lines else "") + session.message)
             else:
                 session.status = COMPLETED
         except Exception as exc:

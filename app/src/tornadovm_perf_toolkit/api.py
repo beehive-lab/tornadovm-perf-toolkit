@@ -400,7 +400,12 @@ class Api:
     def get_session(self, session_id: str, theme: str = "light") -> dict:
         session = self._store.get(session_id)
         data = {"session": session.to_dict(), "folder": str(self._store.path(session_id)),
-                "correlation": correlate(session), "figures": {}}
+                "correlation": correlate(session), "figures": {}, "log_tail": []}
+        out = self._store.path(session_id) / "pass-1" / "stdout.log"
+        if out.is_file():
+            with open(out, "rb") as fh:
+                fh.seek(max(0, out.stat().st_size - 20_000))
+                data["log_tail"] = fh.read().decode("utf-8", errors="replace").splitlines()[-60:]
         flame = next((a for a in session.artifacts if a["tool"] == "async-profiler" and a["kind"] == "flamegraph"),
                      None)
         if flame:
