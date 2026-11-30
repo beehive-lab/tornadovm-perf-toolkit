@@ -1,0 +1,7 @@
+Number of Tornado drivers: 1
+Driver: OpenCL
+  Total number of OpenCL devices  : 1
+  Tornado device=0:0  (DEFAULT)
+	OPENCL --  [Portable Computing Language] -- cpu-haswell-AMD Ryzen 9 7950X 16-Core Processor
+		Device Type: CPU
+		Global Memory Size: 60.0 GB

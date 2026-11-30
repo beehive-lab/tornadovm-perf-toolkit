@@ -46,6 +46,9 @@ class ProfileData:
     stats: pd.DataFrame  # columns: CSV_COLUMNS
     tasks: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=["Task Graph", "Task", *TASK_META_KEYS]))
     instances: int = 0  # number of profiler records (task-graph executions) in the input
+    # One row per task-graph execution, in log order: Task Graph, iteration, and numeric
+    # top-level metrics. Empty when loaded from CSV (the CSV only keeps statistics).
+    records: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     # -- loading -----------------------------------------------------------------------------
 
@@ -68,7 +71,21 @@ class ProfileData:
                                      **{k: values.get(k, "") for k in TASK_META_KEYS}})
         tasks = pd.DataFrame(meta, columns=["Task Graph", "Task", *TASK_META_KEYS]).drop_duplicates(
             subset=["Task Graph", "Task"]).reset_index(drop=True)
-        return cls(stats=stats, tasks=tasks, instances=sum(len(o) for o in objects))
+        iterations: dict[str, int] = {}
+        records = []
+        for obj in objects:
+            for graph, metrics in obj.items():
+                row = {"Task Graph": graph, "iteration": iterations.get(graph, 0)}
+                iterations[graph] = row["iteration"] + 1
+                for key, value in metrics.items():
+                    if not isinstance(value, dict):
+                        try:
+                            row[key] = float(value)
+                        except (TypeError, ValueError):
+                            pass
+                records.append(row)
+        return cls(stats=stats, tasks=tasks, instances=sum(len(o) for o in objects),
+                   records=pd.DataFrame(records))
 
     @classmethod
     def from_csv(cls, text: str) -> "ProfileData":
@@ -185,6 +202,24 @@ class ProfileData:
         pivot.columns.name = None
         pivot["Total"] = pivot[[m for m in metrics if m in pivot.columns]].sum(axis=1)
         return pivot
+
+    def first_vs_warm(self, metric: str = TOTAL_TASK_GRAPH_TIME) -> pd.DataFrame:
+        """Per task graph: first execution vs. mean of later executions (ns).
+
+        The first execution includes JIT compilation of the kernels and first-time data
+        transfers; the warm mean is the steady state. Needs raw profiler input (not CSV).
+        """
+        columns = ["Task Graph", "executions", "first", "warm_mean", "first_to_warm"]
+        if self.records.empty or metric not in self.records.columns:
+            return pd.DataFrame(columns=columns)
+        rows = []
+        for graph, df in self.records.groupby("Task Graph", sort=False):
+            values = df.sort_values("iteration")[metric].fillna(0).tolist()
+            warm = values[1:]
+            warm_mean = float(np.mean(warm)) if warm else float("nan")
+            rows.append({"Task Graph": graph, "executions": len(values), "first": values[0], "warm_mean": warm_mean,
+                         "first_to_warm": values[0] / warm_mean if warm and warm_mean > 0 else float("nan")})
+        return pd.DataFrame(rows, columns=columns)
 
     def kernels(self) -> pd.DataFrame:
         """Per task: Java method, device, backend and total kernel time — used for correlation."""

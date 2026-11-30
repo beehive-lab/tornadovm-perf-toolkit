@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Installation guidance per tool. Vendor tools are never redistributed: users install them
+# from the vendor under the vendor's license.
+
+[tornado-profiler]
+url = "https://tornadovm.readthedocs.io/en/latest/installation.html"
+steps = ["Install TornadoVM and set TORNADO_SDK, or choose the SDK folder in Settings."]
+
+[tornado-bytecodes]
+url = "https://tornadovm.readthedocs.io/en/latest/installation.html"
+steps = ["Install TornadoVM and set TORNADO_SDK, or choose the SDK folder in Settings."]
+
+[jfr]
+url = "https://docs.oracle.com/en/java/javase/21/jfapi/"
+steps = ["JFR ships with JDK 11 and later. Install a JDK and set JAVA_HOME."]
+
+[async-profiler]
+url = "https://github.com/async-profiler/async-profiler/releases"
+steps = ["Download the release archive for your OS and extract it.",
+         "Choose the extracted folder in Settings (it contains bin/asprof and lib/libasyncProfiler).",
+         "Linux: allow perf events, e.g. `sudo sysctl kernel.perf_event_paranoid=1`."]
+
+[nsight-systems]
+url = "https://developer.nvidia.com/nsight-systems/get-started"
+steps = ["Install the NVIDIA driver and Nsight Systems (also shipped with the CUDA Toolkit).",
+         "Make sure `nsys` is on PATH or choose its folder in Settings.",
+         "Linux: allow CPU sampling with `sudo sysctl kernel.perf_event_paranoid=2` or lower."]
+
+[vtune]
+url = "https://www.intel.com/content/www/us/en/developer/tools/oneapi/vtune-profiler-download.html"
+steps = ["Install Intel VTune Profiler (standalone or part of the oneAPI Base Toolkit).",
+         "Linux: install the sampling drivers or set `kernel.perf_event_paranoid` to 0 or lower; for GPU analysis add your user to the `render` group (or `video`, depending on the distribution).",
+         "Windows: run the installer as administrator so the sampling driver is installed."]
+
+[rgp]
+url = "https://gpuopen.com/rgp/"
+steps = ["Download the Radeon Developer Tool Suite and extract it.",
+         "Choose the extracted folder in Settings (it contains RadeonGPUProfiler and RadeonDeveloperPanel).",
+         "Captures are triggered from the Radeon Developer Panel while the application runs."]
+
+[rocprofv3]
+url = "https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/latest/"
+steps = ["Install ROCm (includes rocprofiler-sdk and rocprofv3) on a supported Linux distribution.",
+         "Make sure /opt/rocm/bin is on PATH."]
+
+[uprof]
+url = "https://www.amd.com/en/developer/uprof.html"
+steps = ["Install AMD uProf for your OS.",
+         "Linux: allow sampling with `sudo sysctl kernel.perf_event_paranoid=0` or install the uProf driver."]
+
+[perf]
+url = "https://perfwiki.github.io/main/"
+steps = ["Install perf from your distribution, e.g. `sudo apt install linux-tools-$(uname -r)`.",
+         "Allow sampling with `sudo sysctl kernel.perf_event_paranoid=1`."]
