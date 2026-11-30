@@ -47,3 +47,9 @@ vendors' licenses.
 `packages/tornadovm-pulse` (TornadoVMPulse) and `packages/tornadoviz` (TornadoViz) were imported
 with their full history from `beehive-lab/TornadoVMPulse` and `beehive-lab/tornadoviz`, both
 Apache-2.0. Their `LICENSE` and `CITATION.cff` files are kept in place.
+
+## Icon
+
+The application icon (`packaging/icons/icon.svg`) combines the TornadoVM mark, redrawn as a
+vector from the logo in the TornadoVM repository, with a stopwatch. The TornadoVM name and mark
+belong to the TornadoVM project.

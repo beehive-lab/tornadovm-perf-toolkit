@@ -3,15 +3,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TornadoVM Performance Toolkit</title>
+  <link rel="icon" href="logo.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><img src="logo.png" alt=""><div><strong>TornadoVM</strong><span>Performance Toolkit</span></div></div>
+    <div class="brand">
+      <svg viewBox="0 0 512 512" role="img" aria-label="TornadoVM Performance Toolkit">
+        <defs><linearGradient id="ring" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#514066"/><stop offset=".5" stop-color="#8A7CA8"/><stop offset="1" stop-color="#514066"/>
+        </linearGradient></defs>
+        <rect x="96" y="96" width="320" height="320" rx="70" style="fill:var(--brand-fill)"/>
+        <path fill="url(#ring)" fill-rule="evenodd" d="M126 16H386A110 110 0 0 1 496 126V386A110 110 0 0 1 386 496H126A110 110 0 0 1 16 386V126A110 110 0 0 1 126 16ZM166 96A70 70 0 0 0 96 166V346A70 70 0 0 0 166 416H346A70 70 0 0 0 416 346V166A70 70 0 0 0 346 96Z"/>
+        <g fill="none" stroke-linecap="round" style="stroke:var(--brand-ink)">
+          <circle cx="256" cy="278" r="92" stroke-width="22"/><path d="M256 186V162" stroke-width="22"/>
+          <path d="M226 140H286" stroke-width="22"/><path d="M333 200L349 184" stroke-width="18"/>
+          <path d="M256 210V220M324 278H314M256 346V336M188 278H198" stroke-width="10"/>
+        </g>
+        <path d="M256 278L292 232" stroke-width="16" stroke-linecap="round" style="stroke:var(--brand-hand)"/>
+        <circle cx="256" cy="278" r="13" style="fill:var(--brand-ink)"/>
+      </svg>
+      <div><strong>TornadoVM</strong><span>Performance Toolkit</span></div>
+    </div>
     <nav id="nav">
-      <button data-view="system" class="active">System</button>
+      <button data-view="start" class="active">Get started</button>
+      <button data-view="system">System</button>
       <button data-view="run">Run</button>
       <button data-view="sessions">Sessions</button>
       <button data-view="compare">Compare</button>
@@ -21,7 +40,12 @@
       <div class="nav-sep"></div>
       <button data-view="settings">Settings</button>
     </nav>
-    <div class="sidebar-foot" id="foot"></div>
+    <div class="sidebar-foot">
+      <div class="theme-switch" id="theme-switch" role="group" aria-label="Theme">
+        <button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button>
+      </div>
+      <div id="foot"></div>
+    </div>
   </aside>
   <main id="main">
     <div class="loading" id="boot">Starting…</div>

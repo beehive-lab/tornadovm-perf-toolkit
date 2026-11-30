@@ -10,7 +10,9 @@ from .analysis import (COPY_IN_TIME, COPY_OUT_TIME, DISPATCH_KERNEL_TIME, TASK_K
                        convert_time)
 from .metrics_visualizer import MetricsVisualizer
 
-COMPONENT_COLORS = {"Kernel": "#1f77b4", "Dispatch": "#ff7f0e", "Copy-In": "#2ca02c", "Copy-Out": "#d62728"}
+# Validated categorical palette (colour-vision-deficiency safe on light and dark surfaces),
+# anchored on the TornadoVM purple. Kernel, Copy-In, Copy-Out, Dispatch in fixed order.
+COMPONENT_COLORS = {"Kernel": "#7A5CC0", "Copy-In": "#1F9E8F", "Copy-Out": "#B87A0A", "Dispatch": "#D0506A"}
 
 # Short explanations shown next to each chart in the UI.
 HELP = {

@@ -334,7 +334,9 @@ Recommendation: **no separate JetBrains plugin for the bundle.** TornadoInsight 
 | Gutter marks on task methods (`@Parallel` loops, `KernelContext` kernels) with kernel time per task; findings link to the source line | P2 |
 | Quick-fixes for code-level advice (e.g. change `DataTransferMode`), always shown as a diff for the user to accept | P3 |
 
-What the toolkit provides for this: a stable command-line contract with JSON output (`tornado-perf run|compare|advise --json`) and the documented session format, so the plugin needs no Python code. VS Code or Eclipse integrations can use the same contract later.
+What the toolkit provides for this: a stable command-line contract with JSON output (`tornado-perf --json run|compare|rerun|advise|diff`, see `docs/CLI_CONTRACT.md`) and the documented session format, so the plugin needs no Python code. VS Code or Eclipse integrations can use the same contract later.
+
+**Link with TornadoInsight's LLM-assisted code transformation.** TornadoInsight can already transform Java code to use TornadoVM with an LLM. Performance analysis closes the loop. Every advisor finding carries a `prompt_context`: the problem, its evidence, the affected Java methods, the suggested change and an example in the TornadoVM API. TornadoInsight can hand that to the model to propose a targeted transformation (for example, switch read-only inputs to `DataTransferMode.FIRST_EXECUTION`, or move the execution plan out of a loop). The toolkit then verifies the result with `rerun` and `diff`: the change is kept only if it is measurably better than the noise and the results stay correct. In the app, "Copy for TornadoInsight" puts the same text on the clipboard.
 
 ## 13. Optimization advisor
 
@@ -368,7 +370,7 @@ All thresholds are configurable and every finding links to its evidence, so user
 
 ## 14. Feature backlog
 
-**P1: next iteration** (Option A)
+**P1: next iteration** (Option A). Toolkit side implemented: items 1–6, 8 and 9. Item 7 belongs in the TornadoInsight repository and will use the JSON contract.
 
 1. Projects: saved application setups with run history; create from a folder (Maven/Gradle detection), a JAR, or classes + `lib/`.
 2. Re-run, and before/after comparison with the previous run of the same project.
