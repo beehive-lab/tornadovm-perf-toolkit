@@ -173,6 +173,7 @@ def test_start_page_example_project_findings_and_rerun(page, api):
     page.get_by_role("button", name="Start", exact=True).click()
     page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
     assert "⏱" in page.locator(".badge[title='Elapsed time']").inner_text()
+    assert "null" not in page.inner_text("main")  # empty slots must not render as text
     page.get_by_role("button", name="Open session").click()
     page.get_by_role("button", name="Findings").click()
     page.locator(".finding").first.wait_for()
