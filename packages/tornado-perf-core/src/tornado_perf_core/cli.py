@@ -9,6 +9,10 @@
     tornado-perf sweep --param size --values 128..4096x2 --target java --target ptx:0:0 [--project ID | -- APP {size}]
     tornado-perf run --target ptx:0:0 --jmh benchmarks.jar -- "MatMul.*" -f 1     # JMH benchmarks
     tornado-perf jvms | attach --pid PID [--tool jfr --tool async-profiler] [--duration 30]
+    tornado-perf report SESSION --html report.html
+    tornado-perf gate --target ptx:0:0 [--baseline baseline.zip] [--threshold 0.05] [--save-baseline new.zip]
+                      [--report report.html] [--project ID | -- APP]            # CI regression check
+    tornado-perf remote HOST run|compare|sweep ...   /   remote HOST list   /   remote HOST fetch SESSION
     tornado-perf rerun SESSION
     tornado-perf advise SESSION
     tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
@@ -90,6 +94,8 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         cfg.warmup_runs = args.warmup
     if getattr(args, "launcher", None):
         cfg.launcher = args.launcher
+    if getattr(args, "baseline_arg", None):
+        cfg.baseline_args = args.baseline_arg
     return cfg
 
 
@@ -270,6 +276,82 @@ def cmd_attach(ctx: Ctx) -> int:
     return 0 if session.status == "completed" else 1
 
 
+def cmd_report(ctx: Ctx) -> int:
+    from .report import render_session
+    out = Path(ctx.args.html)
+    out.write_text(render_session(ctx.sessions, ctx.args.session), encoding="utf-8")
+    ctx.out({"report": str(out)}, f"Report written to {out}")
+    return 0
+
+
+def cmd_gate(ctx: Ctx) -> int:
+    """Run, compare with a baseline, write a report, and fail (exit 2) on a wall-time regression."""
+    from .report import render_session
+    a = ctx.args
+    baseline = None
+    if a.baseline:
+        if a.baseline.endswith(".zip"):
+            if Path(a.baseline).is_file():  # a missing baseline file means: first run, nothing to compare
+                baseline = ctx.sessions.import_zip(Path(a.baseline), exist_ok=True)
+        else:
+            baseline = ctx.sessions.get(a.baseline)
+    env = discover(ctx.settings)
+    cfg = _app_config(a, "gate", ctx)
+    if cfg.repetitions < 3 and not a.repeat:
+        cfg.repetitions = 3  # a gate needs a median and the noise
+    session = Runner(ctx.sessions).start(env, cfg, _target(env, a.target), a.tool or ["tornado-profiler"], wait=True)
+    result = {"session": session.to_dict(), "baseline": baseline.id if baseline else None, "regression": False}
+    code = 0 if session.status == "completed" else 1
+    if baseline and code == 0:
+        d = diff(baseline, session)
+        result["diff"] = d
+        wall = next((r for r in d["rows"] if r["metric"].startswith("Wall")), None)
+        noise = max(baseline.wall_time_cv or 0, session.wall_time_cv or 0)
+        if wall and wall["change"] is not None and wall["change"] > max(a.threshold, 2 * noise):
+            result["regression"] = True
+            code = 2
+    if a.report:
+        Path(a.report).write_text(render_session(ctx.sessions, session.id, baseline), encoding="utf-8")
+        result["report"] = a.report
+    if a.save_baseline and session.status == "completed":
+        ctx.sessions.export_zip(session.id, Path(a.save_baseline))
+        result["saved_baseline"] = a.save_baseline
+    text = [f"{session.status}: session {session.id}"]
+    if "diff" in result:
+        text.append(result["diff"]["summary"])
+    if result["regression"]:
+        text.append(f"REGRESSION: wall time grew by more than {a.threshold:.0%} (and more than the noise).")
+    elif baseline is None:
+        text.append("No baseline given: nothing to compare (use --save-baseline to create one).")
+    ctx.out(result, "\n".join(text))
+    return code
+
+
+def cmd_remote(ctx: Ctx) -> int:
+    from .remote import fetch_by_id, list_remote, remote_session
+    a = ctx.args
+    command = ctx.settings.remote_command or "tornado-perf"
+    if a.action == "list":
+        sessions = list_remote(a.host, command)
+        ctx.out({"host": a.host, "sessions": sessions},
+                "\n".join(f"{s['id']:<48} {s['kind']:<10} {s['status']:<10} {s['name']}" for s in sessions))
+        return 0
+    if a.action == "fetch":
+        if not a.rest:
+            raise ValueError("Give the remote session id: remote HOST fetch SESSION")
+        session = fetch_by_id(a.host, a.rest[0], ctx.sessions, command)
+        ctx.out({"session": session.to_dict(), "folder": str(ctx.sessions.path(session.id))},
+                f"Fetched {session.id} from {a.host}")
+        return 0
+    session, remote = remote_session(a.host, [a.action, *a.rest], ctx.sessions, command)
+    data = _session_result(ctx, session)
+    data["remote"] = {"host": a.host, "session": remote.get("session", {}).get("id")}
+    ctx.out(data, f"{session.status}: session {session.id} (captured on {a.host}, copied to {data['folder']})")
+    if not ctx.json:
+        _print_findings(data["advice"])
+    return 0 if session.status == "completed" else 1
+
+
 def cmd_rerun(ctx: Ctx) -> int:
     env = discover(ctx.settings)
     session = Runner(ctx.sessions).rerun(env, ctx.args.session, wait=True)
@@ -325,7 +407,7 @@ def cmd_import(ctx: Ctx) -> int:
 
 def cmd_sessions(ctx: Ctx) -> int:
     sessions = [s for s in ctx.sessions.list() if not ctx.args.project or s.project == ctx.args.project]
-    ctx.out({"sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "project": s.project,
+    ctx.out({"folder": str(ctx.sessions.root), "sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "project": s.project,
                            "target": s.target.get("label", ""), "wall_time_s": s.wall_time_s} for s in sessions]},
             "\n".join(f"{s.id:<48} {s.kind:<10} {s.status:<10} {s.name}" for s in sessions))
     return 0
@@ -371,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
         p.add_argument("--launcher", choices=["tornado", "java"], help="start with the tornado launcher (default) or "
                                                                      "plain java + TornadoVM's JVM flags")
+        p.add_argument("--baseline-arg", action="append", help="extra app argument for the plain-Java run "
+                                                                "(repeatable), e.g. --baseline-arg=--sequential")
         p.add_argument("--jmh", metavar="JAR", help="run JMH benchmarks from this JAR; JMH options after --")
         p.add_argument("app", nargs=argparse.REMAINDER, help="-- -cp CP MAIN ARGS | -jar JAR ARGS | -m MODULE ARGS")
 
@@ -401,6 +485,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tool", action="append", choices=["jfr", "async-profiler"])
     p.add_argument("--duration", type=float, default=30.0, help="seconds to record")
     p.set_defaults(func=cmd_attach)
+
+    p = sub.add_parser("report", help="write a self-contained HTML report of a session")
+    p.add_argument("session")
+    p.add_argument("--html", required=True)
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("gate", help="CI: run, compare with a baseline, fail with exit code 2 on regression")
+    p.add_argument("--target", required=True)
+    p.add_argument("--baseline", help="baseline session id or exported session .zip")
+    p.add_argument("--threshold", type=float, default=0.05, help="allowed wall-time growth (fraction)")
+    p.add_argument("--report", help="write an HTML report here")
+    p.add_argument("--save-baseline", help="export this run as a .zip to use as the next baseline")
+    app_args(p)
+    p.set_defaults(func=cmd_gate)
+
+    p = sub.add_parser("remote", help="run on a remote GPU server over SSH and copy the session here")
+    p.add_argument("host", help="ssh destination, e.g. me@gpu-server (uses your ssh config and keys)")
+    p.add_argument("action", help="run | compare | sweep | attach | validate | list | fetch")
+    p.add_argument("rest", nargs=argparse.REMAINDER, help="arguments for the remote tornado-perf command")
+    p.set_defaults(func=cmd_remote)
 
     p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
     p.add_argument("session")
