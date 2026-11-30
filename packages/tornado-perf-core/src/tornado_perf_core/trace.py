@@ -113,6 +113,22 @@ def injected_env(base: dict[str, str], options: list[str]) -> dict[str, str]:
     return env
 
 
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def split_command(command: str) -> tuple[list[str], dict[str, str]]:
+    """Split a command line like a POSIX shell would for a simple command: leading ``NAME=value``
+    assignments become environment variables and ``~`` at the start of a word is expanded."""
+    tokens = shlex.split(command)
+    env: dict[str, str] = {}
+    while tokens and _ASSIGNMENT.match(tokens[0]):
+        name, _, value = tokens.pop(0).partition("=")
+        env[name] = os.path.expanduser(value) if value.startswith("~") else value
+    if not tokens:
+        raise ValueError("The command only sets variables; add the program to run.")
+    return [os.path.expanduser(t) if t.startswith("~") else t for t in tokens], env
+
+
 def _output_dir() -> Path:
     """A fresh folder whose path has no spaces: JAVA_TOOL_OPTIONS is split at spaces."""
     candidates = [Path(tempfile.gettempdir())]
@@ -273,7 +289,15 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
         base = runner.store.path(session.id)
         run_dir = base / "pass-1"
         run_dir.mkdir(exist_ok=True)
-        proc_env = injected_env({**os.environ, **cfg.env}, options)
+        try:
+            # Windows: CreateProcess parses the command string itself (quotes included).
+            argv, cmd_env = (cfg.command, {}) if (cfg.shell or IS_WINDOWS) else split_command(cfg.command)
+        except ValueError as exc:
+            session.status, session.message = FAILED, f"Cannot read the command: {exc}"
+            runner._save(session)
+            runner.handles.pop(session.id, None)
+            return
+        proc_env = injected_env({**os.environ, **cmd_env, **cfg.env}, options)
         if env.tornado.sdk:
             proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
         (run_dir / "command.txt").write_text(cfg.command + "\n\nJAVA_TOOL_OPTIONS=" + proc_env["JAVA_TOOL_OPTIONS"]
@@ -285,8 +309,6 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                   "wall_time_s": None, "dir": run_dir.name}
         session.passes.append(record)
         try:
-            # Windows: CreateProcess parses the command string itself (quotes included).
-            argv = cfg.command if (cfg.shell or IS_WINDOWS) else shlex.split(cfg.command)
             kwargs: dict = {"start_new_session": True} if not IS_WINDOWS else {
                 "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
             out = open(run_dir / "stdout.log", "w", encoding="utf-8", errors="replace")

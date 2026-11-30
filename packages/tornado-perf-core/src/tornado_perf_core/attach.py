@@ -207,6 +207,15 @@ def build_jvm_command(cmdline: dict, props: dict, own_env: dict | None = None) -
     exe = "java.exe" if IS_WINDOWS_HOST else "java"
     java = str(Path(java_home) / "bin" / exe) if java_home else "java"
     first, args = command[0], command[1:]
+    notes = []
+    # Servers started by a desktop app often watch that app's process and exit when it is gone.
+    for i, arg in enumerate(args):
+        if re.fullmatch(r"--parent-?pid(=\d+)?", arg):
+            drop = 1 if "=" in arg else 2
+            notes.append(f"Removed '{' '.join(args[i:i + drop])}': the copy should not stop when the original "
+                         "parent application closes.")
+            args = args[:i] + args[i + drop:]
+            break
     class_path = cmdline.get("class_path", "")
     if props.get("jdk.module.main"):
         launch = ["-m", first]
@@ -219,7 +228,6 @@ def build_jvm_command(cmdline: dict, props: dict, own_env: dict | None = None) -
     port = re.search(r"(?:--port[= ]|-Dserver\.port=|-Dquarkus\.http\.port=|-Dmicronaut\.server\.port=)(\d+)", joined)
     host = re.search(r"--host[= ](\S+)", joined)
     ready_url = f"http://{host.group(1) if host else '127.0.0.1'}:{port.group(1)}/" if port else ""
-    notes = []
     if "--open" in args:
         notes.append("The arguments contain --open, which opens a browser on every start; you may want to remove it.")
     if ready_url:

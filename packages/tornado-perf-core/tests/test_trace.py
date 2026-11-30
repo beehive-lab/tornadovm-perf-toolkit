@@ -204,3 +204,34 @@ def test_copy_command_from_running_jvm_and_trace_it(env, runner, tmp_path):
     session = start_trace(runner, env, cfg, wait=True)
     assert session.status == COMPLETED, session.message
     assert any(m["method"].startswith("Busy.") for m in session.summaries["jfr"]["app_methods"])
+
+
+def test_split_command_like_a_shell(monkeypatch):
+    from tornado_perf_core.trace import split_command
+    monkeypatch.setenv("HOME", "/home/me")
+    argv, env = split_command("JITLLM_KEEP_ALIVE=5m A=~/x java -cp '/Applications/jitLLM Desktop.app/lib/*' Main "
+                              "--models-dir ~/.jitllm/models")
+    assert env == {"JITLLM_KEEP_ALIVE": "5m", "A": "/home/me/x"}
+    assert argv == ["java", "-cp", "/Applications/jitLLM Desktop.app/lib/*", "Main", "--models-dir",
+                    "/home/me/.jitllm/models"]
+    with pytest.raises(ValueError):
+        split_command("ONLY=1")
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX command syntax")
+def test_trace_with_env_assignment(env, runner):
+    cfg = TraceConfig(name="env", command="TORNADO_PERF_TEST_VAR=hello " + app_cmd("program", "1"),
+                      sources=["tornado-profiler"])
+    session = start_trace(runner, env, cfg, wait=True)
+    assert session.status == COMPLETED, session.message
+
+
+def test_parent_pid_is_dropped():
+    from tornado_perf_core.attach import build_jvm_command
+    info = build_jvm_command({"jvm_args": "", "java_command": "a.Server --parent-pid 4242 --port 11435",
+                              "class_path": "/Applications/jitLLM Desktop.app/Contents/Resources/runtime/lib/x.jar"},
+                             {"java.home": "/Applications/jitLLM Desktop.app/Contents/Resources/runtime"}, {})
+    assert "--parent-pid" not in info["argv"] and info["argv"][-2:] == ["--port", "11435"]
+    assert any("parent" in n for n in info["notes"]) and info["ready_url"] == "http://127.0.0.1:11435/"
+    if not sys.platform.startswith("win"):
+        assert "'/Applications/jitLLM Desktop.app/Contents/Resources/runtime/bin/java'" in info["command"]
