@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Drive the real UI in Chromium with a stub pywebview bridge that calls the real Python Api.
+
+Skipped when Playwright or a Chromium build is not available. Set PW_CHROMIUM to use a
+specific browser binary.
+"""
+import json
+import os
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+from tornadovm_perf_toolkit.api import Api  # noqa: E402
+from tornadovm_perf_toolkit.main import prepare_web_dir  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+CORE_DATA = ROOT / "packages" / "tornado-perf-core" / "tests" / "data"
+PULSE_LOG = ROOT / "packages" / "tornadovm-pulse" / "example_logs" / "prof.json"
+VIZ_LOG = ROOT / "packages" / "tornadoviz" / "tornadovm_bytecode_examples" / "tvm_bytecodes.txt"
+
+BRIDGE = """
+window.pywebview = { api: new Proxy({}, { get: (_, name) => (...args) =>
+    window.__pyapi(name, JSON.stringify(args)).then((r) => JSON.parse(r)) }) };
+window.addEventListener('DOMContentLoaded', () => setTimeout(() =>
+    window.dispatchEvent(new Event('pywebviewready')), 0));
+"""
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    sdk = tmp_path / "sdk"
+    (sdk / "bin").mkdir(parents=True)
+    for name in ("devices_mixed.txt", "bytecodes.txt"):
+        shutil.copy(CORE_DATA / name, sdk / "bin" / name)
+    shutil.copy(CORE_DATA / "fake_tornado.py", sdk / "bin" / "tornado.py")
+    monkeypatch.delenv("TORNADO_SDK", raising=False)
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"tornado_sdk": str(sdk), "sessions_dir": str(tmp_path / "sessions")}))
+    api = Api(settings)
+    api._next_path = ""
+    monkeypatch.setattr(api, "choose_path", lambda kind="file", title="": {"path": api._next_path})
+    return api
+
+
+@pytest.fixture
+def page(api, tmp_path):
+    web = prepare_web_dir(tmp_path / "web")
+    with playwright.sync_playwright() as p:
+        exe = os.environ.get("PW_CHROMIUM")
+        try:
+            browser = p.chromium.launch(executable_path=exe) if exe else p.chromium.launch()
+        except Exception as exc:  # no browser available
+            pytest.skip(f"Chromium not available: {exc}")
+        context = browser.new_context(viewport={"width": 1400, "height": 900})
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+
+        def bridge(name, args):
+            return json.dumps(getattr(api, name)(*json.loads(args)), default=str)
+
+        page.expose_function("__pyapi", bridge)
+        page.add_init_script(BRIDGE)
+        page.goto((web / "index.html").as_uri())
+        page.errors = errors
+        yield page
+        browser.close()
+
+
+def nav(page, label):
+    page.get_by_role("button", name=label, exact=True).first.click()
+
+
+def test_system_view(page):
+    page.get_by_text("Execution targets").wait_for()
+    assert page.get_by_text("PTX 2:0 · NVIDIA GeForce RTX 3070").count() >= 1
+    assert page.locator(".badge.b-not_installed").count() >= 1  # vendor tools absent in CI
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-system.png"), full_page=True)
+    assert not page.errors, page.errors
+
+
+def test_run_compare_and_sessions(page, api):
+    page.get_by_text("Execution targets").wait_for()
+    nav(page, "Run")
+    page.get_by_text("Application", exact=True).wait_for()
+    page.locator("label.field:has-text('Main class') input").fill("demo.Main")
+    page.locator("label.field:has-text('Tasks to place') input").fill("compute.mxm")
+    # targets: first is preselected (spirv 0:0); add the PTX GPU and the Java baseline
+    page.locator("label.check:has-text('PTX 2:0') input").check()
+    page.locator("label.check:has-text('Plain Java') input").check()
+    page.locator("label.check:has-text('TornadoVM bytecode log') input").check()
+    page.get_by_role("button", name="Start").click()
+    page.get_by_role("button", name="Open comparison").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Open comparison").click()
+    page.get_by_text("Observations").wait_for()
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-compare.png"), full_page=True)
+    assert "Fastest target" in page.inner_text("main"), page.inner_text("main")[:3000]
+    page.locator(".plot .main-svg").first.wait_for()
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-compare.png"), full_page=True)
+
+    nav(page, "Sessions")
+    page.get_by_text("Stored in").wait_for()
+    page.get_by_role("button", name="Open comparison").wait_for()
+    sessions = api.list_sessions()["sessions"]
+    child = next(s for s in sessions if s["parent"] and "PTX" in s["target"])
+    page.evaluate(f"go('sessions', '{child['id']}')")
+    page.get_by_role("button", name="Correlation").click()
+    page.get_by_text("demo.MatMul.matrixMultiplication").first.wait_for()
+    page.get_by_role("button", name="TornadoVM", exact=True).click()
+    page.get_by_role("button", name="Open in TornadoViz").click()
+    page.get_by_text("Memory timeline").wait_for()
+    assert not page.errors, page.errors
+
+
+def test_pulse_and_viz_views(page, api):
+    page.get_by_text("Execution targets").wait_for()
+    api._next_path = str(PULSE_LOG)
+    nav(page, "TornadoPulse")
+    page.get_by_role("button", name="Open log…").click()
+    page.get_by_role("button", name="Execution breakdown").wait_for()
+    page.get_by_role("button", name="Execution breakdown").click()
+    page.locator(".plot .main-svg").first.wait_for()
+    page.get_by_role("button", name="First vs warm").click()
+    page.get_by_text("activationUpdate").first.wait_for()
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-pulse.png"), full_page=True)
+    api._next_path = str(VIZ_LOG)
+    nav(page, "TornadoViz")
+    page.get_by_role("button", name="Open log…").click()
+    page.get_by_role("button", name="Memory timeline").click()
+    page.locator(".plot .main-svg").first.wait_for()
+    nav(page, "Settings")
+    page.get_by_text("Tool locations").wait_for()
+    assert not page.errors, page.errors

@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TornadoVM Performance Toolkit</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><img src="logo.png" alt=""><div><strong>TornadoVM</strong><span>Performance Toolkit</span></div></div>
+    <nav id="nav">
+      <button data-view="system" class="active">System</button>
+      <button data-view="run">Run</button>
+      <button data-view="sessions">Sessions</button>
+      <button data-view="compare">Compare</button>
+      <div class="nav-sep">Analyzers</div>
+      <button data-view="pulse">TornadoPulse</button>
+      <button data-view="viz">TornadoViz</button>
+      <div class="nav-sep"></div>
+      <button data-view="settings">Settings</button>
+    </nav>
+    <div class="sidebar-foot" id="foot"></div>
+  </aside>
+  <main id="main">
+    <div class="loading" id="boot">Starting…</div>
+  </main>
+  <div id="toast" class="toast hidden"></div>
+  <script src="plotly.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
