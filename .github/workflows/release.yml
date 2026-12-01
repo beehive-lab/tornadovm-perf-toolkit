@@ -9,6 +9,12 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Pull requests that touch the packaging build the installers too (no release is made).
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/release.yml"
+      - "app/src/tornadovm_perf_toolkit/main.py"
 
 permissions:
   contents: read
@@ -62,7 +68,7 @@ jobs:
         include:
           - os: windows-latest
           - os: macos-latest      # Apple silicon
-          - os: macos-13          # Intel
+          - os: macos-15-intel    # Intel (macos-13 was retired)
     runs-on: ${{ matrix.os }}
     env:
       HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}

@@ -7,7 +7,9 @@ through pywebview's in-process bridge (``window.pywebview.api``).
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import subprocess
 import sys
 from importlib import resources
 from pathlib import Path
@@ -63,6 +65,34 @@ def set_app_identity(icon: Path) -> None:
         pass
 
 
+# Variables an app started from the Dock / Finder / a desktop menu needs from the user's shell.
+SHELL_VARIABLES = ("PATH", "JAVA_HOME", "TORNADOVM_HOME", "TORNADO_SDK", "ROCM_PATH", "CUDA_HOME",
+                   "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "JITLLM_ROOT")
+
+
+def load_shell_environment(timeout: float = 10.0) -> list[str]:
+    """When not started from a terminal (macOS Dock/Finder, Linux desktop menu), take the
+    variables above from the user's login shell, as VS Code and other editors do: otherwise
+    TornadoVM, the JDK and tools like jitLLM's launcher are not found. Returns what was set."""
+    if sys.platform.startswith("win") or os.environ.get("TERM") or os.environ.get("TORNADO_PERF_NO_SHELL_ENV"):
+        return []
+    shell = os.environ.get("SHELL") or ("/bin/zsh" if sys.platform == "darwin" else "/bin/bash")
+    marker = "__TORNADO_PERF_ENV__"
+    try:
+        out = subprocess.run([shell, "-ilc", f"echo {marker}; env -0"], capture_output=True, timeout=timeout,
+                             stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    _, _, tail = out.partition(marker.encode() + b"\n")
+    changed = []
+    for item in tail.split(b"\0"):
+        name, sep, value = item.decode("utf-8", errors="replace").partition("=")
+        if sep and name in SHELL_VARIABLES and value and os.environ.get(name) != value:
+            os.environ[name] = value
+            changed.append(name)
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornadovm-perf-toolkit", description=APP_TITLE)
     parser.add_argument("--settings", type=Path, help="settings.json to use")
@@ -78,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return self_test(args)
+    load_shell_environment()
 
     try:
         import webview
@@ -114,9 +145,12 @@ def self_test(args) -> int:
     web_dir = prepare_web_dir(args.web_dir)
     required = ["index.html", "app.js", "style.css", "plotly.min.js"]
     missing = [f for f in required if not (web_dir / f).is_file()]
-    system = Api(args.settings).get_system()
-    ok = not missing and "error" not in system
+    api = Api(args.settings)
+    system = api.get_system()
+    apps = api.list_apps()  # the recipes (tornado_perf_core/recipes/*.toml) must be bundled
+    ok = not missing and "error" not in system and bool(apps.get("apps"))
     print(json.dumps({"ok": ok, "web_dir": str(web_dir), "missing": missing,
+                      "apps": [a["id"] for a in apps.get("apps", [])],
                       "tools": [t["id"] for t in system.get("tools", [])],
                       "error": system.get("error")}, indent=2))
     try:
