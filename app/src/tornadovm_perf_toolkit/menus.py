@@ -7,6 +7,8 @@ actions reuse the bridge API (``Api``) and steer the page through ``evaluate_js`
 from __future__ import annotations
 
 import json
+import sys
+import time
 import webbrowser
 from typing import Callable
 
@@ -107,7 +109,7 @@ class MenuActions:
         self.toast(f"TornadoVM Performance Toolkit {__version__} · Apache-2.0 · runs locally, no server")
 
 
-def build_menu(actions: MenuActions) -> list:
+def build_menu(actions: MenuActions, platform: str = sys.platform) -> list:
     from webview.menu import Menu, MenuAction, MenuSeparator
 
     def views():
@@ -132,7 +134,8 @@ def build_menu(actions: MenuActions) -> list:
             MenuSeparator(),
             MenuAction("Quit", actions.quit),
         ]),
-        Menu("View", views() + [
+        # macOS: pywebview already adds Edit and View menus, so the pages go in "Go" (as in Finder)
+        Menu("Go" if platform == "darwin" else "View", views() + [
             MenuSeparator(),
             Menu("Theme", [MenuAction("Auto (follow the system)", lambda: actions.theme("auto")),
                            MenuAction("Light", lambda: actions.theme("light")),
@@ -148,3 +151,34 @@ def build_menu(actions: MenuActions) -> list:
             MenuAction("About", actions.about),
         ]),
     ]
+
+
+def put_file_first(main_menu) -> bool:
+    """macOS: move "File" right after the application menu (pywebview appends custom menus after
+    its own Edit and View). Works on an NSMenu, or anything with the same few methods."""
+    items = list(main_menu.itemArray())
+    titles = [str(i.title()) for i in items]
+    if "File" not in titles or titles.index("File") == 1:
+        return "File" in titles
+    item = items[titles.index("File")]
+    main_menu.removeItem_(item)
+    main_menu.insertItem_atIndex_(item, 1)
+    return True
+
+
+def order_mac_menu(tries: int = 20, delay: float = 0.25) -> None:
+    """Run in a thread after webview.start: waits until the menu bar exists, then reorders it on
+    the main thread. Cosmetic: any problem leaves the menu as it is."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from AppKit import NSApplication
+        from PyObjCTools import AppHelper
+    except ImportError:
+        return
+    for _ in range(tries):
+        time.sleep(delay)
+        menu = NSApplication.sharedApplication().mainMenu()
+        if menu is not None and "File" in [str(i.title()) for i in menu.itemArray()]:
+            AppHelper.callAfter(lambda: put_file_first(NSApplication.sharedApplication().mainMenu()))
+            return

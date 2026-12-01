@@ -88,3 +88,32 @@ def test_view_and_help():
     help_menu = build_menu(actions)[2]
     help_menu.items[0].function()
     assert opened[-1].endswith("docs/TUTORIAL.md")
+
+
+def test_macos_names_and_order():
+    from tornadovm_perf_toolkit.menus import put_file_first
+    assert [m.title for m in build_menu(MenuActions(FakeApi(), lambda: None), platform="darwin")] == ["File", "Go", "Help"]
+
+    class Item:
+        def __init__(self, t):
+            self.t = t
+
+        def title(self):
+            return self.t
+
+    class Bar:
+        def __init__(self, titles):
+            self.items = [Item(t) for t in titles]
+
+        def itemArray(self):
+            return self.items
+
+        def removeItem_(self, item):
+            self.items.remove(item)
+
+        def insertItem_atIndex_(self, item, i):
+            self.items.insert(i, item)
+
+    bar = Bar(["TornadoVM Performance Toolkit", "Edit", "View", "File", "Go", "Help"])
+    assert put_file_first(bar)
+    assert [i.title() for i in bar.items] == ["TornadoVM Performance Toolkit", "File", "Edit", "View", "Go", "Help"]

@@ -34,8 +34,9 @@ This page explains how to use the toolkit and lists every option. For a first wa
 | **Setup**: System, Settings | Devices and tools on this machine; paths, GPU servers. |
 
 The menu bar has **File** (Open recording…, Add file to this session…, Export session…, Save HTML
-report…, Open sessions folder, Quit), **View** (every page, theme, Reload) and **Help** (tutorial,
-getting started, command line, report an issue, About). On macOS it is the system menu bar.
+report…, Open sessions folder, Quit), **View** (every page, theme, Reload; called **Go** on macOS,
+next to the system's own Edit and View menus) and **Help** (tutorial, getting started, command line,
+report an issue, About). On macOS it is the system menu bar.
 
 **The development cycle**
 1. **Java profiling:** profile the plain Java version. The hot methods of your own code are the
