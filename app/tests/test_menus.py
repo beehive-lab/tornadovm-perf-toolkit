@@ -117,3 +117,42 @@ def test_macos_names_and_order():
     bar = Bar(["TornadoVM Performance Toolkit", "Edit", "View", "File", "Go", "Help"])
     assert put_file_first(bar)
     assert [i.title() for i in bar.items] == ["TornadoVM Performance Toolkit", "File", "Edit", "View", "Go", "Help"]
+
+
+def test_file_stays_first_when_the_menu_bar_is_rebuilt():
+    from tornadovm_perf_toolkit.menus import keep_file_first
+
+    class Item:
+        def __init__(self, t):
+            self.t = t
+
+        def title(self):
+            return self.t
+
+    class Bar:
+        def __init__(self, titles):
+            self.items = [Item(t) for t in titles]
+
+        def itemArray(self):
+            return self.items
+
+        def removeItem_(self, item):
+            self.items.remove(item)
+
+        def insertItem_atIndex_(self, item, i):
+            self.items.insert(i, item)
+
+    class BrowserView:  # stands in for pywebview's cocoa.BrowserView
+        builds = 0
+
+        def _recreate_menus(self, user_menu):
+            BrowserView.builds += 1
+            return Bar(["App", "Edit", "View", *[m.title for m in user_menu]])
+
+    keep_file_first(BrowserView)
+    keep_file_first(BrowserView)  # idempotent
+    user_menu = build_menu(MenuActions(FakeApi(), lambda: None), platform="darwin")
+    for _ in range(2):  # at start, and again when the window becomes key
+        titles = [i.title() for i in BrowserView()._recreate_menus(user_menu).items]
+        assert titles == ["App", "File", "Edit", "View", "Go", "Help"]
+    assert BrowserView.builds == 2
