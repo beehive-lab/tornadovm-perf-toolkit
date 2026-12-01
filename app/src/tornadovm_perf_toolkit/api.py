@@ -263,8 +263,9 @@ class Api:
 
     @safe
     def get_goals(self) -> dict:
-        from tornado_perf_core.goals import GOALS
-        return {"goals": [g.to_dict() for g in GOALS]}
+        from tornado_perf_core.goals import GOALS, availability
+        env = self._environment()
+        return {"goals": [{**g.to_dict(), **availability(g.id, env)} for g in GOALS]}
 
     @safe
     def goal_tools(self, goal_id: str, kind: str, target_keys: list[str] | None = None) -> dict:

@@ -125,3 +125,35 @@ NEXT_GOAL = {
     "energy": ("energy", "Compare energy on all devices"),
     "acceleration-candidate": ("quick", "After porting: profile the TornadoVM version"),
 }
+
+
+def _power_capable(target: Target) -> bool:
+    """TornadoVM's profiler reports POWER_USAGE_mW through NVIDIA's NVML (PTX, or OpenCL on an
+    NVIDIA GPU) and Intel's Level Zero (SPIR-V); not on Apple Metal, AMD or CPUs."""
+    return target.backend in ("ptx", "spirv") or (target.backend == "opencl" and target.vendor == "nvidia")
+
+
+def availability(goal_id: str, env: Environment | None) -> dict:
+    """What a goal can deliver on this machine: {"available": bool, "note": str}."""
+    if env is None:
+        return {"available": True, "note": ""}
+    devices = [t for t in env.targets if t.backend != "java"]
+    if goal_id == "energy":
+        if not any(_power_capable(t) for t in devices):
+            return {"available": False, "note": "Needs power readings, which TornadoVM gets from NVIDIA GPUs (NVML) "
+                                                "and Intel GPUs (SPIR-V, Level Zero); not on this machine "
+                                                "(e.g. Apple Metal)."}
+    if goal_id in ("devices", "size") and not devices:
+        return {"available": False, "note": "Needs TornadoVM devices: set the TornadoVM SDK in Settings."}
+    if goal_id == "kernels":
+        vendor = [v for v in DEVICE_TOOLS if (s := env.tools.get(v)) and s.installed
+                  and any(evaluate(v, t, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"
+                          for t in devices)]
+        if not vendor:
+            return {"available": True, "note": "Generated kernel code only: no vendor profiler for these devices here "
+                                               "(Nsight Systems on NVIDIA, VTune on Intel, rocprofv3/uProf on AMD; "
+                                               "none for Apple Metal yet)."}
+        return {"available": True, "note": f"Generated kernels plus {', '.join(vendor)}."}
+    if goal_id == "devices" and len(devices) == 1:
+        return {"available": True, "note": f"One TornadoVM device here ({devices[0].label}): compared with plain Java."}
+    return {"available": True, "note": ""}
