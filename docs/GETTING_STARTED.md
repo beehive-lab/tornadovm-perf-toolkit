@@ -20,7 +20,7 @@ tornado-perf run --target java --launcher plain --goal java -- src/com/example/m
 ```
 
 A single `.java` file is compiled for you (with the other `.java` files of its folder); a `.class`
-file or `-cp CLASSES com.example.Main` work too. In the app: **Java code → Java file…**.
+file or `-cp CLASSES com.example.Main` work too. In the app: **Java code → Program → File…**.
 
 ## 0. Install and check the machine
 

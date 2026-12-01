@@ -161,9 +161,12 @@ has been verified on real hardware. **Re-scan** detects everything again.
 Profiles a plain Java program, with no TornadoVM and no GPU needed, to find what is worth accelerating.
 
 1. **What**:
-   - *Java code*: **Java file…** (a single `.java` file, compiled for you with the other `.java`
-     files of its folder, package handled; or a `.class` file), classpath + main class, a JAR, a
-     module or JMH, run with plain `java` (launcher `plain`). Before launching, the toolkit checks
+   - *Java code*: one required field, **Program**: a single `.java` file (compiled for you with the
+     other `.java` files of its folder, package handled), a `.class` file, a JAR, or a folder (a
+     Maven/Gradle project, or compiled classes: then also the main class). **Arguments** are
+     optional; everything else is under *Advanced (all optional)*. Runs with plain `java`
+     (launcher `plain`). A `.java` file that uses TornadoVM belongs in 2 · TornadoVM profiling,
+     where it is compiled against TornadoVM's API. Before launching, the toolkit checks
      that the main class is on the classpath and names the right folder when it is not (e.g. the
      package folder instead of its root);
    - *An application*: your start command, with JFR added to every JVM it starts;

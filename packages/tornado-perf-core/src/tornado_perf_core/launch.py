@@ -201,9 +201,20 @@ def prepare_java_file(config, env):
     sources = sorted(src.parent.glob("*.java"))  # helper classes of the same package
     build = Path(user_cache_dir("tornadovm-perf-toolkit")) / "classes" / hashlib.sha1(
         str(src.resolve()).encode()).hexdigest()[:12]
+    uses_tornado = any("uk.ac.manchester.tornado" in p.read_text(encoding="utf-8", errors="replace")
+                       for p in sources)
+    if uses_tornado and config.launcher == "plain":
+        raise ValueError(f"{src.name} uses TornadoVM (it imports uk.ac.manchester.tornado.api). Java profiling "
+                         "runs plain Java without TornadoVM: profile it in 2 · TornadoVM profiling, or choose "
+                         "the plain-Java version of the code here.")
     compile_cp = list(extra)
-    if config.launcher != "plain" and env is not None and env.tornado.sdk:
-        compile_cp += [str(p) for p in sorted(Path(env.tornado.sdk).rglob("tornado-api*.jar"))[:1]]
+    if config.launcher != "plain":
+        api = sorted(Path(env.tornado.sdk).rglob("tornado-api*.jar"))[:1] if env is not None and env.tornado.sdk \
+            else []
+        if uses_tornado and not api:
+            raise ValueError(f"{src.name} uses TornadoVM, but no TornadoVM SDK (with tornado-api*.jar) was found "
+                             "to compile it: set the TornadoVM SDK in Settings.")
+        compile_cp += [str(p) for p in api]
     stamp = build / ".compiled"
     newest = max(p.stat().st_mtime for p in sources)
     if not (stamp.is_file() and stamp.stat().st_mtime >= newest

@@ -104,6 +104,13 @@ def new_profile(page, kind, goal):
         page.locator(".goal.active", has_text=goal).wait_for()
 
 
+def set_program(page, path):
+    """The one required field: a .java/.class file, a JAR or a folder."""
+    box = page.locator("label.field:has-text('Program') input").first
+    box.fill(str(path))
+    box.dispatch_event("change")
+
+
 def test_system_view(page):
     to_system(page)
     assert page.get_by_text("PTX 2:0 · NVIDIA GeForce RTX 3070").count() >= 1
@@ -112,9 +119,11 @@ def test_system_view(page):
     assert not page.errors, page.errors
 
 
-def test_run_compare_and_sessions(page, api):
+def test_run_compare_and_sessions(page, api, tmp_path):
     to_system(page)
     new_profile(page, "Java code", "Which device?")
+    (tmp_path / "app-classes").mkdir()
+    set_program(page, tmp_path / "app-classes")
     page.locator("label.field:has-text('Main class') input").fill("demo.Main")
     page.locator("label.field:has-text('Tasks to place') input").fill("compute.mxm")
     # "Which device?" selects every device; keep the SPIR-V and PTX GPUs and plain Java
@@ -199,6 +208,7 @@ def test_home_example_project_findings_baseline_and_rerun(page, api):
         box = page.locator(f"label.check:has-text('{other}') input")
         if box.is_checked():
             box.uncheck()
+    page.locator("details.advanced > summary").click()
     page.locator("label.field:has-text('Measured repetitions') input").fill("2")
     page.get_by_role("button", name="Start", exact=True).click()
     page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
@@ -242,11 +252,13 @@ def test_theme_switch(page):
     assert not page.errors, page.errors
 
 
-def test_size_sweep_goal(page, api):
+def test_size_sweep_goal(page, api, tmp_path):
     to_system(page)
     new_profile(page, "Java code", "From which input size?")
+    (tmp_path / "app-classes").mkdir()
+    set_program(page, tmp_path / "app-classes")
     page.locator("label.field:has-text('Main class') input").fill("demo.Main")
-    page.locator("label.field:has-text('Application arguments') input").fill("--size {size}")
+    page.locator("label.field:has-text('Arguments') input").first.fill("--size {size}")
     page.locator("details.advanced > summary").click()
     page.locator("label.field:has-text('Plain Java extra arguments') input").fill("--sequential")
     for label in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:1", "OPENCL 1:2"):
@@ -425,9 +437,9 @@ def test_java_profiling_finds_the_hot_method(page, api, tmp_path):
     page.locator(".segmented button:text-is('Java code')").click()
     page.get_by_text("Runs on the JVM").wait_for()
     assert page.locator(".goal").count() == 0  # no goals here: JFR (+ async-profiler)
-    page.locator("label.field:has-text('Classpath') input").fill(str(classes))
+    set_program(page, classes)  # a folder of compiled classes: the toolkit asks for the main class
     page.locator("label.field:has-text('Main class') input").fill("Busy")
-    page.locator("label.field:has-text('Application arguments') input").fill("4000")
+    page.locator("label.field:has-text('Arguments') input").first.fill("4000")
     page.get_by_role("button", name="Copy as command").click()
     assert "--launcher plain" in page.locator("pre.command").inner_text()
     page.get_by_role("button", name="Start", exact=True).click()
@@ -452,9 +464,11 @@ def test_java_profiling_of_a_single_java_file(page, api, tmp_path):
     to_system(page)
     nav(page, "Java profiling")
     page.locator(".segmented button:text-is('Java code')").click()
-    page.get_by_role("button", name="Java file…").click()
-    assert page.locator("label.field:has-text('Java file') input").first.input_value() == str(src)
-    page.locator("label.field:has-text('Application arguments') input").fill("3000")
+    page.get_by_role("button", name="File…").click()
+    page.get_by_text("Java source: compiled for you").wait_for()
+    assert page.locator("label.field:has-text('Program') input").first.input_value() == str(src)
+    assert page.locator("label.field:has-text('Main class *')").count() == 0  # nothing else is required
+    page.locator("label.field:has-text('Arguments') input").first.fill("3000")
     page.get_by_role("button", name="Copy as command").click()
     assert str(src) in page.locator("pre.command").inner_text()
     page.get_by_role("button", name="Start", exact=True).click()
