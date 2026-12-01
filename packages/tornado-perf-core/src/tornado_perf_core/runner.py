@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -286,7 +288,7 @@ class Runner:
              passes: list[Pass]) -> None:
         session.status = RUNNING
         self._save(session)
-        base = self.store.path(session.id)
+        base, alias = _spaceless(self.store.path(session.id))
         try:
             for index, run_pass in enumerate(passes, start=1):
                 if handle.cancelled:
@@ -347,6 +349,12 @@ class Runner:
         except Exception as exc:  # report, never crash the UI thread
             session.status, session.message = FAILED, str(exc)
         finally:
+            if alias:
+                try:  # the link and its temporary folder only; the session itself stays
+                    (alias / "session").unlink()
+                    alias.rmdir()
+                except OSError:
+                    pass
             self._save(session)
             self.handles.pop(session.id, None)
 
@@ -427,3 +435,26 @@ def _output_hint(log: Path, lines: int = 4) -> str:
         return " The application printed nothing."
     hint = next((h for key, h in _HINTS if key in text), "")
     return (f" {hint}" if hint else "") + " Last output:\n" + "\n".join(tail)
+
+
+def _spaceless(folder: Path) -> tuple[Path, Path | None]:
+    """A path to ``folder`` without whitespace, for the output paths given to TornadoVM.
+
+    The ``tornado`` launcher splits its options at spaces, so a session folder under e.g.
+    ``~/Library/Application Support`` breaks ``--dumpProfiler`` and ``-D…dir=`` options. A symbolic
+    link in the temporary folder points to the session folder; files written through it land in
+    the session. Returns (path to use, temporary folder to remove afterwards or None)."""
+    if not any(c.isspace() for c in str(folder)):
+        return folder, None
+    tmp = None
+    try:
+        tmp = Path(tempfile.mkdtemp(prefix="tornado-perf-"))
+        link = tmp / "session"
+        os.symlink(folder, link, target_is_directory=True)
+        if any(c.isspace() for c in str(link)):
+            raise OSError("temporary folder has spaces")
+        return link, tmp
+    except OSError:  # no symlinks (e.g. Windows without the privilege): use the folder as it is
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+        return folder, None
