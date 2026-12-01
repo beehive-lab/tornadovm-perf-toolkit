@@ -87,9 +87,13 @@ def render_session(store: SessionStore, session_id: str, baseline: Session | Non
     sections.append("<section><h2>Overview</h2><table>" + "".join(
         f"<tr><th>{_e(k)}</th><td>{_e(v)}</td></tr>" for k, v in meta) + "</table></section>")
 
-    before = baseline or (previous_run(store, s) if s.kind == "run" else None)
-    if before and s.kind == "run":
-        title = "Against the baseline" if baseline else "Since the previous run"
+    kind = "baseline" if baseline else ""
+    before = baseline
+    if before is None and s.kind in ("run", "trace"):
+        from .baselines import reference_for
+        before, kind = reference_for(store, s)
+    if before and s.kind in ("run", "trace"):
+        title = "Against the baseline" if kind == "baseline" else "Since the previous run"
         sections.append(f"<section><h2>{title}</h2>{_diff_html(diff(before, s))}</section>")
 
     sections.append(f"<section><h2>Findings</h2>{_findings(advise_session(store, session_id))}</section>")

@@ -56,6 +56,7 @@ class Finding:
     docs: str = DOCS
     tasks: list[dict] = field(default_factory=list)  # {"task", "method", "device"}
     try_it: dict | None = None  # a configuration change the toolkit can test automatically
+    next: dict | None = None  # {"goal", "label"}: the goal to run next with the same target
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -417,6 +418,11 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
             fix="Use 3–5 repetitions to get a median and see the noise.",
             try_it={"kind": "repetitions", "description": "Re-run with 5 repetitions"}))
 
+    from .goals import NEXT_GOAL
+    for f in findings:
+        if f.id in NEXT_GOAL:
+            goal, label = NEXT_GOAL[f.id]
+            f.next = {"goal": goal, "label": label}
     findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], -(f.impact_share or 0)))
     return findings
 
