@@ -194,6 +194,8 @@ def test_home_example_project_findings_baseline_and_rerun(page, api):
     page.get_by_role("button", name="Start", exact=True).click()
     page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
     assert "⏱" in page.locator(".badge[title='Elapsed time']").inner_text()
+    page.get_by_role("button", name="Copy", exact=True).click()  # copies the progress output
+    page.locator("text=/Output copied|Copy is blocked/").first.wait_for()
     assert "null" not in page.inner_text("main")  # empty slots must not render as text
     page.get_by_role("button", name="Open session").click()
     page.get_by_role("button", name="Findings").click()

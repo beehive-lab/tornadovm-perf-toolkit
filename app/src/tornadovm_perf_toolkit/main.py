@@ -97,7 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.session:
         start = f"#sessions={args.session}"
     window = webview.create_window(APP_TITLE, url=(web_dir / "index.html").as_uri() + start, js_api=api,
-                                   width=1400, height=900, min_size=(960, 640))
+                                   width=1400, height=900, min_size=(960, 640),
+                                   text_select=True)  # users copy paths, commands and numbers
     api._attach(window)
     icon = web_dir / "icon.png"
     set_app_identity(icon)

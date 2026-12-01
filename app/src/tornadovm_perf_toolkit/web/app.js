@@ -61,6 +61,17 @@ function toast(message, kind = "error") {
   t._timer = setTimeout(() => t.classList.add("hidden"), kind === "info" ? 3000 : 8000);
 }
 
+// Copy to the clipboard; falls back to execCommand where the window blocks the async clipboard API.
+async function copyText(value, done = "Copied") {
+  try { await navigator.clipboard.writeText(value); toast(done, "info"); return true; } catch (e) { /* fall back */ }
+  const area = el("textarea", { style: "position:fixed;left:-9999px;top:0" });
+  area.value = value; document.body.append(area); area.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  area.remove();
+  toast(ok ? done : "Copy is blocked here: select the text and press ⌘C / Ctrl+C.", "info");
+  return ok;
+}
+
 async function call(name, ...args) {
   const res = await window.pywebview.api[name](...args);
   if (res && res.error) { toast(res.error); throw new Error(res.error); }
@@ -299,7 +310,7 @@ function copyCommandBlock(getCommand) {
     onclick: async () => {
       const r = await getCommand();
       out.replaceChildren(el("pre", { class: "mono command" }, r.command));
-      if (navigator.clipboard) navigator.clipboard.writeText(r.command).then(() => toast("Command copied", "info"), () => {});
+      copyText(r.command, "Command copied");
       // the command is always shown below the button, also when the window blocks the clipboard
     } }, "Copy as command");
   return { btn, out };
@@ -645,7 +656,7 @@ async function buildApp(root, ctx) {
         const r = await call("prepare_collect", collectName.value || "ide-run", src);
         const i = r.instructions;
         const block = (title, value) => el("div", { style: "margin-top:10px" }, el("div", { class: "row", style: "justify-content:space-between" },
-          el("strong", { class: "small" }, title), el("button", { class: "btn", onclick: () => navigator.clipboard && navigator.clipboard.writeText(value).then(() => toast("Copied", "info")) }, "Copy")),
+          el("strong", { class: "small" }, title), el("button", { class: "btn", onclick: () => copyText(value) }, "Copy")),
           el("pre", { class: "mono command" }, value));
         how.replaceChildren(el("div", { class: "hint" }, "Start your application with one of these, let it run, stop it (so files are written), then press Collect."),
           block("IntelliJ / Eclipse: VM options (Run → Edit Configurations)", i.jvm_options),
@@ -687,9 +698,7 @@ async function buildJvm(root, ctx) {
         el("button", { class: "btn", title: "tornado-perf command", onclick: async () => {
           const c = await call("profile_command", "jvm", { pid: j.pid, goal: goal.id, tools: await tools(), duration: parseFloat(dur.value) || 30 });
           box.prepend(el("pre", { class: "mono command" }, c.command));
-          const ok = () => toast(`Copied: ${c.command}`, "info");
-          const shown = () => toast("Shown above the list; copy it from there.", "info");
-          if (navigator.clipboard) navigator.clipboard.writeText(c.command).then(ok, shown); else shown(); } }, "Copy as command")) })),
+          copyText(c.command, `Copied: ${c.command}`); } }, "Copy as command")) })),
         [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" },
          { key: "tornado", label: "", render: (j) => (j.tornado ? badge("ready", "TornadoVM") : "") }, { key: "act", label: "" }])
         : el("p", { class: "muted" }, "No running JVMs found."));
@@ -725,14 +734,18 @@ function watchRun(sessionId, container) {
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
     const stopBtn = res.running && s.kind === "trace" ? el("button", { class: "btn primary", title: "Stop the application cleanly and collect what it recorded",
       onclick: () => call("stop_trace", sessionId).then(() => toast("Stopping the application and collecting…", "info")) }, "Stop & collect") : null;
-    head.replaceChildren(el("strong", { style: "overflow-wrap:anywhere" }, s.name), badge(s.status), clock, stopBtn, cancel,
+    const copyLog = el("button", { class: "btn", title: "Copy the whole progress output", onclick: () => copyText(log.textContent, "Output copied") }, "Copy");
+    head.replaceChildren(el("strong", { style: "overflow-wrap:anywhere" }, s.name), badge(s.status), clock, stopBtn, cancel, copyLog,
       !res.running ? el("button", { class: "btn primary", onclick: () => go(
         s.kind === "comparison" ? "compare" : s.kind === "sweep" ? "sweeps" : "sessions", s.id) },
         s.kind === "comparison" ? "Open comparison" : s.kind === "sweep" ? "Open sweep" : "Open session") : null,
       res.children.length ? el("span", { class: "small muted" }, res.children.map((c) => `${c.target.label}: ${c.status}`).join(" · ")) : null);
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
-    log.textContent = (res.log.length ? res.log.join("\n") : "") + (s.message ? `\n${s.message}` : "");
-    if (atBottom) log.scrollTop = log.scrollHeight;
+    const text = (res.log.length ? res.log.join("\n") : "") + (s.message ? `\n${s.message}` : "");
+    if (text !== log.textContent) {  // rewriting unchanged text would drop the user's selection
+      log.textContent = text;
+      if (atBottom) log.scrollTop = log.scrollHeight;
+    }
     if (!res.running) { clearInterval(state.polling); state.polling = null; }
   };
   tick();
@@ -1017,10 +1030,7 @@ async function tryIt(sessionId, kind) {
 function renderAdvice(advice, sessionId) {
   const runs = advice.runs || [];
   const total = runs.reduce((n, r) => n + r.findings.filter((f) => f.severity !== "info").length, 0);
-  const copy = (textValue) => {
-    const done = () => toast("Copied: paste it into TornadoInsight's code transformation or an issue.", "info");
-    if (navigator.clipboard) navigator.clipboard.writeText(textValue).then(done, () => toast("Copy failed."));
-  };
+  const copy = (textValue) => copyText(textValue, "Copied: paste it into TornadoInsight's code transformation or an issue.");
   return el("div", {},
     el("p", { class: "muted" }, total ? `${total} finding(s), most important first. Each one shows the numbers behind it and a concrete fix.`
       : "No bottleneck found by the advisor rules."),

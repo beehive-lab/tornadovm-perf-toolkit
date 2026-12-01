@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from .env.tornado_probe import strip_ansi
 from .adapters import ADAPTERS, Artifact, RunContext
 from .compat import evaluate
 from .discovery import Environment
@@ -427,7 +428,7 @@ def _output_hint(log: Path, lines: int = 4) -> str:
     try:
         with open(log, "rb") as fh:
             fh.seek(max(0, log.stat().st_size - 8000))
-            text = fh.read().decode("utf-8", errors="replace")
+            text = strip_ansi(fh.read().decode("utf-8", errors="replace"))
     except OSError:
         return " See its output log."
     tail = [x.rstrip() for x in text.splitlines() if x.strip() and not x.startswith("[tornado-perf]")][-lines:]
