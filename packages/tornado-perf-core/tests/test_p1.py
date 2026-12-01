@@ -115,6 +115,10 @@ def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])
     assert "transfers-dominate" in found and found["transfers-dominate"].severity == "high"
     assert "first-run-cost" in found
+    first = found["first-run-cost"]
+    # re-running cannot change it (every run is a new JVM that compiles again): no buttons that suggest so
+    assert first.try_it is None and first.next is None
+    assert "plan.execute();" in first.snippet and "every run" in first.explanation
     assert "repeated-transfers" in found  # bytecode log transfers the same objects repeatedly
     assert "single-run" in found
     t = found["transfers-dominate"]

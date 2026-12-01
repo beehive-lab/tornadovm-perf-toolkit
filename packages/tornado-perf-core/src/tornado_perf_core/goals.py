@@ -111,7 +111,7 @@ NEXT_GOAL = {
     "problem-too-small": ("size", "Find the input size where the GPU pays off"),
     "transfers-dominate": ("breakdown", "See every transfer and allocation"),
     "repeated-transfers": ("breakdown", "See the transfers per execution"),
-    "first-run-cost": ("quick", "Measure again with warm-up"),
+    # first-run-cost: no "Run next": it repeats in every run; the fix is in the program
     "plan-rebuilt": ("breakdown", "See where compilation happens"),
     "dispatch-overhead": ("kernels", "Look at the kernels"),
     "wrong-default-device": ("devices", "Compare all devices"),

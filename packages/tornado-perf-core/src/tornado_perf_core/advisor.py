@@ -185,12 +185,24 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 id="first-run-cost", title="First execution is much slower than later ones", severity="medium",
                 impact_share=excess / tg_total if tg_total else None,
                 explanation=f"The first execution takes {first / warm:.0f}x longer than a warm execution: it includes "
-                            "JIT compilation of the kernels and the first data transfers. Short runs are dominated "
-                            "by this one-time cost.",
-                fix="Measure steady state (warm up before timing) and make sure the execution plan is built once "
-                    "and executed many times.",
-                evidence={"first execution": _ms(first), "warm execution (mean)": _ms(warm), "ratio": first / warm},
-                tasks=task_refs, try_it={"kind": "warmup", "description": "Re-run with warm-up launches"}))
+                            "the JIT compilation of the kernels and the first data transfers. This happens in every "
+                            "run of the program (each run is a new JVM that compiles again), so re-running, or "
+                            "warm-up launches of the whole program, do not change it. With few executions, this "
+                            f"one-time cost dominates: here {excess / tg_total:.0%} of the TornadoVM time."
+                            if tg_total else "",
+                fix="In your program: execute the plan once before you start timing (warm-up), then time only the "
+                    "later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost "
+                    "is spread out. To see the steady state of this run now: TornadoPulse → First vs warm.",
+                evidence={"first execution": _ms(first), "warm execution (mean)": _ms(warm), "ratio": first / warm,
+                          "compilation": _ms(totals.get("compile_time", 0.0))},
+                snippet=("TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\n"
+                         "plan.execute();                       // warm-up: compiles the kernels, not timed\n"
+                         "long start = System.nanoTime();\n"
+                         "for (int i = 0; i < iterations; i++) {\n"
+                         "    plan.execute();                   // steady state\n"
+                         "}\n"
+                         "long perExecution = (System.nanoTime() - start) / iterations;"),
+                tasks=task_refs))
 
         # 6. Execution plan rebuilt -----------------------------------------------------------------
         compile_execs = int(pulse.get("compile_executions") or 0)
