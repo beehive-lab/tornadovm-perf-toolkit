@@ -122,3 +122,21 @@ def test_cli_goal_rules(sdk, tmp_path, capsys, monkeypatch):
     assert out["diff"]["against"] == "baseline" and out["diff"]["before"] == sid
     main([*base, "goals"])
     assert len(json.loads(capsys.readouterr().out)["goals"]) == len(GOALS)
+
+
+def test_goal_availability_on_a_mac_and_with_nvidia():
+    from types import SimpleNamespace
+    from tornado_perf_core.goals import availability
+    from tornado_perf_core.models import JAVA_BASELINE, Target
+    metal = Target(backend="metal", vendor="apple", device_type="gpu", name="Apple M4 Pro", device_id="0:0")
+    mac = SimpleNamespace(targets=[metal, JAVA_BASELINE], tools={},
+                          hardware=SimpleNamespace(os="macos", cpu_vendor="apple"))
+    assert availability("energy", mac)["available"] is False
+    assert "Apple Metal" in availability("energy", mac)["note"]
+    assert "Generated kernel code only" in availability("kernels", mac)["note"]
+    assert availability("quick", mac) == {"available": True, "note": ""}
+    assert "compared with plain Java" in availability("devices", mac)["note"]
+    ptx = Target(backend="ptx", vendor="nvidia", device_type="gpu", name="RTX 4090", device_id="0:0")
+    rog = SimpleNamespace(targets=[ptx, JAVA_BASELINE], tools={},
+                          hardware=SimpleNamespace(os="linux", cpu_vendor="amd"))
+    assert availability("energy", rog)["available"] is True

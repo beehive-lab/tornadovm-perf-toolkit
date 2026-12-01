@@ -467,13 +467,20 @@ class TornadoVisualizer:
         return fig
 
     def summary_metrics(self) -> Dict[str, int]:
-        """Headline counts: task graphs, dependency edges and bytecode operations."""
+        """Headline counts. The log has one block of bytecodes per task-graph *execution*: a task
+        graph run 5 times is 5 executions of 1 task graph, its task launched 5 times."""
+        executions = len(self.task_graphs)
+        operations = sum(len(g.operations) for g in self.task_graphs)
+        tasks = {t for g in self.task_graphs for t in g.tasks if not t.endswith("_main")}
         return {
-            "graphs": len(self.task_graphs),
-            "dependencies": sum(len(g.dependencies) for g in self.task_graphs),
-            "operations": sum(len(g.operations) for g in self.task_graphs),
-            "tasks": sum(len(g.tasks) for g in self.task_graphs),
+            "task graphs": len({g.graph_id for g in self.task_graphs}),
+            "executions": executions,
+            "tasks": len(tasks),
+            "kernel launches": sum(1 for g in self.task_graphs for op in g.operations if op.operation == "LAUNCH"),
+            "operations": operations,
+            "operations per execution": round(operations / executions) if executions else 0,
             "objects": len(self.memory_objects),
+            "dependencies": sum(len(g.dependencies) for g in self.task_graphs),
         }
     
     def visualize_memory_timeline_interactive(self) -> go.Figure:

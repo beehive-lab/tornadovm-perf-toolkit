@@ -71,7 +71,7 @@ def test_trace_program(env, runner):
     assert session.target["key"] == "ptx:2:0"  # detected from the profiler (PTX before OpenCL)
     pulse = session.summaries["tornado-profiler"]
     assert pulse["metrics"]["kernel_time"] == 500_000 and pulse["executions"] == 5
-    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 15
+    assert session.summaries["tornado-bytecodes"]["metrics"]["executions"] == 15
     assert session.summaries["tornado-kernels"]["metrics"]["kernels"] == 5
     assert "transfers-dominate" in {f.id for f in advise(session, runner.store)}
     log = (runner.store.path(session.id) / "pass-1" / "stdout.log").read_text(encoding="utf-8")
@@ -143,7 +143,7 @@ def test_collect_variant(env, runner):
                        env={**__import__("os").environ, "JAVA_TOOL_OPTIONS": how["jvm_options"]})
     done = finish_collect(runner, env, session.id)
     assert done.status == COMPLETED and done.summaries["tornado-profiler"]["executions"] == 3
-    assert done.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 9
+    assert done.summaries["tornado-bytecodes"]["metrics"]["executions"] == 9
     with pytest.raises(ValueError):
         finish_collect(runner, env, session.id)  # already collected
 

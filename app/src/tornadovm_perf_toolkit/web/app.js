@@ -491,7 +491,7 @@ async function viewProfile(arg) {
   const render = () => {
     saveJSON(`profileKind:${stage}`, p.kind);
     const available = goals.filter((g) => g.targets.includes(p.kind) && (stage === "java" ? g.id === "java" : g.id !== "java"));
-    if (!available.some((g) => g.id === p.goal)) p.goal = S.goal;
+    if (!available.some((g) => g.id === p.goal && g.available !== false)) p.goal = S.goal;
     if (p.kind === "jvm") p.host = "";
     const where = p.kind === "jvm" ? el("span", { class: "small muted" }, "This machine (attach works locally)")
       : segmented([["", "This machine"], ...hosts.map((h) => [h, `GPU server · ${h}`])], p.host, (v) => { p.host = v; render(); });
@@ -504,9 +504,14 @@ async function viewProfile(arg) {
               ? badge("ready") : el("span", { class: "muted" }, "(not installed: JFR only; see Setup → System)")))))
       : el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Goal"),
           el("div", { class: "goal-grid" }, available.map((g) => el("button", {
-            class: `goal ${g.id === p.goal ? "active" : ""}`, onclick: () => { p.goal = g.id; render(); } },
-            el("strong", {}, g.name), el("span", { class: "small" }, g.question)))),
-          el("p", { class: "small muted" }, ctx.goalInfo.description)));
+            class: `goal ${g.id === p.goal ? "active" : ""} ${g.available === false ? "unavailable" : ""}`,
+            title: g.note || null, disabled: g.available === false,
+            onclick: () => { p.goal = g.id; render(); } },
+            el("strong", {}, g.name), el("span", { class: "small" }, g.available === false ? "Not on this machine" : g.question)))),
+          el("p", { class: "small muted" }, ctx.goalInfo.description),
+          ctx.goalInfo.note ? el("p", { class: "small", style: "margin-top:-4px" }, ctx.goalInfo.note) : null,
+          available.some((g) => g.available === false) ? el("p", { class: "small muted" },
+            available.filter((g) => g.available === false).map((g) => `${g.name}: ${g.note}`).join(" ")) : null));
     header.replaceChildren(
       el("div", { class: "step" }, el("span", { class: "step-n" }, "1"), el("div", {}, el("h3", {}, "What"),
         segmented(KINDS.filter((k) => S.kinds.includes(k.id)).map((k) => [k.id, k.name, k.line]), p.kind, (v) => { p.kind = v; render(); }),

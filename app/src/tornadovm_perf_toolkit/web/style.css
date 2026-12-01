@@ -189,3 +189,4 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .stage-card ul { margin: 4px 0; padding-left: 18px; }
 .stage-card:hover, .stage-card:focus-visible { border-color: var(--accent); outline: none; }
 .recording-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.goal.unavailable { opacity: .5; cursor: not-allowed; }

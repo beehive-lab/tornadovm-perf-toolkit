@@ -80,7 +80,7 @@ def test_run_session_with_profiler_and_bytecodes(env, store):
     pulse = session.summaries["tornado-profiler"]
     assert pulse["metrics"]["kernel_time"] == pytest.approx(5 * 600_000 * 0.4)
     assert pulse["kernels"][0]["method"] == "demo.MatMul.matrixMultiplication"
-    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 6  # 3 task graphs x 2 executions
+    assert session.summaries["tornado-bytecodes"]["metrics"]["executions"] == 6  # 3 task graphs x 2 executions
     assert {a["kind"] for a in session.artifacts} >= {"profile", "bytecodes", "log"}
 
 
@@ -134,7 +134,7 @@ def test_import_and_export(store, tmp_path):
     session = store.import_file(PULSE_EXAMPLE)
     assert session.summaries["tornado-profiler"]["metrics"]["kernel_time"] > 0
     session = store.import_file(DATA / "bytecodes.txt", session_id=session.id)
-    assert session.summaries["tornado-bytecodes"]["metrics"]["graphs"] == 3
+    assert session.summaries["tornado-bytecodes"]["metrics"]["executions"] == 3
     archive = store.export_zip(session.id, tmp_path / "s.zip")
     other = SessionStore(tmp_path / "other")
     assert other.import_zip(archive).id == session.id
