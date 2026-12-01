@@ -40,7 +40,7 @@ class NsightSystemsAdapter(ProfilerAdapter):
     gui = "nsys-ui"
 
     def wrap(self, ctx: RunContext, command: list[str]) -> list[str]:
-        trace = "cuda,nvtx,osrt" if ctx.target.backend == "ptx" else "osrt"
+        trace = "cuda,nvtx,osrt" if ctx.target.backend in ("ptx", "cuda") else "osrt"
         return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "-t",
                 ctx.opt(self.id, "trace", trace), "-o", str(ctx.run_dir / "nsys"), *command]
 
