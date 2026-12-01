@@ -59,12 +59,10 @@ class TornadoBytecodesAdapter(ProfilerAdapter):
 
     def collect(self, ctx: RunContext) -> list[Artifact]:
         # Trace writes them to bytecodes.log; the tornado launcher prints them (saved as stdout.log).
-        dumped = ctx.run_dir / "bytecodes.log"
-        if dumped.is_file() and "bytecodes" in dumped.read_text(encoding="utf-8", errors="replace")[:100_000].lower():
-            return [Artifact(self.id, "bytecodes", ctx.rel(dumped), "TornadoVM bytecode log")]
-        stdout = ctx.run_dir / "stdout.log"
-        if stdout.is_file() and "Interpreter instance running bytecodes" in stdout.read_text(encoding="utf-8", errors="replace"):
-            return [Artifact(self.id, "bytecodes", ctx.rel(stdout), "TornadoVM bytecode log")]
+        for name in ("bytecodes.log", "stdout.log"):
+            path = ctx.run_dir / name
+            if path.is_file() and has_bytecodes(path.read_text(encoding="utf-8", errors="replace")):
+                return [Artifact(self.id, "bytecodes", ctx.rel(path), "TornadoVM bytecode log")]
         return []
 
     def summarize(self, session_dir: Path, artifacts: list[Artifact]) -> dict:
@@ -129,3 +127,13 @@ class TornadoKernelsAdapter(ProfilerAdapter):
         fp64 = [ln.strip() for ln in lines if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
         return {"metrics": {"kernels": len(_KERNEL_MARKERS.findall(text)), "fp64_lines": len(fp64)},
                 "fp64": bool(fp64), "fp64_examples": fp64[:5]}
+
+
+_BYTECODE_HEADER = re.compile(r"running\s+bytecodes\s+for", re.IGNORECASE)
+
+
+def has_bytecodes(text: str) -> bool:
+    """A TornadoVM bytecode log, also with terminal colour codes in it (some builds print them)."""
+    from ..env.tornado_probe import strip_ansi
+    text = strip_ansi(text)
+    return bool(_BYTECODE_HEADER.search(text)) and re.search(r"bc:\s+END", text) is not None

@@ -592,7 +592,14 @@ class Api:
     def viz_view(self, path: str = "", session_id: str = "", theme: str = "light") -> dict:
         path = path or self._session_file(session_id, "bytecodes")
         if path not in self._viz:
-            self._viz[path] = load_log(Path(path).read_text(encoding="utf-8", errors="replace"))
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+            viz = load_log(text)
+            if not viz.task_graphs:
+                sample = [ln for ln in strip_ansi(text).splitlines() if "bc:" in ln or "bytecode" in ln.lower()][:3]
+                raise ValueError(f"No TornadoVM bytecode sections were found in {Path(path).name}. "
+                                 + ("Lines that look like bytecodes: " + " | ".join(sample) if sample
+                                    else "The file has no bytecode lines (bc: ...)."))
+            self._viz[path] = viz
         viz = self._viz[path]
         figs = {k: _fig(v, theme) for k, v in viz_figures(viz).items()}
         return {"path": path, "metrics": viz.summary_metrics(), "figures": figs, "help": MEMORY_TIMELINE_HELP,

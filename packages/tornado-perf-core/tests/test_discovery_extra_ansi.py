@@ -20,3 +20,11 @@ def test_colour_codes_are_removed_from_devices():
 
 def test_strip_ansi():
     assert strip_ansi("\x1b[1;32mOK\x1b[0m done") == "OK done"
+
+
+def test_bytecode_detection_with_colours():
+    from tornado_perf_core.adapters.tornado_native import has_bytecodes
+    text = "\x1b[1mInterpreter instance running bytecodes for:\x1b[0m METAL -- Apple M4 Pro Running in thread: main\n" \
+           "\x1b[32mbc:\x1b[0m  LAUNCH task s0.t0 - mxm on METAL\n\x1b[32mbc:\x1b[0m  END\n"
+    assert has_bytecodes(text)
+    assert not has_bytecodes("plain application output\n")

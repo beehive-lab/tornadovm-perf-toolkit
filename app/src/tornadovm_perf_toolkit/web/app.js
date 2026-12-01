@@ -901,7 +901,8 @@ async function showSession(id, container) {
       [el("dt", {}, k), el("dd", {}, k.endsWith("_time") ? fmtNs(v) : fmt(v, 0))])),
     el("div", { class: "row", style: "margin:12px 0" },
       el("button", { class: "btn", onclick: () => go("pulse", { session: id }) }, "Open in TornadoPulse"),
-      sum["tornado-bytecodes"] ? el("button", { class: "btn", onclick: () => go("viz", { session: id }) }, "Open in TornadoViz") : null),
+      s.artifacts.some((a) => a.kind === "bytecodes") ? el("button", { class: "btn", onclick: () => go("viz", { session: id }) }, "Open in TornadoViz")
+        : sum["tornado-bytecodes"] ? el("span", { class: "small muted" }, (sum["tornado-bytecodes"].notes || []).join(" ") || "No bytecode log was recognized.") : null),
     table(sum["tornado-profiler"].kernels, [{ key: "name", label: "Task" }, { key: "method", label: "Java method" },
       { key: "device", label: "Device" }, { key: "time_ns", label: "Kernel time", render: (r) => fmtNs(r.time_ns) }])) });
   const host = ["async-profiler", "vtune", "uprof", "perf"].filter((t) => sum[t] && sum[t].hot_methods && sum[t].hot_methods.length);
@@ -1172,7 +1173,9 @@ async function viewViz(arg) {
     if (!src.path && !src.session) { body.replaceChildren(el("div", { class: "empty" },
       "Open a TornadoVM bytecode log (output of a run with --printBytecodes).")); return; }
     body.replaceChildren(el("div", { class: "loading" }, "Analyzing…"));
-    const r = await call("viz_view", src.path || "", src.session || "", theme());
+    let r;
+    try { r = await call("viz_view", src.path || "", src.session || "", theme()); } catch (e) {
+      body.replaceChildren(el("div", { class: "empty" }, `Could not open the bytecode log: ${e.message}`)); src.session = ""; return; }
     src.path = r.path; src.session = "";
     body.replaceChildren(
       el("p", { class: "small muted mono" }, r.path),

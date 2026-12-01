@@ -91,8 +91,13 @@ MEMORY_TIMELINE_HELP = (
 )
 
 
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
 def load_log(log_content: str) -> "TornadoVisualizer":
-    """Parse a TornadoVM bytecode log (``--printBytecodes`` output) and return the analysis."""
+    """Parse a TornadoVM bytecode log (``--printBytecodes`` output) and return the analysis.
+    Terminal colour codes (printed by some TornadoVM builds) are ignored."""
+    log_content = ANSI.sub("", log_content)
     visualizer = TornadoVisualizer()
     visualizer.parse_log(log_content)
     return visualizer
@@ -110,8 +115,8 @@ class TornadoVisualizer:
     def parse_log(self, log_content: str) -> None:
         """Parse the TornadoVM bytecode log and extract task graphs"""
         # Split the log into sections for each task graph
-        pattern = r"Interpreter instance running bytecodes for:(.*?)bc:\s+END"
-        graph_sections = re.findall(pattern, log_content, re.DOTALL)
+        pattern = r"Interpreter instance running bytecodes for\s*:?(.*?)bc:\s+END"
+        graph_sections = re.findall(pattern, log_content, re.DOTALL | re.IGNORECASE)
         
         for i, section in enumerate(graph_sections):
             graph_name = f"TaskGraph_{i}"
