@@ -587,39 +587,64 @@ async function buildCode(root, ctx) {
     const r = await call("create_project", r0.path);
     state.projectId = r.project.id; state.runConfig = null; rerender();
   };
-  const projectRow = el("div", {},
-    el("div", { class: "with-btn" }, pick,
-      el("button", { class: "btn", onclick: () => createFrom("folder") }, "From folder…"),
-      el("button", { class: "btn", onclick: () => createFrom("file") }, "From JAR…"),
-      el("button", { class: "btn", title: "Run a single Java class: a .java file (compiled for you, with the other .java files of its folder) or a .class file",
-        onclick: async () => { const r = await call("choose_path", "file"); if (!r.path) return;
-          state.projectId = ""; Object.assign(cfg, { mode: "file", java_file: r.path, project: "",
-            name: r.path.split(/[\\/]/).pop().replace(/\.(java|class)$/, "") });
-          save(); rerender(); } }, "Java file…"),
-      ctx.stage === "java" ? null : el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
-        state.projectId = r.project.id; state.runConfig = null; rerender(); } }, "MatMul example")),
-    project ? el("div", { class: "small muted", style: "margin-top:6px" },
-      `${project.source} project${project.folder ? " · " + project.folder : ""}`,
-      project.notes.length ? el("ul", {}, project.notes.map((n) => el("li", {}, n))) : null,
-      el("div", { class: "row", style: "margin-top:6px" },
-        el("button", { class: "btn", onclick: () => go("sessions", { project: project.id }) }, "History"),
-        el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this project? Its sessions are kept.")) {
-          await call("delete_project", project.id); state.projectId = ""; state.runConfig = null; rerender(); } } }, "Delete project"))) : null);
+  void createFrom;
+  const savedRow = el("div", { class: "with-btn" }, pick,
+    project ? el("button", { class: "btn", onclick: () => go("sessions", { project: project.id }) }, "History") : null,
+    project ? el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this project? Its sessions are kept.")) {
+      await call("delete_project", project.id); state.projectId = ""; state.runConfig = null; rerender(); } } }, "Delete") : null);
+
+  // Program: the one required field. A .java/.class file, a JAR, or a folder (Maven/Gradle project
+  // or compiled classes); the toolkit works out the rest.
+  const programValue = () => (project ? project.folder || project.name : cfg.mode === "file" ? cfg.java_file
+    : cfg.mode === "jar" || cfg.mode === "jmh" ? cfg.jar : cfg.mode === "classpath" ? cfg.classpath
+      : cfg.mode === "module" ? cfg.module : cfg.command) || "";
+  const useProgram = async (path) => {
+    path = (path || "").trim();
+    if (!path) return;
+    const base = path.split(/[\\/]/).pop();
+    if (/\.(java|class)$/i.test(path)) {
+      state.projectId = "";
+      Object.assign(cfg, { mode: "file", java_file: path, project: "", name: base.replace(/\.(java|class)$/i, "") });
+    } else {
+      toast("Reading it (a Maven/Gradle project may take a moment)…", "info");
+      try {
+        const r = await call("create_project", path);
+        state.projectId = r.project.id; state.runConfig = null;
+      } catch (e) { return; }
+    }
+    save(); rerender();
+  };
+  const programInput = el("input", { type: "text", value: programValue(),
+    placeholder: "a .java or .class file, a JAR, or a Maven/Gradle project folder" });
+  programInput.addEventListener("change", () => useProgram(programInput.value));
+  const programRow = el("div", { class: "with-btn" }, programInput,
+    el("button", { class: "btn", title: "A .java or .class file, or a JAR", onclick: async () => {
+      const r = await call("choose_path", "file"); if (r.path) useProgram(r.path); } }, "File…"),
+    el("button", { class: "btn", title: "A Maven/Gradle project, or a folder of compiled classes", onclick: async () => {
+      const r = await call("choose_path", "folder"); if (r.path) useProgram(r.path); } }, "Folder…"),
+    javaStage ? null : el("button", { class: "btn", title: "TornadoVM's matrix multiplication, ready to run", onclick: async () => {
+      const r = await call("create_example_project"); state.projectId = r.project.id; state.runConfig = null; rerender(); } }, "MatMul example"));
+  const what = project ? `${project.source[0].toUpperCase()}${project.source.slice(1)} project${project.folder ? " · " + project.folder : ""}`
+    : cfg.mode === "file" && /\.java$/i.test(cfg.java_file) ? "Java source: compiled for you, with the other .java files of its folder (the package is handled)."
+    : cfg.mode === "file" ? "Compiled class: its classpath root is found from its package."
+    : cfg.mode === "jar" && cfg.jar ? "JAR: started with java -jar (main class from its manifest)."
+    : cfg.mode === "jmh" ? "JMH benchmarks (see Advanced)."
+    : cfg.mode === "module" || cfg.mode === "command" ? `Launch mode ${cfg.mode} (see Advanced).`
+    : cfg.classpath ? "Compiled classes on a classpath: give the main class." : "Choose what to run.";
+  const programHelp = el("div", { class: "small muted", style: "margin:-4px 0 8px" }, what,
+    project && project.notes.length ? el("ul", {}, project.notes.map((n) => el("li", {}, n))) : null);
+  const needsMain = cfg.mode === "classpath" && (cfg.classpath || project || cfg.main_class);
 
   // application
+  const mainField = () => (project && project.main_classes.length > 1 ? (() => {
+    const sel = el("select", {}, project.main_classes.map((c) => el("option", { value: c, selected: c === cfg.main_class }, c)));
+    sel.addEventListener("change", () => { cfg.main_class = sel.value; save(); }); return sel; })() : text("main_class", "com.example.Main"));
   const modeFields = el("div");
   const renderMode = () => {
     const m = cfg.mode;
-    const mainSel = project && project.main_classes.length > 1 ? (() => {
-      const sel = el("select", {}, project.main_classes.map((c) => el("option", { value: c, selected: c === cfg.main_class }, c)));
-      sel.addEventListener("change", () => { cfg.main_class = sel.value; save(); }); return sel; })() : text("main_class", "com.example.Main");
     modeFields.replaceChildren(
-      m === "file" ? el("div", {}, field("Java file", pathInput(cfg.java_file, "file", (v) => { cfg.java_file = v; save(); }),
-          ".java: compiled for you with the other .java files of its folder (package handled). .class: the classpath root is found from its package."),
-        field("Extra classpath (optional)", text("classpath", "libraries the class needs, e.g. lib/*"))) : null,
-      m === "classpath" ? el("div", { class: "form-grid" },
-        field("Classpath", text("classpath", "app.jar:lib/*"), "The folder with the package folders (e.g. target/classes), or JARs"),
-        field("Main class", mainSel, "Full name, e.g. com.example.matmul.MatrixMultiplication")) : null,
+      m === "file" ? field("Extra classpath", text("classpath", "libraries the class needs, e.g. lib/*")) : null,
+      m === "classpath" ? field("Classpath", text("classpath", "app.jar:lib/*"), "The folder with the package folders (e.g. target/classes), or JARs") : null,
       m === "jar" ? field("JAR file", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })) : null,
       m === "module" ? field("Module/main class", text("module", "tornado.examples/uk.ac...MatrixMultiplication2D")) : null,
       m === "command" ? field("Command", text("command", "./run.sh {tornado_flags} --device {device}"),
@@ -725,16 +750,19 @@ async function buildCode(root, ctx) {
         multi ? el("p", { class: "small muted" }, "Plain Java is the baseline for the speedup.") : null),
       goal.id === "custom" ? el("div", { class: "card", style: "margin-top:12px" }, toolBox) : null),
     el("div", { class: "card" },
-      field("Project", projectRow),
-      cfg.mode !== "classpath" && cfg.mode !== "file" ? el("p", { class: "small muted" }, `Launch mode: ${cfg.mode} (see Advanced)`) : null,
-      modeFields,
-      field("Application arguments", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"), javaStage ? null : "Use {device} to pass the device id"),
+      el("p", { class: "small muted", style: "margin:0 0 8px;text-align:right" }, "* required"),
+      field("Program *", programRow), programHelp,
+      needsMain ? field("Main class *", mainField(), "Full name, e.g. com.example.matmul.MatrixMultiplication") : null,
+      field(goal.mode === "sweep" ? "Arguments *" : "Arguments (optional)", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"),
+        javaStage ? null : "Use {device} to pass the device id"),
       sweepEssentials,
-      javaStage ? null : field("Tasks to place on the device", taskBox),
-      el("div", { class: "form-grid" }, field("Measured repetitions", num("repetitions", 1), "Median wall time; 3–5 shows the noise"),
-        field("Name", text("name"))),
-      el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
+      javaStage ? null : field("Tasks to place on the device (optional)", taskBox),
+      el("details", { class: "advanced" }, el("summary", {}, "Advanced (all optional)"),
+        field("Saved project", savedRow, "Projects keep a history; created when you choose a JAR or a folder"),
         el("div", { class: "form-grid" }, field("Launch mode", mode), javaStage ? null : field("Start with", launcher)),
+        modeFields,
+        el("div", { class: "form-grid" }, field("Measured repetitions", num("repetitions", 1), "Median wall time; 3–5 shows the noise"),
+          field("Name", text("name"))),
         el("div", { class: "form-grid" }, field("Argument style", argsStyle), field("Warm-up launches", num("warmup_runs", 0))),
         field("JVM options", list("jvm_options", "-Xmx8g")),
         javaStage ? null : field("Plain Java extra arguments", list("baseline_args", "--sequential")),

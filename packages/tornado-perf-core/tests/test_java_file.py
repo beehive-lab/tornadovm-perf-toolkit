@@ -101,3 +101,11 @@ def test_cli_accepts_a_java_file(source, tmp_path, capsys, monkeypatch):
     data = json.loads(capsys.readouterr().out)
     assert code == 0, data
     assert data["session"]["config"]["java_file"] == str(source)
+
+
+def test_tornadovm_source_in_java_profiling_is_explained(source, env):
+    source.write_text(MAIN.replace("public class", "import uk.ac.manchester.tornado.api.TaskGraph;\n\npublic class"))
+    with pytest.raises(ValueError, match="uses TornadoVM .*2 · TornadoVM profiling"):
+        prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
+    with pytest.raises(ValueError, match="no TornadoVM SDK"):
+        prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="tornado"), env)
