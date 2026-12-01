@@ -52,6 +52,9 @@ MAX_BOUNDARY_LINES = 500
 MAX_BOUNDARY_LABELS = 50
 
 
+LABELS_SHOWN = 8
+
+
 def add_vlines(fig, lines, dash, color, font_size, position, what):
     """Adds vertical lines with labels in one layout update.
 
@@ -69,12 +72,22 @@ def add_vlines(fig, lines, dash, color, font_size, position, what):
     top = position == "top"
     shapes = [dict(type="line", xref="x", yref="paper", x0=x, x1=x, y0=0, y1=1,
                    line=dict(dash=dash, color=color, width=2)) for x, _ in lines]
+    # Every boundary gets its line; at most LABELS_SHOWN evenly spaced ones get a name, so
+    # names do not pile up (an LLM runs dozens of task graphs per token). The colour follows
+    # the chart theme (light or dark).
+    step = max(1, -(-len(lines) // LABELS_SHOWN))
     annotations = [dict(x=x, xref="x", y=1 if top else 0, yref="paper", text=text,
-                        showarrow=False, yanchor="bottom" if top else "top",
-                        textangle=-15, font=dict(size=font_size, color="white"))
-                   for x, text in lines] if note is None else []
+                        showarrow=False, yanchor="bottom" if top else "top", xanchor="left",
+                        textangle=-35, font=dict(size=font_size))
+                   for i, (x, text) in enumerate(lines) if i % step == 0] if note is None else []
     fig.update_layout(shapes=list(fig.layout.shapes) + shapes,
                       annotations=list(fig.layout.annotations) + annotations)
+    if annotations:  # room for the slanted names, above the plot (under the title) or below it
+        margin = fig.layout.margin
+        if top:
+            fig.update_layout(margin=dict(t=max(margin.t or 0, 130)), title=dict(y=0.98, yanchor="top"))
+        else:
+            fig.update_layout(margin=dict(b=max(margin.b or 0, 110)))
     return note
 
 

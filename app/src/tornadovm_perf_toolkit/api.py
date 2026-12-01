@@ -50,10 +50,13 @@ CHART_THEME = {
 
 def _fig(fig: go.Figure, theme: str) -> dict:
     t = CHART_THEME["dark" if theme == "dark" else "light"]
+    own = fig.layout.margin  # a chart that needs more room (e.g. slanted labels) keeps it
+    margin = {side: max(getattr(own, side) or 0, default)
+              for side, default in (("l", 50), ("r", 20), ("t", 50), ("b", 50))}
     fig.update_layout(template="plotly_dark" if theme == "dark" else "plotly_white",
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=CHART_COLORWAY,
                       font=dict(family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color=t["text"]),
-                      margin=dict(l=50, r=20, t=50, b=50), autosize=True)
+                      margin=margin, autosize=True)
     fig.update_xaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
     fig.update_yaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
     fig.layout.width = fig.layout.height = None
@@ -384,14 +387,19 @@ class Api:
                             hovertemplate=f"{unit} %{{x}}: %{{y:.3f}} ms<extra>{label}</extra>")
             fig.add_bar(x=x, y=[o / 1e6 for o in other], name="Other TornadoVM",
                         hovertemplate=f"{unit} %{{x}}: %{{y:.3f}} ms<extra>Other</extra>")
+            # phase sections: a dotted line where a phase starts, its name centred above it
             phases = [s["phase"] for s in steps]
-            for i, phase in enumerate(phases):
-                if i == 0 or phase != phases[i - 1]:
-                    fig.add_vline(x=i - 0.5, line_dash="dot", line_width=1,
-                                  annotation_text=phase, annotation_position="top left")
-            fig.update_layout(barmode="stack", title=f"Device time per {unit} (ms)", xaxis_title=unit,
-                              yaxis_title="ms", yaxis_type="log" if max(s["time_ns"] for s in steps) >
-                              50 * (sorted(s["time_ns"] for s in steps)[len(steps) // 2] or 1) else "linear")
+            starts = [i for i, p in enumerate(phases) if i == 0 or p != phases[i - 1]] + [len(phases)]
+            for a, b in zip(starts, starts[1:]):
+                if a:
+                    fig.add_vline(x=a - 0.5, line_dash="dot", line_width=1)
+                fig.add_annotation(x=(a + b - 1) / 2, y=1.04, yref="paper", text=phases[a], showarrow=False,
+                                   font=dict(size=12))
+            times = sorted(s["time_ns"] for s in steps)
+            log = times[-1] > 10 * (times[len(times) // 2] or 1)  # e.g. the first token compiles
+            fig.update_layout(barmode="stack", title=f"Device time per {unit} (ms)" + (", log scale" if log else ""),
+                              xaxis_title=unit, yaxis_title="ms", yaxis_type="log" if log else "linear",
+                              margin=dict(t=70))
             figures["steps"] = _fig(fig, theme)
         return {"app": app, "session": {"id": session.id, "name": session.name, "status": session.status,
                                         "target": session.target, "message": session.message,

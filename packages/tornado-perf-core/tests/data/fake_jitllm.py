@@ -24,6 +24,7 @@ assert args[0] == "run" and Path(args[args.index("-m") + 1]).is_file(), "needs: 
 tokens = int(args[args.index("--max-new-tokens") + 1])
 prompt = args[args.index("--prompt") + 1]
 executions = []
+on_device: set[str] = set()
 
 
 def run(graph, time_ns):
@@ -32,10 +33,26 @@ def run(graph, time_ns):
                                f"{graph}.t0": {"BACKEND": "METAL", "METHOD": f"demo.{graph}", "DEVICE_ID": "0:0",
                                                "DEVICE": "Apple M4 Pro", "TASK_KERNEL_TIME": str(time_ns // 2)}}})
     if "--print-bytecodes" in args:
-        print(f"\x1b[1mInterpreter instance running bytecodes for:\x1b[0m METAL -- Apple M4 Pro Running in thread: main\n"
-              f"\x1b[32mbc:\x1b[0m  ALLOC uk.ac.manchester.tornado.api.types.arrays.FloatArray@1a2b on METAL -- Apple M4 Pro , size=1024, batchSize=0\n"
-              f"\x1b[32mbc:\x1b[0m  LAUNCH  task {graph}.t0 - run on METAL -- Apple M4 Pro, numThreadBatch=0, offset=0 [event list=0]\n"
-              f"\x1b[32mbc:\x1b[0m  END\n", flush=True)
+        dev = "METAL -- Apple M4 Pro"
+        fa = "uk.ac.manchester.tornado.api.types.arrays.FloatArray"
+        bc = lambda text: f"\x1b[32mbc:\x1b[0m  {text}\n"  # noqa: E731 - coloured like TornadoVM 8.2
+        weights = {"activationUpdate": "a001", "layer_0": "b001", "layer_1": "b002", "logits": "c001"}.get(graph, "d001")
+        # weights: allocated and copied once, then reused on the device (as TornadoVM does)
+        ops = ([f"ALLOC {fa}@{weights} on  {dev} , size={64 << 20}, batchSize=0",
+                f"TRANSFER_HOST_TO_DEVICE_ONCE  [Object Hash Code=0x{weights}] {fa}@{weights} on  {dev} , "
+                f"size={64 << 20}, batchSize=0, offset=0 [event list=-1]"] if weights not in on_device
+               else [f"ON_DEVICE_BUFFER [0x{weights}] {fa}@{weights} on  {dev} "])
+        on_device.add(weights)
+        ops += [
+            f"ALLOC {fa}@e001 on  {dev} , size=16384, batchSize=0",
+            f"TRANSFER_HOST_TO_DEVICE_ALWAYS  [0xe001] {fa}@e001 on  {dev} , size=16384, batchSize=0, offset=0 [event list=-1]",
+            f"LAUNCH  task {graph}.t0 - run on {dev}, numThreadBatch=0, offset=0 [event list=0]"]
+        if graph == "logits":
+            ops += [f"ALLOC {fa}@f001 on  {dev} , size=512000, batchSize=0",
+                    f"TRANSFER_DEVICE_TO_HOST_ALWAYS  [0xf001] {fa}@f001 on  {dev} , size=512000, batchSize=0, offset=0 [event list=1]"]
+        ops += [f"DEALLOC [0xe001] {fa}@e001 [Status:  Persisted ] on  {dev} ", "BARRIER  event-list 2", "END"]
+        print(f"\x1b[1mInterpreter instance running bytecodes for:\x1b[0m {dev} Running in thread: main\n"
+              + "".join(bc(o) for o in ops), flush=True)
 
 
 for layer in range(2):
