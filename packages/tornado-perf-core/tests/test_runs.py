@@ -60,8 +60,9 @@ def test_build_command_variants(env):
     cfg = RunConfig(classpath="app.jar", main_class="demo.Main", app_args=["--size", "512", "--dev", "{device}"],
                     device_tasks=["s0.t0"], jvm_options=["-Xmx2g"])
     cmd = build_command(cfg, target, ["tornado"], ["--printBytecodes"], ["-XX:+X"])
-    assert cmd == ["tornado", "--printBytecodes", "--jvm", "-Xmx2g -XX:+X -Ds0.t0.device=2:0", "-cp", "app.jar",
-                   "demo.Main", "--params", "--size 512 --dev 2:0"]
+    # "=" forms: the launcher's argparse would read a value starting with "-" as a missing value
+    assert cmd == ["tornado", "--printBytecodes", "--jvm=-Xmx2g -XX:+X -Ds0.t0.device=2:0", "-cp", "app.jar",
+                   "demo.Main", "--params=--size 512 --dev 2:0"]
     base = build_command(RunConfig(mode="jar", jar="a.jar", baseline_args=["--seq"], args_style="positional"),
                          JAVA_BASELINE, ["tornado"], ["--printBytecodes"], [])
     assert base == ["tornado", "-jar", "a.jar", "--seq"]
