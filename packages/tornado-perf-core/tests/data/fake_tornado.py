@@ -56,7 +56,8 @@ if "--dumpProfiler" in args:
                             "DEVICE_ID": device, "DEVICE": "Fake Device " + device,
                             "POWER_USAGE_mW": str(int(250_000 if scale < 1 else 40_000)),
                             "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
-    out.write_text("\n\n".join(blocks) + "\n")
+    with open(out, "a", encoding="utf-8") as fh:  # TornadoVM appends after every execution
+        fh.write("\n\n".join(blocks) + "\n")
 if "--printBytecodes" in args:
     for _ in range(2):  # two executions of the same task graphs
         print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))

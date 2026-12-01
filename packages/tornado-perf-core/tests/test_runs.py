@@ -198,3 +198,15 @@ def test_classpath_without_spaces_keeps_the_launcher(env, store, tmp_path):
     cfg = RunConfig(classpath=str(tmp_path / "classes"), main_class="MatMul")
     session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
     assert "--dumpProfiler" in session.passes[0]["command"]
+
+
+def test_repetitions_summarize_one_launch(env, store):
+    """TornadoVM appends to the profile after every execution: with repetitions, the summary must
+    describe one launch, like the wall time, not the sum of all launches."""
+    cfg = RunConfig(classpath="app.jar", main_class="demo.Main", repetitions=3, warmup_runs=1)
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    assert session.status == COMPLETED and len(session.passes[0]["wall_times"]) == 3
+    assert session.summaries["tornado-profiler"]["executions"] == 5  # one launch of the fake app
+    folder = store.path(session.id) / "pass-1"
+    assert sorted(p.name for p in folder.glob("profile*.json")) == [
+        "profile.json", "profile.launch-1.json", "profile.launch-2.json", "profile.launch-3.json"]
