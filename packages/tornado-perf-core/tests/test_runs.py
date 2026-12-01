@@ -210,3 +210,20 @@ def test_repetitions_summarize_one_launch(env, store):
     folder = store.path(session.id) / "pass-1"
     assert sorted(p.name for p in folder.glob("profile*.json")) == [
         "profile.json", "profile.launch-1.json", "profile.launch-2.json", "profile.launch-3.json"]
+
+
+def test_plain_launcher_runs_java_without_tornadovm(tmp_path, store, monkeypatch):
+    """Java profiling: an ordinary Java program, no TornadoVM SDK needed."""
+    from tornado_perf_core.models import JAVA_BASELINE
+    monkeypatch.delenv("TORNADO_SDK", raising=False)
+    fake_java = tmp_path / "java"
+    fake_java.write_text("#!/bin/sh\necho \"java $*\"\n")
+    fake_java.chmod(0o755)
+    env = discover(Settings())
+    env.jdk.java = str(fake_java)
+    cfg = RunConfig(classpath="app.jar", main_class="demo.Main", app_args=["7"], launcher="plain")
+    command = build_command(cfg, JAVA_BASELINE, [], ["--dumpProfiler", "x"], ["-Xmx1g"], env.jdk.java, ["-Dtornado=1"])
+    assert command == [str(fake_java), "-Xmx1g", "-cp", "app.jar", "demo.Main", "7"]
+    with pytest.raises(ValueError, match="plain-Java target"):
+        build_command(cfg, env.target("ptx:2:0") or JAVA_BASELINE.__class__(backend="ptx", vendor="nvidia",
+                      device_type="gpu", name="x"), [], [], [], env.jdk.java)

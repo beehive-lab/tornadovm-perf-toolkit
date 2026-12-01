@@ -123,4 +123,5 @@ NEXT_GOAL = {
     "gc-pressure": ("java", "Look at the Java side"),
     "idle-recording": ("java", "Record again while the app is busy"),
     "energy": ("energy", "Compare energy on all devices"),
+    "acceleration-candidate": ("quick", "After porting: profile the TornadoVM version"),
 }

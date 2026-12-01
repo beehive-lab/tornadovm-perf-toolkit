@@ -75,11 +75,17 @@ def page(api, tmp_path):
         browser.close()
 
 
+NAV_VIEWS = {"Java profiling": "java", "TornadoVM profiling": "tornado"}
+
+
 def nav(page, label):
-    page.locator(f"#nav button:text-is('{label}')").click()
+    if label in NAV_VIEWS:  # these buttons also show the stage number
+        page.locator(f"#nav button[data-view='{NAV_VIEWS[label]}']").click()
+    else:
+        page.locator(f"#nav button:text-is('{label}')").click()
 
 
-HOME = "What do you want to profile?"
+HOME = "Profile, accelerate, profile again"
 
 
 def to_system(page):
@@ -89,11 +95,13 @@ def to_system(page):
 
 
 def new_profile(page, kind, goal):
-    """New profile → What (kind) → Goal."""
-    nav(page, "New profile")
+    """1 · Java profiling (goal 'Java side') or 2 · TornadoVM profiling → What (kind) → Goal."""
+    java = goal == "Java side"
+    nav(page, "Java profiling" if java else "TornadoVM profiling")
     page.locator(f".segmented button:text-is('{kind}')").click()
-    page.locator(".goal", has_text=goal).click()
-    page.locator(".goal.active", has_text=goal).wait_for()
+    if not java:
+        page.locator(".goal", has_text=goal).click()
+        page.locator(".goal.active", has_text=goal).wait_for()
 
 
 def test_system_view(page):
@@ -177,10 +185,10 @@ def test_deep_link_opens_imported_session(page, api):
 
 def test_home_example_project_findings_baseline_and_rerun(page, api):
     page.get_by_text(HOME).wait_for()
-    assert page.locator(".app-card").count() >= 1  # My apps (jitLLM)
-    assert page.locator(".kind-card:not(.app-card)").count() == 4  # Something else
-    page.locator(".kind-card", has_text="Java code").click()
-    page.get_by_text("New profile", exact=True).first.wait_for()
+    assert page.locator(".stage-card").count() == 2  # 1 Java profiling, 2 TornadoVM profiling
+    page.locator(".stage-card", has_text="TornadoVM profiling").click()
+    page.locator(".app-card", has_text="jitLLM").wait_for()  # My apps on the TornadoVM page
+    page.locator(".segmented button:text-is('Java code')").click()
     assert page.locator(".goal.active").inner_text().startswith("Quick check")
     page.get_by_role("button", name="MatMul example").click()
     page.get_by_text("manual project").first.wait_for()
@@ -264,12 +272,13 @@ def test_settings_gpu_servers_and_running_jvm(page, api):
     page.get_by_role("button", name="Save and re-scan").click()
     page.get_by_text("Saved. System re-scanned.").wait_for()
     assert api.get_settings()["settings"]["remote_hosts"] == ["me@gpu-a", "me@gpu-b"]
-    nav(page, "New profile")
+    nav(page, "TornadoVM profiling")
     page.locator(".segmented button:text-is('Java code')").click()
     page.locator(".segmented button:text-is('GPU server · me@gpu-b')").click()
     page.locator(".segmented button.active:text-is('GPU server · me@gpu-b')").wait_for()
     page.get_by_role("button", name="Copy as command").click()
     assert page.locator("pre.command").inner_text().startswith("tornado-perf remote me@gpu-b run")
+    nav(page, "Java profiling")
     page.locator(".segmented button:text-is('A running JVM')").click()
     page.get_by_role("button", name="Find running JVMs").wait_for()  # opened and searching right away
     page.locator("text=/No running JVMs found|PID|jcmd not found/").first.wait_for()
@@ -380,6 +389,7 @@ def test_my_apps_jitllm_record_and_inside(page, api, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     page.reload()
     page.get_by_text(HOME).wait_for()
+    nav(page, "TornadoVM profiling")
     page.locator(".app-card", has_text="jitLLM").click()
     page.get_by_role("button", name="Record").wait_for()
     assert "tiny.gguf" in page.locator("label.field:has-text('Model') select").input_value()
@@ -402,4 +412,31 @@ def test_my_apps_jitllm_record_and_inside(page, api, tmp_path, monkeypatch):
     page.get_by_role("button", name="Open in TornadoViz").click()
     page.get_by_role("button", name="Memory timeline").wait_for()
     assert api.list_apps()["apps"][0]["values"]["max_new_tokens"] == "4"  # remembered
+    assert not page.errors, page.errors
+
+
+@pytest.mark.skipif(shutil.which("javac") is None or shutil.which("jfr") is None, reason="needs a JDK with jfr")
+def test_java_profiling_finds_the_hot_method(page, api, tmp_path):
+    """1 · Java profiling: a plain Java program (no TornadoVM), JFR, the hot method as a candidate."""
+    classes = tmp_path / "classes"
+    subprocess.run(["javac", "-d", str(classes), str(CORE_DATA / "Busy.java")], check=True)
+    to_system(page)
+    nav(page, "Java profiling")
+    page.locator(".segmented button:text-is('Java code')").click()
+    page.get_by_text("Runs on the JVM").wait_for()
+    assert page.locator(".goal").count() == 0  # no goals here: JFR (+ async-profiler)
+    page.locator("label.field:has-text('Classpath') input").fill(str(classes))
+    page.locator("label.field:has-text('Main class') input").fill("Busy")
+    page.locator("label.field:has-text('Application arguments') input").fill("4000")
+    page.get_by_role("button", name="Copy as command").click()
+    assert "--launcher plain" in page.locator("pre.command").inner_text()
+    page.get_by_role("button", name="Start", exact=True).click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=90_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Hot spots").wait_for()
+    assert page.locator(".tabs button").first.inner_text() == "Hot spots"
+    page.get_by_role("button", name="Findings").click()
+    page.get_by_text("Candidate for TornadoVM: Busy.main").wait_for(timeout=30_000)
+    page.get_by_role("button", name="Run next: After porting: profile the TornadoVM version").click()
+    page.locator("#nav button.active[data-view='tornado']").wait_for()
     assert not page.errors, page.errors

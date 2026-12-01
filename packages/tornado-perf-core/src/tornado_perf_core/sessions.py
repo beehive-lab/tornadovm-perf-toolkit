@@ -27,7 +27,7 @@ PENDING, RUNNING, COMPLETED, FAILED, CANCELLED, IMPORTED = (
 class RunConfig:
     name: str = "run"
     mode: str = "classpath"  # classpath | jar | module | command | jmh
-    launcher: str = "tornado"  # tornado: the TornadoVM launcher; java: plain java + TornadoVM's JVM flags
+    launcher: str = "tornado"  # tornado: TornadoVM launcher; java: java + TornadoVM's JVM flags; plain: java only
     classpath: str = ""
     main_class: str = ""
     jar: str = ""

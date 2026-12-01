@@ -601,8 +601,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
-        p.add_argument("--launcher", choices=["tornado", "java"], help="start with the tornado launcher (default) or "
-                                                                     "plain java + TornadoVM's JVM flags")
+        p.add_argument("--launcher", choices=["tornado", "java", "plain"],
+                       help="tornado: the TornadoVM launcher (default); java: plain java + TornadoVM's JVM flags; "
+                            "plain: plain java without TornadoVM (Java profiling, target java)")
         p.add_argument("--baseline-arg", action="append", help="extra app argument for the plain-Java run "
                                                                 "(repeatable), e.g. --baseline-arg=--sequential")
         p.add_argument("--jmh", metavar="JAR", help="run JMH benchmarks from this JAR; JMH options after --")

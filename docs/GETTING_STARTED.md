@@ -1,13 +1,23 @@
 # Getting started
 
-This guide walks through the loop that performance work repeats every day:
+This guide follows the development cycle:
 
-**measure → find the bottleneck → change the code → re-run → compare**
+**1 · Java profiling** (find what to accelerate) → **port to TornadoVM** → **2 · TornadoVM profiling**
+(measure, find the bottleneck, change the code, re-run, compare)
 
 It uses the bundled `MatMul` example (`examples/matmul/MatMul.java`). The same steps apply to your
-own Maven or Gradle project. In the app everything starts from **Home** (*What do you want to
-profile?*) and **New profile**: choose *what*, *where* and a *goal*; the goal decides what is
-recorded.
+own Maven or Gradle project. In the app everything starts from **Home** and the two sections
+**1 · Java profiling** and **2 · TornadoVM profiling**: choose *what*, *where* and (for TornadoVM) a
+*goal*; the goal decides what is recorded.
+
+### Before porting: Java profiling
+Profile the plain Java version of your program in **1 · Java profiling** (JFR and async-profiler, no
+TornadoVM needed). The **Hot spots** tab and the finding *Candidate for TornadoVM: …* show the
+methods worth accelerating; **Copy for TornadoInsight** hands one to its LLM-assisted port.
+
+```bash
+tornado-perf run --target java --launcher plain --goal java -- -cp classes com.example.Main
+```
 
 ## 0. Install and check the machine
 
@@ -30,7 +40,7 @@ A project remembers how to launch your application and keeps its run history.
 - **The example:** *Home → Java code → MatMul example*. The app copies `MatMul.java` to your
   data folder and compiles it when it finds TornadoVM's API JAR and `javac`. Otherwise it shows the
   `javac` command to run.
-- **Your application:** *New profile → Java code → From folder…* (a Maven or Gradle project; the runtime
+- **Your application:** *2 · TornadoVM profiling → Java code → From folder…* (a Maven or Gradle project; the runtime
   classpath is taken from the build tool and the main classes from the sources) or *New from JAR…*.
 
 From the command line:
@@ -42,7 +52,7 @@ tornado-perf project create path/to/my-maven-project
 ### Already have a start command? Trace it
 
 If you start your application with a script, a server command, `java -jar`, Maven/Gradle or tests,
-use **New profile → An application** instead of describing it as a project. Paste the command exactly as you run it, choose
+use **2 · TornadoVM profiling → An application** instead of describing it as a project. Paste the command exactly as you run it, choose
 what to record, and for servers choose *Ready when* (e.g. a URL answers), a *Workload* (e.g. `curl`
 requests in a loop) and *Stop after the workload*. The toolkit switches TornadoVM's profiler on
 through `JAVA_TOOL_OPTIONS`, so your command stays unchanged.
@@ -59,7 +69,7 @@ An application that is **already running** cannot get TornadoVM's profiler switc
 
 ## 2. First run: did it run on the accelerator?
 
-In **New profile → Java code**, choose the goal **Quick check** (or **Where does the time go?** to
+In **2 · TornadoVM profiling → Java code**, choose the goal **Quick check** (or **Where does the time go?** to
 add the bytecode log), pick your GPU and press **Start**. Use 3 measured repetitions (and in
 Advanced, 1 warm-up launch) to get a median and see the noise.
 
@@ -67,9 +77,9 @@ Then open the session:
 
 - **Findings** shows a high-severity finding first if TornadoVM fell back to plain Java.
 - **TornadoVM** shows the kernel, transfer and dispatch times per task.
-- Most findings have a **Run next** button: it opens New profile with the same target and the
+- Most findings have a **Run next** button: it opens the profiling page with the same target and the
   goal that answers the next question.
-- The tasks found (`s0.t0` for MatMul) now appear as checkboxes in New profile, so you choose
+- The tasks found (`s0.t0` for MatMul) now appear as checkboxes in TornadoVM profiling, so you choose
   which tasks to place on the device instead of typing their names.
 
 ```bash
@@ -163,5 +173,5 @@ example, this fails a CI job when wall time grows by more than 5% against a base
 tornado-perf diff <baseline-session> latest --fail-above 0.05
 ```
 
-Every form in **New profile** has **Copy as command**: it shows the `tornado-perf` command for
+Every profiling form has **Copy as command**: it shows the `tornado-perf` command for
 exactly that profile, so a setup you tried in the app can go straight into a script or CI.

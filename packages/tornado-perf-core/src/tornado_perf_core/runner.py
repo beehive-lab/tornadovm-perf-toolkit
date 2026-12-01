@@ -92,6 +92,12 @@ def build_command(config: RunConfig, target: Target, launcher: list[str], tornad
                 .replace("{device}", target.device_id)
                 .replace("{args}", " ".join(shlex.quote(a) for a in args)))
         return shlex.split(text, posix=not IS_WINDOWS)
+    if config.launcher == "plain":
+        # Java profiling of an ordinary Java program: plain java, no TornadoVM at all.
+        from .launch import build_java_command
+        if target.backend != "java":
+            raise ValueError("Plain java runs without TornadoVM: choose the plain-Java target.")
+        return build_java_command(config, java, [], jvm, [], args, jmh_result)
     if config.launcher == "java" or config.mode == "jmh":
         from .launch import build_java_command
         return build_java_command(config, java, tornado_java_flags or [], jvm, tornado_flags, args, jmh_result)
@@ -311,7 +317,7 @@ class Runner:
                     pass_config = replace(config, launcher="java")
                     handle.log.append("[tornado-perf] A path contains spaces: starting with java and TornadoVM's "
                                       "flags instead of the tornado launcher.")
-                if pass_config.launcher == "java" or pass_config.mode == "jmh":
+                if pass_config.launcher != "plain" and (pass_config.launcher == "java" or pass_config.mode == "jmh"):
                     from .launch import java_flags as read_java_flags
                     java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk)
                 command = build_command(pass_config, target, env.tornado.launcher, flags, jvm, env.jdk.java,
@@ -473,7 +479,7 @@ def _spaceless(folder: Path) -> tuple[Path, Path | None]:
 
 def _needs_plain_java(config: RunConfig, target: Target, flags: list[str], jvm: list[str]) -> bool:
     """True when the tornado launcher would split one of the arguments at a space."""
-    if config.launcher == "java" or config.mode in ("jmh", "command"):
+    if config.launcher in ("java", "plain") or config.mode in ("jmh", "command"):
         return False
     parts = [config.classpath, config.jar, config.module, config.main_class, *config.jvm_options, *jvm, *flags,
              *_args(config, target, target.backend == "java")]

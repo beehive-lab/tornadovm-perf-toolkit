@@ -8,8 +8,10 @@ It detects the TornadoVM backends and devices of the machine and the profilers i
 shows which profiler works with which device, runs your Java application under the selected
 profilers, and brings the results together in one place.
 
-- **Start from a question:** *What do you want to profile?* (Java code, an application, a running JVM
-  or a recording), *where* (this machine or a GPU server) and a **goal**: *Quick check*, *Where does
+- **The development cycle:** **1 · Java profiling** finds what to accelerate in the plain Java
+  program (JFR, async-profiler, flame graph, *Candidate for TornadoVM* findings); **2 · TornadoVM
+  profiling** analyzes the accelerated program. There: *what* (Java code, an application), *where*
+  (this machine or a GPU server) and a **goal**: *Quick check*, *Where does
   the time go?*, *Which device?*, *From which input size?*, *Why is this kernel slow?*, *Java side*,
   *Energy*. The goal decides what is recorded. **Copy as command** gives the same profile as a
   `tornado-perf` command.
@@ -80,7 +82,7 @@ pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-
 tornadovm-perf-toolkit
 ```
 
-New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Home** page in the app.
+New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Home** page in the app (also File → Open recording… for files you already have).
 
 ## Command line
 

@@ -132,18 +132,23 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 
 // ---------- navigation ------------------------------------------------------------------------
 
-const views = { home: viewHome, app: viewApp, profile: viewProfile, system: viewSystem, sessions: viewSessions, compare: viewCompare,
+const views = { home: viewHome, app: viewApp,
+                java: (a) => viewProfile({ ...(typeof a === "object" && a ? a : {}), stage: "java" }),
+                tornado: (a) => viewProfile({ ...(typeof a === "object" && a ? a : {}), stage: "tornado" }),
+                // "profile": the stage follows the goal (Run next, Try it) or the target kind
+                profile: (a) => viewProfile({ ...(a || {}), stage: a && (a.goal === "java" || a.kind === "jvm") ? "java" : "tornado" }), system: viewSystem, sessions: viewSessions, compare: viewCompare,
                 sweeps: viewSweeps, pulse: viewPulse, viz: viewViz, settings: viewSettings,
                 // earlier page names (links, "Try it"): the matching part of New profile
                 start: viewHome,
                 run: (a) => viewProfile(typeof a === "string" ? { kind: "code", watch: a } : { ...(a || {}), kind: "code" }),
                 trace: (a) => viewProfile(typeof a === "string" ? { kind: "app", watch: a } : { ...(a || {}), kind: "app" }),
-                attach: () => viewProfile({ kind: "jvm" }) };
+                attach: () => viewProfile({ kind: "jvm", stage: "java" }) };
 
 function go(view, arg) {
   state.view = view;
   state.viewArg = arg;
-  const navView = { start: "home", app: "home", run: "profile", trace: "profile", attach: "profile" }[view] || view;
+  const navView = { start: "home", app: "tornado", run: "tornado", trace: "tornado", attach: "java",
+                    profile: arg && (arg.goal === "java" || arg.kind === "jvm") ? "java" : "tornado" }[view] || view;
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === navView));
   if (state.polling) { clearInterval(state.polling); state.polling = null; }
   main().replaceChildren(el("div", { class: "loading" }, "Loading…"));
@@ -195,20 +200,30 @@ async function viewHome() {
     el("p", { class: "small muted" }, a.problems.length ? "Needs setup: " + a.problems[0]
       : `${a.recordings} recording(s)${a.last ? " · last " + fmtDate(a.last) : ""}`),
     el("span", { class: "kind-go" }, a.problems.length ? "Set up →" : "Record →"));
+  const stageCard = (stage, points, extra) => el("div", { class: "card stage-card", role: "button", tabindex: "0",
+    onclick: () => go(stage), onkeydown: (e) => { if (e.key === "Enter") go(stage); } },
+    el("h3", {}, el("span", { class: "stage-n" }, STAGES[stage].n), STAGES[stage].title),
+    el("ul", { class: "small" }, points.map((t) => el("li", {}, t))), extra,
+    el("span", { class: "kind-go" }, "Start →"));
   main().replaceChildren(
-    el("h1", {}, "What do you want to profile?"),
-    el("p", { class: "sub" }, "Your TornadoVM applications, recorded the way each one needs; or anything else below."),
-    el("h2", { style: "margin-top:8px" }, "My apps"),
-    el("div", { class: "grid kinds" }, apps.map(appCard)),
-    el("h2", {}, "Something else"),
-    el("div", { class: "grid kinds" }, KINDS.map(card),
-      el("div", { class: "card kind-card" }, el("h3", {}, "A recording"),
-        el("p", {}, "Files you already have: TornadoVM profiler or bytecode logs, JFR, Nsight, JMH, session archives."),
-        el("div", { class: "row" },
-          el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "file");
-            if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); } } }, "Import file…"),
-          el("button", { class: "btn", onclick: () => openSample("pulse") }, "Sample profile"),
-          el("button", { class: "btn", onclick: () => openSample("viz") }, "Sample bytecodes")))),
+    el("h1", {}, "Profile, accelerate, profile again"),
+    el("p", { class: "sub" }, "Find the Java code worth accelerating, port it to TornadoVM, then measure and tune the accelerated version."),
+    el("div", { class: "grid stages" },
+      stageCard("java", ["Your plain Java application, a start command or a running JVM",
+        "JFR and async-profiler: flame graph, hot methods of your code, GC, threads",
+        "Result: the methods worth porting to TornadoVM (and a prompt for TornadoInsight)"]),
+      stageCard("tornado", ["My apps (jitLLM, ...), your TornadoVM program or its start command",
+        "TornadoVM profiler → TornadoPulse · bytecodes → TornadoViz",
+        "Devices, input sizes, vendor profilers for kernels and native libraries"],
+        apps.length ? el("p", { class: "small muted" }, "My apps: ", apps.map((a) => a.name).join(", ")) : null)),
+    el("div", { class: "card recording-row" },
+      el("div", {}, el("strong", {}, "Already have a recording?"), el("span", { class: "small muted" },
+        " TornadoVM profiler or bytecode logs, JFR, Nsight, JMH, session archives (also File → Open recording…)")),
+      el("div", { class: "row" },
+        el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "file");
+          if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); } } }, "Open recording…"),
+        el("button", { class: "btn", onclick: () => openSample("pulse") }, "Sample profile"),
+        el("button", { class: "btn", onclick: () => openSample("viz") }, "Sample bytecodes"))),
     el("h2", {}, "Recent sessions"),
     recent.length ? table(recent, [{ key: "name", label: "Session" }, { key: "kind", label: "Kind" },
       { key: "status", label: "Status", render: (x) => badge(x.status) }, { key: "created", label: "Created", render: (x) => fmtDate(x.created) }],
@@ -217,10 +232,10 @@ async function viewHome() {
     el("details", { class: "card", style: "margin-top:16px" },
       el("summary", {}, el("strong", {}, "How it works"), el("span", { class: "small muted" }, " — the everyday loop and this machine")),
       el("ol", { class: "steps", style: "margin-top:12px" },
-        el("li", {}, el("div", {}, el("h3", {}, "Quick check"), el("p", { class: "muted" },
-          "Is it running on the accelerator? The findings say what to look at and offer “Run next”."))),
-        el("li", {}, el("div", {}, el("h3", {}, "Follow the findings"), el("p", { class: "muted" },
-          "Where does the time go · which device · from which input size · why is this kernel slow · Java side."))),
+        el("li", {}, el("div", {}, el("h3", {}, "Java profiling"), el("p", { class: "muted" },
+          "Profile the plain Java version: the hot methods of your code are the candidates (“Candidate for TornadoVM” finding)."))),
+        el("li", {}, el("div", {}, el("h3", {}, "Port, then TornadoVM profiling"), el("p", { class: "muted" },
+          "Quick check, then follow the findings: where does the time go · which device · from which input size · why is this kernel slow."))),
         el("li", {}, el("div", {}, el("h3", {}, "Change the code, re-run, compare"), el("p", { class: "muted" },
           "Pin a good run as the baseline; every later run shows what changed against it. “Copy for TornadoInsight” hands a finding to its LLM-assisted code transformation.")))),
       el("dl", { class: "kv", style: "margin-top:12px" },
@@ -435,48 +450,85 @@ function copyCommandBlock(getCommand) {
   return { btn, out };
 }
 
+// The development cycle: 1. Java profiling (find what to accelerate), 2. TornadoVM profiling.
+const STAGES = {
+  java: { n: "1", title: "Java profiling",
+    lines: { code: "A project, classes or a JAR, run with plain java (no TornadoVM).",
+             app: "Your own start command (scripts, servers, Maven/Gradle, tests): JFR is added to every JVM it starts.",
+             jvm: "Already running and should not be restarted: JFR (and async-profiler) attach to it." },
+    sub: "Profile your plain Java application with JFR and async-profiler. The flame graph and the hot methods of your code show what is worth accelerating with TornadoVM. No TornadoVM needed.",
+    kinds: ["code", "app", "jvm"], goal: "java" },
+  tornado: { n: "2", title: "TornadoVM profiling",
+    sub: "Profile the accelerated application: TornadoVM's profiler (TornadoPulse), its bytecodes (TornadoViz), device comparisons, input sizes, and the vendor profilers for kernels and native libraries.",
+    kinds: ["code", "app"], goal: "quick" },
+};
+
 async function viewProfile(arg) {
   const sys = await system();
   const opts = arg && typeof arg === "object" ? arg : {};
-  const p = state.profile || (state.profile = { kind: loadJSON("profileKind", "code"), goal: "quick", host: "" });
+  const stage = opts.stage === "java" ? "java" : "tornado";
+  const S = STAGES[stage];
+  if (state.lastStage !== stage) { state.runConfig = null; state.lastStage = stage; }
+  state.profiles = state.profiles || {};
+  const p = state.profiles[stage] || (state.profiles[stage] = { kind: loadJSON(`profileKind:${stage}`, "code"), goal: S.goal, host: "" });
   let from = null;
   if (opts.from) {
     from = (await call("get_session", opts.from, theme())).session;
     p.kind = from.kind === "trace" ? "app" : from.kind === "attach" ? "jvm" : "code";
   }
   if (opts.kind) p.kind = opts.kind;
+  if (!S.kinds.includes(p.kind)) p.kind = "code";
   if (opts.goal) p.goal = opts.goal;
   const goals = (await call("get_goals")).goals;
   const hosts = ((await call("get_settings")).settings.remote_hosts) || [];
+  const apps = stage === "tornado" ? (await call("list_apps")).apps : [];
   const status = el("div");
   const header = el("div");
   const details = el("div");
-  const ctx = { sys, status, from, opts, get goal() { return p.goal; }, get host() { return p.host; },
+  const ctx = { sys, status, from, opts, stage, get goal() { return p.goal; }, get host() { return p.host; },
                 get goalInfo() { return goals.find((g) => g.id === p.goal); } };
 
   const render = () => {
-    saveJSON("profileKind", p.kind);
-    const available = goals.filter((g) => g.targets.includes(p.kind));
-    if (!available.some((g) => g.id === p.goal)) p.goal = "quick";
+    saveJSON(`profileKind:${stage}`, p.kind);
+    const available = goals.filter((g) => g.targets.includes(p.kind) && (stage === "java" ? g.id === "java" : g.id !== "java"));
+    if (!available.some((g) => g.id === p.goal)) p.goal = S.goal;
     if (p.kind === "jvm") p.host = "";
-    const goalCards = el("div", { class: "goal-grid" }, available.map((g) => el("button", {
-      class: `goal ${g.id === p.goal ? "active" : ""}`, onclick: () => { p.goal = g.id; render(); } },
-      el("strong", {}, g.name), el("span", { class: "small" }, g.question))));
     const where = p.kind === "jvm" ? el("span", { class: "small muted" }, "This machine (attach works locally)")
       : segmented([["", "This machine"], ...hosts.map((h) => [h, `GPU server · ${h}`])], p.host, (v) => { p.host = v; render(); });
+    const asyncProf = sys.tools.find((c) => c.id === "async-profiler");
+    const third = stage === "java"
+      ? el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Records"),
+          el("ul", { class: "small", style: "margin:0;padding-left:18px" },
+            el("li", {}, "JDK Flight Recorder: hot methods of your code, GC, JIT, threads"),
+            el("li", {}, "async-profiler: flame graph ", asyncProf && asyncProf.state !== "not_installed"
+              ? badge("ready") : el("span", { class: "muted" }, "(not installed: JFR only; see Setup → System)")))))
+      : el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Goal"),
+          el("div", { class: "goal-grid" }, available.map((g) => el("button", {
+            class: `goal ${g.id === p.goal ? "active" : ""}`, onclick: () => { p.goal = g.id; render(); } },
+            el("strong", {}, g.name), el("span", { class: "small" }, g.question)))),
+          el("p", { class: "small muted" }, ctx.goalInfo.description)));
     header.replaceChildren(
       el("div", { class: "step" }, el("span", { class: "step-n" }, "1"), el("div", {}, el("h3", {}, "What"),
-        segmented(KINDS.map((k) => [k.id, k.name, k.line]), p.kind, (v) => { p.kind = v; render(); }),
-        el("p", { class: "small muted" }, KINDS.find((k) => k.id === p.kind).line))),
+        segmented(KINDS.filter((k) => S.kinds.includes(k.id)).map((k) => [k.id, k.name, k.line]), p.kind, (v) => { p.kind = v; render(); }),
+        el("p", { class: "small muted" }, (S.lines && S.lines[p.kind]) || KINDS.find((k) => k.id === p.kind).line))),
       el("div", { class: "step" }, el("span", { class: "step-n" }, "2"), el("div", {}, el("h3", {}, "Where"), where,
         p.kind !== "jvm" && !hosts.length ? el("p", { class: "small muted" }, "Add GPU servers (SSH) in Settings to run there and analyze here.") : null)),
-      el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Goal"), goalCards,
-        el("p", { class: "small muted" }, ctx.goalInfo.description))));
+      third);
     const builder = { code: buildCode, app: buildApp, jvm: buildJvm }[p.kind];
     builder(details, ctx);
   };
-  main().replaceChildren(el("h1", {}, "New profile"),
-    el("p", { class: "sub" }, "Pick what you profile, where it runs and what you want to find out. The goal decides what is recorded."),
+  main().replaceChildren(
+    el("div", { class: "row", style: "justify-content:space-between" },
+      el("h1", {}, el("span", { class: "stage-n" }, S.n), S.title),
+      el("button", { class: "btn", onclick: () => go(stage === "java" ? "tornado" : "java") },
+        stage === "java" ? "Next: 2 · TornadoVM profiling →" : "← 1 · Java profiling")),
+    el("p", { class: "sub" }, S.sub),
+    apps.length ? el("div", {}, el("h2", { style: "margin-top:4px" }, "My apps"),
+      el("div", { class: "grid kinds" }, apps.map((a) => el("div", { class: "card kind-card app-card", role: "button", tabindex: "0",
+        onclick: () => go("app", a.id), onkeydown: (e) => { if (e.key === "Enter") go("app", a.id); } },
+        el("h3", {}, a.name), el("p", { class: "small" }, a.description),
+        el("span", { class: "kind-go" }, a.problems.length ? "Set up →" : "Record →")))),
+      el("h2", {}, "Your TornadoVM program")) : null,
     header, el("div", { class: "step" }, el("span", { class: "step-n" }, "4"), el("div", { style: "flex:1;min-width:0" },
       el("h3", {}, "Details"), details)),
     el("h2", {}, "Progress"), status);
@@ -508,10 +560,13 @@ async function buildCode(root, ctx) {
   if (!project) state.projectId = "";
   if (from) state.runConfig = { ...defaultRunConfig(), ...from.config, project: state.projectId };
   else if (project) state.runConfig = { ...defaultRunConfig(), ...project.config, project: project.id };
-  else if (!state.runConfig || state.runConfig.project) state.runConfig = { ...defaultRunConfig(), ...loadJSON("runConfig", {}), project: "" };
+  else if (!state.runConfig || state.runConfig.project) state.runConfig = { ...defaultRunConfig(), ...loadJSON(`runConfig:${ctx.stage}`, {}), project: "" };
   const cfg = state.runConfig;
+  const javaStage = ctx.stage === "java";
+  if (javaStage) cfg.launcher = "plain";  // plain java, no TornadoVM
+  else if (cfg.launcher === "plain") cfg.launcher = "tornado";
   delete cfg.sweep;
-  const save = () => { saveJSON("runConfig", cfg); try { localStorage.setItem("projectId", state.projectId); } catch (e) { /* ignore */ } };
+  const save = () => { saveJSON(`runConfig:${ctx.stage}`, cfg); try { localStorage.setItem("projectId", state.projectId); } catch (e) { /* ignore */ } };
   const rerender = () => buildCode(root, { ...ctx, opts: {}, from: null, goalInfo: ctx.goalInfo, host: ctx.host, goal: ctx.goal,
                                            sys, status: ctx.status });
   const text = (key, ph) => { const i = el("input", { type: "text", value: cfg[key] || "", placeholder: ph || "" });
@@ -536,7 +591,7 @@ async function buildCode(root, ctx) {
     el("div", { class: "with-btn" }, pick,
       el("button", { class: "btn", onclick: () => createFrom("folder") }, "From folder…"),
       el("button", { class: "btn", onclick: () => createFrom("file") }, "From JAR…"),
-      el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
+      ctx.stage === "java" ? null : el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
         state.projectId = r.project.id; state.runConfig = null; rerender(); } }, "MatMul example")),
     project ? el("div", { class: "small muted", style: "margin-top:6px" },
       `${project.source} project${project.folder ? " · " + project.folder : ""}`,
@@ -595,7 +650,8 @@ async function buildCode(root, ctx) {
     : stored.filter((k) => targets.some((t) => t.key === k)));
   if (!selTargets.size && targets.length) selTargets.add((targets.find((t) => t.is_default) || targets[0]).key);
   if (!multi && selTargets.size > 1) { const first = [...selTargets][0]; selTargets.clear(); selTargets.add(first); }
-  if (from || opts.targets) { saveJSON("runTargets", [...selTargets]); save(); ctx.from = null; ctx.opts = {}; }  // prefill once
+  if (javaStage) { selTargets.clear(); const jt = targets.find((t) => t.backend === "java"); if (jt) selTargets.add(jt.key); }
+  if (from || opts.targets) { if (!javaStage) saveJSON("runTargets", [...selTargets]); save(); ctx.from = null; ctx.opts = {}; }  // prefill once
   const targetBox = el("div", {}, targets.map((t) => {
     const input = el("input", { type: multi ? "checkbox" : "radio", name: "profile-target", checked: selTargets.has(t.key) });
     input.addEventListener("change", () => { if (!multi) selTargets.clear();
@@ -651,6 +707,9 @@ async function buildCode(root, ctx) {
   const copy = copyCommandBlock(() => call("profile_command", "code", { ...payload(), host: ctx.host }));
 
   root.replaceChildren(el("div", { class: "split" },
+    javaStage ? el("div", {}, el("div", { class: "card" }, el("h3", {}, "Runs on the JVM"),
+      el("p", { class: "small" }, "Plain java, without TornadoVM: the hot methods it finds are the candidates to accelerate."),
+      el("p", { class: "small muted" }, "After porting a method to TornadoVM, profile the new version in 2 · TornadoVM profiling and compare."))) :
     el("div", {},
       el("div", { class: "card" }, el("h3", {}, multi ? "Devices" : "Device"), targetBox,
         multi ? el("p", { class: "small muted" }, "Plain Java is the baseline for the speedup.") : null),
@@ -659,22 +718,22 @@ async function buildCode(root, ctx) {
       field("Project", projectRow),
       cfg.mode !== "classpath" ? el("p", { class: "small muted" }, `Launch mode: ${cfg.mode} (see Advanced)`) : null,
       modeFields,
-      field("Application arguments", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"), "Use {device} to pass the device id"),
+      field("Application arguments", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"), javaStage ? null : "Use {device} to pass the device id"),
       sweepEssentials,
-      field("Tasks to place on the device", taskBox),
+      javaStage ? null : field("Tasks to place on the device", taskBox),
       el("div", { class: "form-grid" }, field("Measured repetitions", num("repetitions", 1), "Median wall time; 3–5 shows the noise"),
         field("Name", text("name"))),
       el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
-        el("div", { class: "form-grid" }, field("Launch mode", mode), field("Start with", launcher)),
+        el("div", { class: "form-grid" }, field("Launch mode", mode), javaStage ? null : field("Start with", launcher)),
         el("div", { class: "form-grid" }, field("Argument style", argsStyle), field("Warm-up launches", num("warmup_runs", 0))),
         field("JVM options", list("jvm_options", "-Xmx8g")),
-        field("Plain Java extra arguments", list("baseline_args", "--sequential")),
+        javaStage ? null : field("Plain Java extra arguments", list("baseline_args", "--sequential")),
         field("Working directory", pathInput(cfg.working_dir, "folder", (v) => { cfg.working_dir = v; save(); })),
         goal.mode === "sweep" ? el("div", {}, field("Sweep where", (() => { const sel = el("select", {}, [["arg", "placeholder in the arguments"],
           ["jvm", "JVM option template"], ["setting", "run setting"]].map(([v, l]) => el("option", { value: v, selected: sw.where === v }, l)));
           sel.addEventListener("change", () => { sw.where = sel.value; }); return sel; })()),
           field("Template / setting", swInput("template", "-Dmy.option={value} or warmup_runs"))) : null,
-        el("label", { class: "check" }, (() => { const c = el("input", { type: "checkbox", checked: cfg.combine_passes });
+        javaStage ? null : el("label", { class: "check" }, (() => { const c = el("input", { type: "checkbox", checked: cfg.combine_passes });
           c.addEventListener("change", () => { cfg.combine_passes = c.checked; save(); }); return c; })(),
           el("div", { class: "small" }, "Run vendor profilers in the same launch (less accurate TornadoVM timings)"))),
       el("div", { class: "row", style: "margin-top:12px" }, startBtn, copy.btn), copy.out)));
@@ -824,7 +883,7 @@ async function buildJvm(root, ctx) {
     } catch (e) { box.replaceChildren(el("p", { class: "muted" }, e.message)); }
   };
   root.replaceChildren(el("div", { class: "card" },
-    el("p", { class: "small muted" }, "TornadoVM's own profiler cannot be switched on in a JVM that is already running; for TornadoVM data, profile it as an application (restart it with the profiler)."),
+    el("p", { class: "small muted" }, "Records a JVM that is already running, without restarting it: hot methods, GC, threads. (TornadoVM's own profiler cannot be switched on afterwards: for that, use 2 · TornadoVM profiling → An application, which restarts it with the profiler.)"),
     el("div", { class: "form-grid" }, field("Record for (seconds)", dur), customBox),
     el("div", { class: "row" }, el("button", { class: "btn", onclick: refresh }, "Find running JVMs")), box));
   refresh();
@@ -1039,7 +1098,8 @@ async function showSession(id, container) {
       methodTable("Hot methods (running Java code)", "", jfr.hot_methods),
       methodTable("Native code", "Threads inside native code that are not just waiting: e.g. TornadoVM calls into the GPU driver.", jfr.native_methods));
   };
-  if (jfr || host.length || res.figures.flame) sections.push({ label: "Java / host", render: () => el("div", {},
+  const javaProfiling = !sum["tornado-profiler"] && (jfr || host.length || res.figures.flame);
+  if (jfr || host.length || res.figures.flame) sections.push({ label: javaProfiling ? "Hot spots" : "Java / host", render: () => el("div", {},
     jfr ? renderJfr() : null,
     ...host.map((t) => methodTable(`Hot methods — ${t}`, "", sum[t].hot_methods)),
     res.figures.flame ? plot(res.figures.flame, 600) : null) });
@@ -1081,7 +1141,8 @@ async function showSession(id, container) {
   }
   const notes = Object.entries(sum).flatMap(([t, v]) => (v.notes || []).map((n) => `${t}: ${n}`));
   const rerunBtn = s.kind === "run" || (s.kind === "trace" && s.config.command) ? el("button", { class: "btn primary", onclick: async () => {
-    const r = await call("rerun", id); go(s.kind === "trace" ? "trace" : "run", r.session); } }, "Re-run") : null;
+    const r = await call("rerun", id);
+    go(javaProfiling ? "java" : "tornado", { kind: s.kind === "trace" ? "app" : "code", watch: r.session }); } }, "Re-run") : null;
   const listed = (await call("list_sessions")).sessions.find((x) => x.id === id);
   const isBase = listed && listed.is_baseline;
   const baselineBtn = (s.kind === "run" || s.kind === "trace") && s.status === "completed" ? el("button", { class: "btn",
@@ -1093,7 +1154,8 @@ async function showSession(id, container) {
     el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, s.name),
       el("div", { class: "row" }, isBase ? el("span", { class: "badge b-ready" }, "baseline") : null, badge(s.status), baselineBtn, rerunBtn)),
     notes.length ? el("ul", { class: "small muted" }, notes.map((n) => el("li", {}, n))) : null,
-    tabs(sections)));
+    tabs(javaProfiling ? [...sections.filter((x) => x.label === "Hot spots"), ...sections.filter((x) => x.label !== "Hot spots")]
+      : sections)));
 }
 
 async function remoteDialog(container) {

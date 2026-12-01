@@ -26,20 +26,33 @@ This page explains how to use the toolkit and lists every option. For a first wa
 
 | Sidebar | What it is for |
 |---|---|
-| **Home** | *What do you want to profile?* Java code · An application · A running JVM · A recording; recent sessions. |
-| **New profile** | One flow for everything you record: **1 What → 2 Where → 3 Goal → 4 Details**, then **Start** or **Copy as command**. |
+| **Home** | The development cycle: **1 · Java profiling** and **2 · TornadoVM profiling**, *Already have a recording?*, recent sessions. |
+| **1 · Java profiling** | Find what to accelerate: your plain Java application with JFR and async-profiler. No TornadoVM needed. |
+| **2 · TornadoVM profiling** | Analyze the accelerated application: My apps (jitLLM, …), or your TornadoVM program with a goal (quick check, time breakdown, devices, input sizes, kernels, energy). |
 | **Results**: Sessions, Compare, Sweeps | Everything recorded, grouped by project and application; findings, before/after, baselines. |
 | **Analyzers**: TornadoPulse, TornadoViz | Open profiler and bytecode logs directly. |
 | **Setup**: System, Settings | Devices and tools on this machine; paths, GPU servers. |
 
-**What to choose in step 1**
+The menu bar has **File** (Open recording…, Add file to this session…, Export session…, Save HTML
+report…, Open sessions folder, Quit), **View** (every page, theme, Reload) and **Help** (tutorial,
+getting started, command line, report an issue, About). On macOS it is the system menu bar.
+
+**The development cycle**
+1. **Java profiling:** profile the plain Java version. The hot methods of your own code are the
+   candidates; the finding *Candidate for TornadoVM: …* names them, with a sketch of the port and
+   **Copy for TornadoInsight**.
+2. Port the hot loop to TornadoVM (by hand or with TornadoInsight's LLM-assisted transformation).
+3. **TornadoVM profiling:** profile the accelerated version. Pin a good run as the baseline, change,
+   re-run, compare.
+
+**What to choose in step 1 (What)**
 
 | Your situation | What |
 |---|---|
 | A Java program you can describe as classpath + main class, a JAR, a module or JMH benchmarks | **Java code** (projects, device comparisons, sweeps) |
 | An app you start with a script, a server command, Maven/Gradle, tests, or an app that starts Java internally | **An application** |
 | Started from the IDE or a container | **An application → Start it yourself** |
-| An app that is already running and must not be restarted | **A running JVM** (Java side only) |
+| An app that is already running and must not be restarted | **A running JVM** (in 1 · Java profiling) |
 | Files you already have (profiler logs, bytecode logs, `.jfr`, `.nsys-rep`, …) | **Home → A recording**, **Sessions → Import file**, **TornadoPulse**, **TornadoViz** |
 
 ---
@@ -73,7 +86,7 @@ tornado-perf trace --name matmul --goal breakdown -- "$JDK/bin/java" --enable-na
 ```
 
 Repeat with `--transfers=once` added and the same `--name`. The new session's **Before/after** tab compares
-the two. The same works in the app with **New profile → An application**; tick *Run through the shell* (Advanced) so `$JDK`, `$LIB` and `$HOME` are expanded.
+the two. The same works in the app with **2 · TornadoVM profiling → An application**; tick *Run through the shell* (Advanced) so `$JDK`, `$LIB` and `$HOME` are expanded.
 
 ---
 
@@ -143,10 +156,34 @@ the same `id` replaces a shipped recipe. The shipped one is
 "Support per device" shows, for each target, the status, what is captured, and whether that rule
 has been verified on real hardware. **Re-scan** detects everything again.
 
-### New profile
-One page for everything you record, in four steps:
+### 1 · Java profiling
+Profiles a plain Java program, with no TornadoVM and no GPU needed, to find what is worth accelerating.
 
-1. **What**: *Java code*, *An application* or *A running JVM*.
+1. **What**:
+   - *Java code*: classpath + main class, a JAR, a module or JMH, run with plain `java`
+     (launcher `plain`);
+   - *An application*: your start command, with JFR added to every JVM it starts;
+   - *A running JVM*: attach without restarting it.
+2. **Where**: this machine, or a GPU server from Settings.
+3. **Records**: JFR (hot methods of your code, GC, JIT, threads) and async-profiler (flame graph)
+   when it is installed.
+4. **Details** and **Start** or **Copy as command** (`tornado-perf run --target java --launcher plain …`).
+
+The session opens on **Hot spots**:
+- running Java code, native code and idle time;
+- GC and JIT;
+- **Your code**: the methods of your application where the samples land;
+- hot and native methods, and the flame graph.
+
+The finding **Candidate for TornadoVM** lists the methods with at least 10% of the samples, with a
+TaskGraph sketch and **Copy for TornadoInsight**. Its **Run next** opens TornadoVM profiling.
+
+### 2 · TornadoVM profiling
+Profiles the accelerated application. At the top: **My apps** (see above). Below it, *Your TornadoVM
+program*, in four steps:
+
+1. **What**: *Java code* or *An application* (a running JVM cannot get TornadoVM's profiler
+   afterwards: restart it with the profiler as an application, e.g. with *Copy from a running app…*).
 2. **Where**: *This machine* or a **GPU server** from Settings. On a server the profile runs there
    over SSH (`tornado-perf remote HOST …`) and the session is copied back here. A running JVM is
    always local.
@@ -159,7 +196,7 @@ One page for everything you record, in four steps:
 | `devices` · Which device? | Plain Java, CPU or GPU? | comparison, profiler | – | – |
 | `size` · From which input size? | When does the GPU start to pay off? | sweep, profiler | – | – |
 | `kernels` · Why is this kernel slow? | Occupancy, stalls, memory, precision | profiler + generated kernels + the vendor profiler for the device | profiler + kernels | – |
-| `java` · Java side | Hot methods, GC, JIT, threads waiting for the GPU | JFR + async-profiler | JFR | JFR + async-profiler |
+| `java` · Java side | Hot methods, GC, JIT, threads (what *1 · Java profiling* records) | JFR + async-profiler | JFR | JFR + async-profiler |
 | `energy` · Energy | Which device uses the least energy? | comparison, profiler | – | – |
 | `custom` · Custom | Choose the data sources yourself | any | any | JFR / async-profiler |
 
@@ -230,7 +267,7 @@ Session tabs:
 | Tab | Content |
 |---|---|
 | Overview | target, tools, TornadoVM/JDK versions, folder; message; application output (last lines); launches (command, exit code, wall time); artifacts (**Open** uses the vendor GUI where possible); **Open folder**, **Import artifact…**, **Export…** (zip), **Save HTML report…**, **Delete** |
-| Findings | advisor findings (see section 4), each with **Run next** (New profile with the same target and the suggested goal), **Try it**, **Copy for TornadoInsight**, **Docs** |
+| Findings | advisor findings (see section 4), each with **Run next** (the profiling page with the same target and the suggested goal), **Try it**, **Copy for TornadoInsight**, **Docs** |
 | Before/after | *Against the baseline* when one is set, otherwise *Since the previous run* of the same project/trace and device (noise-aware), kernel time per task |
 | JMH | benchmark scores (JMH runs) |
 | TornadoVM | profiler totals, tasks with Java methods → **Open in TornadoPulse / TornadoViz** |

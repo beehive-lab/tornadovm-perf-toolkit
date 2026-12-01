@@ -25,6 +25,7 @@ THRESHOLDS = {
     "first_to_warm": 5.0,
     "compile_executions_ratio": 0.5,  # compilation seen in more than this share of executions
     "gc_share": 0.10,  # GC time share of wall time
+    "candidate_share": 0.10,  # Java profiling: an app method with this share of samples is a candidate
     "noise_cv": 0.10,  # coefficient of variation of repeated runs
     "low_occupancy_pct": 50.0,  # vendor-reported occupancy below this
     "high_idle_pct": 40.0,  # vendor-reported idle / stalled share above this
@@ -381,6 +382,37 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                      "    fill(input, i);                         // reuse the same buffer\n"
                      "    plan.execute();\n"
                      "}")))
+
+    # Java profiling: where the plain-Java program spends its time = what to accelerate -------------
+    if not session.summaries.get("tornado-profiler", {}).get("metrics"):
+        app_methods = session.summaries.get("jfr", {}).get("app_methods") or []
+        hot = [m for m in app_methods if m.get("share", 0) >= th["candidate_share"]][:3]
+        if hot:
+            top = hot[0]
+            findings.append(Finding(
+                id="acceleration-candidate",
+                title=f"Candidate for TornadoVM: {top['method']}",
+                severity="medium", impact_share=sum(m["share"] for m in hot),
+                explanation="These methods of your code take most of the CPU time: "
+                            + "; ".join(f"{m['method']} {m['share']:.0%}" for m in hot)
+                            + ". Loops over arrays in them (independent iterations, the same operation per element) "
+                              "are what TornadoVM runs on a GPU or on all CPU cores.",
+                fix="Move the loop body into a static method over TornadoVM arrays (FloatArray, ...), mark the "
+                    "parallel loop with @Parallel, run it in a TaskGraph, then profile the TornadoVM version "
+                    "(TornadoVM profiling) and compare with this run.",
+                evidence={"hot methods (share of samples)": [f"{m['method']}: {m['share']:.1%}" for m in hot],
+                          "samples": session.summaries.get("jfr", {}).get("metrics", {}).get("samples")},
+                snippet=("public static void compute(FloatArray in, FloatArray out) {\n"
+                         "    for (@Parallel int i = 0; i < in.getSize(); i++) {\n"
+                         "        out.set(i, f(in.get(i)));       // the body of the hot loop\n"
+                         "    }\n"
+                         "}\n"
+                         "TaskGraph tg = new TaskGraph(\"s0\")\n"
+                         "    .transferToDevice(DataTransferMode.FIRST_EXECUTION, in)\n"
+                         "    .task(\"t0\", MyApp::compute, in, out)\n"
+                         "    .transferToHost(DataTransferMode.EVERY_EXECUTION, out);"),
+                tasks=[{"task": "", "method": m["method"], "device": "JVM"} for m in hot],
+                docs=DOCS + "programming.html"))
 
     # Attach: recording mostly idle -----------------------------------------------------------------
     jfr_metrics = session.summaries.get("jfr", {}).get("metrics", {})
