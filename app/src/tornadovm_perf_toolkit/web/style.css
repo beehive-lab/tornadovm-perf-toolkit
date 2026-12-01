@@ -144,3 +144,35 @@ a { color: var(--link); }
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-list label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border);
                   border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+
+/* ---- Home and New profile ---- */
+nav button.nav-primary:not(.active) { font-weight: 600; color: var(--link); }
+.kinds { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.kind-card { display: flex; flex-direction: column; gap: 4px; cursor: pointer; transition: border-color .12s; }
+.kind-card p { margin: 0; }
+.kind-card > .btn, .kind-card > .row { margin-top: auto; align-self: flex-start; }
+.kind-card[role="button"]:hover, .kind-card[role="button"]:focus-visible { border-color: var(--accent); outline: none; }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+.step-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+          background: var(--accent); color: var(--accent-text); font-weight: 700; }
+.step h3 { margin: 5px 0 8px; }
+.segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+             background: var(--panel); }
+.segmented button { border: 0; border-right: 1px solid var(--border); background: none; color: var(--text);
+                    padding: 7px 14px; font: inherit; cursor: pointer; }
+.segmented button:last-child { border-right: 0; }
+.segmented button:hover { background: var(--accent-soft); }
+.segmented button.active { background: var(--accent); color: var(--accent-text); }
+.goal-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.goal { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 8px;
+        border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.goal:hover { border-color: var(--accent); }
+.goal.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--panel-2); }
+.goal .small { color: var(--muted); }
+details.advanced { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+details.advanced > summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
+pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
+.session-group > summary { cursor: pointer; padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--muted);
+                           text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
+.baseline-mark { margin-left: 6px; font-size: 11px; }
+.kind-go { margin-top: auto; padding-top: 8px; color: var(--link); font-weight: 600; }
