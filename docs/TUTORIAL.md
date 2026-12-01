@@ -207,7 +207,11 @@ program*, in four steps:
 | `energy` · Energy | Which device uses the least energy? | comparison, profiler | – | – |
 | `custom` · Custom | Choose the data sources yourself | any | any | JFR / async-profiler |
 
-Tools that are not installed are skipped, so a goal always works with what the machine has.
+Tools that are not installed are skipped, so a goal always works with what the machine has. A goal
+this machine cannot deliver at all is hidden, with one line saying why: e.g. **Energy** needs power
+readings, which TornadoVM gets from NVIDIA GPUs (NVML) and Intel GPUs (SPIR-V, Level Zero), not from
+Apple Metal. A goal that works only in part says so: on Metal, *Why is this kernel slow?* shows the
+generated kernels, as no vendor profiler exists for it yet.
 4. **Details**: the essentials first; **Advanced** holds the rest.
 
 **Start** records; progress shows live output, the elapsed time, **Cancel** (and **Stop & collect**
