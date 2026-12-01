@@ -318,6 +318,87 @@ class Api:
             raise ValueError("Unknown job")
         return dict(self._jobs[job])
 
+    # -- apps (recipes) ---------------------------------------------------------------------------
+
+    def _app_values_file(self) -> Path:
+        return self._store.root.parent / "apps.json"
+
+    def _app_values(self) -> dict:
+        try:
+            return json.loads(self._app_values_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    @safe
+    def list_apps(self) -> dict:
+        from tornado_perf_core.apps import check, choices, load_recipes, resolve
+        saved = self._app_values()
+        sessions = [s for s in self._store.list() if s.project.startswith("app:") and not s.parent]
+        out = []
+        for recipe in load_recipes(self._store.root).values():
+            values = resolve(recipe, saved.get(recipe.id))
+            mine = [s for s in sessions if s.project == f"app:{recipe.id}"]
+            out.append({**recipe.to_dict(values), "problems": check(recipe, values),
+                        "choices": {st.id: choices(st) for st in recipe.settings if st.kind == "file"},
+                        "recordings": len(mine), "last": mine[0].created if mine else ""})
+        return {"apps": out}
+
+    @safe
+    def save_app_values(self, app_id: str, values: dict) -> dict:
+        data = self._app_values()
+        data[app_id] = {k: str(v) for k, v in values.items()}
+        path = self._app_values_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return {"ok": True}
+
+    @safe
+    def record_app(self, app_id: str, depth: str, values: dict) -> dict:
+        from tornado_perf_core.apps import load_recipes, trace_config
+        from tornado_perf_core.trace import TraceConfig, start_trace
+        recipes = load_recipes(self._store.root)
+        if app_id not in recipes:
+            raise ValueError(f"Unknown app {app_id!r}")
+        self.save_app_values(app_id, values)
+        env = self._environment()
+        cfg = trace_config(recipes[app_id], depth, values, env)
+        session = start_trace(self._runner, env, TraceConfig.from_dict(cfg))
+        return {"session": session.id, "kind": session.kind}
+
+    @safe
+    def app_view(self, session_id: str, theme: str = "light") -> dict:
+        """The inside of an app recording: its metrics, phases, task graphs and per-step chart."""
+        session = self._store.get(session_id)
+        app = session.summaries.get("app") or {}
+        steps = (app.get("steps") or {}).get("steps") or []
+        figures = {}
+        if steps:
+            unit = (app.get("steps") or {}).get("unit", "step")
+            fig = go.Figure()
+            x = [s["index"] for s in steps]
+            other = [max(0.0, s["time_ns"] - s["kernel_ns"] - s["copy_in_ns"] - s["copy_out_ns"] - s["dispatch_ns"])
+                     for s in steps]
+            for key, label in (("kernel_ns", "Kernels"), ("copy_in_ns", "Copy-in"), ("copy_out_ns", "Copy-out"),
+                               ("dispatch_ns", "Dispatch")):
+                fig.add_bar(x=x, y=[s[key] / 1e6 for s in steps], name=label,
+                            hovertemplate=f"{unit} %{{x}}: %{{y:.3f}} ms<extra>{label}</extra>")
+            fig.add_bar(x=x, y=[o / 1e6 for o in other], name="Other TornadoVM",
+                        hovertemplate=f"{unit} %{{x}}: %{{y:.3f}} ms<extra>Other</extra>")
+            phases = [s["phase"] for s in steps]
+            for i, phase in enumerate(phases):
+                if i == 0 or phase != phases[i - 1]:
+                    fig.add_vline(x=i - 0.5, line_dash="dot", line_width=1,
+                                  annotation_text=phase, annotation_position="top left")
+            fig.update_layout(barmode="stack", title=f"Device time per {unit} (ms)", xaxis_title=unit,
+                              yaxis_title="ms", yaxis_type="log" if max(s["time_ns"] for s in steps) >
+                              50 * (sorted(s["time_ns"] for s in steps)[len(steps) // 2] or 1) else "linear")
+            figures["steps"] = _fig(fig, theme)
+        return {"app": app, "session": {"id": session.id, "name": session.name, "status": session.status,
+                                        "target": session.target, "message": session.message,
+                                        "has_bytecodes": any(a["kind"] == "bytecodes" for a in session.artifacts),
+                                        "has_profile": any(a["kind"] == "profile" for a in session.artifacts)},
+                "figures": figures}
+
     # -- baselines -------------------------------------------------------------------------------
 
     @safe

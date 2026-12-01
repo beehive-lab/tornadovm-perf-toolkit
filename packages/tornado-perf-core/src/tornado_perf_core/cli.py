@@ -18,6 +18,7 @@
     tornado-perf remote HOST run|compare|sweep ...   /   remote HOST list   /   remote HOST fetch SESSION
     tornado-perf baseline set|clear|show SESSION                # pin the reference for before/after and gate
     tornado-perf goals                                          # list goals (--goal for run/compare/sweep/trace/attach)
+    tornado-perf app list   /   tornado-perf app record jitllm [--depth overview|detailed|java] [--set model=FILE]
     tornado-perf rerun SESSION
     tornado-perf advise SESSION
     tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
@@ -305,6 +306,48 @@ def cmd_trace(ctx: Ctx) -> int:
     return 0 if session.status == "completed" else 1
 
 
+def cmd_app(ctx: Ctx) -> int:
+    from .apps import check, choices, load_recipes, resolve, trace_config
+    from .trace import TraceConfig, start_trace
+    a = ctx.args
+    recipes = load_recipes(ctx.sessions.root)
+    if a.action == "list":
+        rows = []
+        for r in recipes.values():
+            values = resolve(r)
+            rows.append({**r.to_dict(values), "problems": check(r, values),
+                         "choices": {s.id: choices(s) for s in r.settings if s.kind == "file"}})
+        ctx.out({"apps": rows}, "\n".join(
+            f"{x['id']:<10} {x['name']:<10} depths: {', '.join(d['id'] for d in x['depths'])}"
+            + (f"\n           ! {' '.join(x['problems'])}" if x["problems"] else "") for x in rows))
+        return 0
+    if not a.app or a.app not in recipes:
+        raise ValueError(f"Choose an app: {', '.join(recipes)}")
+    values = {}
+    for item in a.set or []:
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise ValueError(f"--set expects KEY=VALUE, not {item!r}")
+        values[key] = value
+    env = discover(ctx.settings)
+    cfg = trace_config(recipes[a.app], a.depth, values, env, name=a.name or "")
+    session = start_trace(Runner(ctx.sessions), env, TraceConfig.from_dict(cfg), wait=True)
+    data = _session_result(ctx, session)
+    app = session.summaries.get("app", {})
+    lines = [f"{session.status}: session {session.id} · {session.target.get('label', '?')}"]
+    if session.message:
+        lines.append(f"  {session.message}")
+    for row in (app.get("metrics") or {}).get("rows", []):
+        lines.append(f"  {row['metric']:<28} {row['value'] or 0:>10.2f} {row['unit']:<6} {row['detail']}")
+    for ph in (app.get("steps") or {}).get("phases", []):
+        lines.append(f"  {ph['phase']:<10} {ph['steps']:>5} steps · first {ph['first_ns'] / 1e6:.1f} ms · "
+                     f"median {ph['median_ns'] / 1e6:.2f} ms · p90 {ph['p90_ns'] / 1e6:.2f} ms (device time)")
+    ctx.out(data, "\n".join(lines))
+    if not ctx.json:
+        _print_findings(data["advice"])
+    return 0 if session.status == "completed" else 1
+
+
 def cmd_collect(ctx: Ctx) -> int:
     from .trace import finish_collect, prepare_collect
     a = ctx.args
@@ -583,6 +626,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--template", help="jvm: option with {value}; setting: warmup_runs or repetitions")
     app_args(p)
     p.set_defaults(func=cmd_sweep)
+
+    p = sub.add_parser("app", help="profile a known application (jitLLM, ...) with its recipe")
+    p.add_argument("action", choices=["list", "record"])
+    p.add_argument("app", nargs="?", help="app id (see `tornado-perf app list`)")
+    p.add_argument("--depth", default="overview", help="overview | detailed | java (see the recipe)")
+    p.add_argument("--set", action="append", metavar="KEY=VALUE", help="a recipe setting, e.g. model=~/models/x.gguf")
+    p.add_argument("--name", help="session name (default: the app's name)")
+    p.set_defaults(func=cmd_app)
 
     p = sub.add_parser("trace", help="run YOUR start command with TornadoVM's profiler injected, collect a session")
     p.add_argument("--name", help="name of the trace (traces with the same name form a history)")

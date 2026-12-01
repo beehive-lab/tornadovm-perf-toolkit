@@ -177,7 +177,8 @@ def test_deep_link_opens_imported_session(page, api):
 
 def test_home_example_project_findings_baseline_and_rerun(page, api):
     page.get_by_text(HOME).wait_for()
-    assert page.locator(".kind-card").count() == 4
+    assert page.locator(".app-card").count() >= 1  # My apps (jitLLM)
+    assert page.locator(".kind-card:not(.app-card)").count() == 4  # Something else
     page.locator(".kind-card", has_text="Java code").click()
     page.get_by_text("New profile", exact=True).first.wait_for()
     assert page.locator(".goal.active").inner_text().startswith("Quick check")
@@ -364,3 +365,41 @@ def test_trace_copy_command_from_running_app(page, api, tmp_path):
         assert not page.errors, page.errors
     finally:
         proc.kill()
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX launcher script")
+def test_my_apps_jitllm_record_and_inside(page, api, tmp_path, monkeypatch):
+    import stat
+    home = tmp_path / "repositories" / "jitLLM"
+    home.mkdir(parents=True)
+    launcher = home / "jitllm"
+    launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {CORE_DATA / 'fake_jitllm.py'} \"$@\"\n")
+    launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "tiny.gguf").write_bytes(b"x")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    page.reload()
+    page.get_by_text(HOME).wait_for()
+    page.locator(".app-card", has_text="jitLLM").click()
+    page.get_by_role("button", name="Record").wait_for()
+    assert "tiny.gguf" in page.locator("label.field:has-text('Model') select").input_value()
+    page.locator("label.field:has-text('Tokens to generate') input").fill("4")
+    page.locator(".goal", has_text="Overview").click()
+    page.get_by_role("button", name="Record").click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_text("jitLLM's own numbers").wait_for()
+    page.get_by_text("Phases (TornadoVM device time)").wait_for()
+    assert page.locator("td", has_text="decode").count() >= 1
+    page.locator(".plot .main-svg").first.wait_for()
+    page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-app-inside.png"), full_page=True)
+    # Detailed: the bytecode log opens in TornadoViz
+    page.evaluate("go('app', 'jitllm')")
+    page.locator(".goal", has_text="Detailed").click()
+    page.get_by_role("button", name="Record").click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Open in TornadoViz").click()
+    page.get_by_role("button", name="Memory timeline").wait_for()
+    assert api.list_apps()["apps"][0]["values"]["max_new_tokens"] == "4"  # remembered
+    assert not page.errors, page.errors

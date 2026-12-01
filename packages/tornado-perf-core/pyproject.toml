@@ -24,4 +24,4 @@ tornado-perf = "tornado_perf_core.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tornado_perf_core = ["compat/*.toml"]
+tornado_perf_core = ["compat/*.toml", "recipes/*.toml"]
