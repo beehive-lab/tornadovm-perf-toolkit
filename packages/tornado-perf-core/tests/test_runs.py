@@ -162,3 +162,20 @@ def test_validation_and_cli(sdk, env, store, tmp_path, monkeypatch, capsys):
                  "--target", "java", "--task", "compute.mxm", "--", "-cp", "app.jar", "demo.Main", "64"]) == 0
     out = capsys.readouterr().out
     assert "Plain Java (baseline)" in out and "Fastest target" in out
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="symbolic links need a privilege on Windows")
+def test_session_folder_with_spaces(env, tmp_path):
+    """The tornado launcher splits options at spaces (e.g. ~/Library/Application Support on macOS):
+    output paths given to TornadoVM must not contain any, and the files must still land in the session."""
+    store = SessionStore(tmp_path / "Application Support" / "sessions")
+    cfg = RunConfig(classpath="app.jar", main_class="demo.Main", device_tasks=["compute.mxm"])
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler", "tornado-bytecodes"], wait=True)
+    assert session.status == COMPLETED, session.message
+    command = session.passes[0]["command"]
+    dump = command[command.index("--dumpProfiler") + 1]
+    assert " " not in dump and dump.endswith("pass-1/profile.json")
+    folder = store.path(session.id)
+    assert (folder / "pass-1" / "profile.json").is_file()
+    assert any(a["tool"] == "tornado-profiler" for a in session.artifacts)
+    assert not Path(dump).exists()  # the temporary link is gone
