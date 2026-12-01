@@ -105,7 +105,8 @@ def build_command(config: RunConfig, target: Target, launcher: list[str], tornad
         raise ValueError("TornadoVM launcher not found.")
     command = [*launcher, *tornado_flags]
     if jvm:
-        command += ["--jvm", " ".join(jvm)]
+        # "--jvm=VALUE": the launcher's argparse reads "--jvm -Xmx8g ..." as a missing value
+        command.append("--jvm=" + " ".join(jvm))
     if config.mode == "jar":
         command += ["-jar", config.jar]
     elif config.mode == "module":
@@ -115,7 +116,7 @@ def build_command(config: RunConfig, target: Target, launcher: list[str], tornad
             command += ["-cp", config.classpath]
         command.append(config.main_class)
     if args:
-        command += ["--params", " ".join(args)] if config.args_style == "params" else args
+        command += ["--params=" + " ".join(args)] if config.args_style == "params" else args
     return command
 
 

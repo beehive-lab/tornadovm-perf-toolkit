@@ -26,7 +26,17 @@ if "--version" in args:
     print("version=1.1.1-dev\nbranch=develop")
     sys.exit(0)
 
-jvm = args[args.index("--jvm") + 1] if "--jvm" in args else ""
+# Like the real launcher's argparse: "--jvm VALUE" / "--params VALUE" fail when VALUE starts with
+# "-" (it looks like an option); "--jvm=VALUE" / "--params=VALUE" always work.
+for option in ("--jvm", "-J", "--params"):
+    if option in args:
+        i = args.index(option)
+        if i + 1 >= len(args) or args[i + 1].startswith("-"):
+            print(f"tornado.py: error: argument {option}: expected one argument", file=sys.stderr)
+            sys.exit(2)
+jvm = next((a.split("=", 1)[1] for a in args if a.startswith("--jvm=")), "")
+if not jvm and "--jvm" in args:
+    jvm = args[args.index("--jvm") + 1]
 device = re.search(r"\.device=(\d+:\d+)", jvm)
 device = device.group(1) if device else "0:0"
 scale = {"0:0": 1.0, "1:0": 0.5, "1:1": 3.0, "1:2": 0.8, "2:0": 0.4}.get(device, 1.0)
