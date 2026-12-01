@@ -14,6 +14,21 @@ from .metrics_visualizer import MetricsVisualizer
 # Validated categorical palette (colour-vision-deficiency safe on light and dark surfaces),
 # anchored on the TornadoVM purple. Kernel, Copy-In, Copy-Out, Dispatch in fixed order.
 COMPONENT_COLORS = {"Kernel": "#7A5CC0", "Copy-In": "#1F9E8F", "Copy-Out": "#B87A0A", "Dispatch": "#D0506A"}
+# The rest of a task graph's time, so a stacked bar adds up to its total.
+EXTRA_COLORS = {"Compilation": "#3B7DD8", "Other": "#8C8696"}
+
+
+def fit_bars(fig: go.Figure) -> go.Figure:
+    """Few bars should not fill the whole width: one category takes about a third of it.
+    Works for stacked and grouped bars (it sets the gap between categories)."""
+    categories = set()
+    for trace in fig.data:
+        if trace.type == "bar" and trace.x is not None:
+            categories.update(map(str, trace.x))
+    n = len(categories)
+    if n:
+        fig.update_layout(bargap=0.7 if n == 1 else 0.55 if n <= 3 else 0.35 if n <= 8 else 0.2)
+    return fig
 
 # Short explanations shown next to each chart in the UI.
 HELP = {
@@ -21,7 +36,8 @@ HELP = {
     "memory": "Total and average copy-in bytes per task graph.",
     "power": "Average and maximum power usage reported by NVML (OpenCL/PTX) or Level Zero SYSMAN (SPIR-V).",
     "copy": "Time and number of host-to-device / device-to-host transfers and their share of total time.",
-    "breakdown": "Total execution time per task graph split into kernel, dispatch, copy-in and copy-out.",
+    "breakdown": "Total execution time per task graph: kernel, dispatch, copy-in, copy-out, compilation and the "
+                 "rest of TornadoVM's own work. Each bar adds up to the task graph's total; % are shares of it.",
     "task_graph": "Per-task time breakdown of one task graph.",
 }
 
@@ -83,22 +99,28 @@ def copy_in_out(profile: ProfileData, unit: str = "ms") -> go.Figure:
 def execution_breakdown_stacked(profile: ProfileData, unit: str = "ms") -> go.Figure:
     df = profile.execution_breakdown()
     fig = go.Figure()
-    for name, color in COMPONENT_COLORS.items():
-        fig.add_trace(go.Bar(name=name, x=df["Task Graph"], y=convert_time(df[f"{name} Time"], unit),
-                             marker_color=color))
-    fig.update_layout(barmode="stack", title=f"Task Graph Execution Time Breakdown ({unit})",
+    for name, color in {**COMPONENT_COLORS, **EXTRA_COLORS}.items():
+        if f"{name} Time" in df and (df[f"{name} Time"] > 0).any():
+            label = "Other TornadoVM" if name == "Other" else name
+            fig.add_trace(go.Bar(name=label, x=df["Task Graph"], y=convert_time(df[f"{name} Time"], unit),
+                                 marker_color=color,
+                                 hovertemplate=f"<b>%{{x}}</b><br>{label}: %{{y:,.3f}} {unit}<extra></extra>"))
+    fig.update_layout(barmode="stack", title=f"Task Graph Execution Time Breakdown ({unit}): the bar is the total",
                       yaxis_title=f"Time ({unit})", xaxis_title="Task Graph")
-    return fig
+    return fit_bars(fig)
 
 
 def execution_breakdown_sunburst(profile: ProfileData, unit: str = "ms") -> go.Figure:
     df = profile.execution_breakdown()
-    rows = [{"Task Graph": r["Task Graph"], "Component": name, "Time": convert_time(r[f"{name} Time"], unit)}
-            for _, r in df.iterrows() for name in COMPONENT_COLORS if r[f"{name} Time"] > 0]
+    rows = [{"Task Graph": r["Task Graph"], "Component": "Other TornadoVM" if name == "Other" else name,
+             "Time": convert_time(r[f"{name} Time"], unit)}
+            for _, r in df.iterrows() for name in {**COMPONENT_COLORS, **EXTRA_COLORS}
+            if f"{name} Time" in r and r[f"{name} Time"] > 0]
     if not rows:
         return go.Figure().update_layout(title="No execution-time components found")
     fig = px.sunburst(rows, path=["Task Graph", "Component"], values="Time", color="Component",
-                      color_discrete_map=COMPONENT_COLORS,
+                      color_discrete_map={**COMPONENT_COLORS, "Compilation": EXTRA_COLORS["Compilation"],
+                                          "Other TornadoVM": EXTRA_COLORS["Other"]},
                       title="Total Execution Time Breakdown by Task Graph and Component")
     fig.update_traces(hovertemplate="<b>%{label}</b><br>Time: %{value:,.2f} " + unit +
                       "<br>% of Total: %{percentRoot:.1%}<extra></extra>", textinfo="label+percent entry")
@@ -122,12 +144,12 @@ def task_graph_breakdown(profile: ProfileData, graph: str, unit: str = "ms") -> 
                                       f"% of Task: %{{customdata[0]:.1f}}%<extra></extra>")
     fig.update_layout(barmode="stack", title=f"{graph}: time per task ({unit})", yaxis_title=f"Time ({unit})",
                       xaxis_title="Task")
-    return fig
+    return fit_bars(fig)
 
 
 def all_figures(profile: ProfileData, unit: str = "ms") -> dict[str, go.Figure]:
     """Every whole-profile figure, keyed by view id."""
-    return {
+    figures = {
         "task_time_bar": task_time_bar(profile, unit),
         "task_time_pie": task_time_pie(profile, unit),
         "memory": memory_usage(profile),
@@ -136,3 +158,4 @@ def all_figures(profile: ProfileData, unit: str = "ms") -> dict[str, go.Figure]:
         "breakdown_stacked": execution_breakdown_stacked(profile, unit),
         "breakdown_sunburst": execution_breakdown_sunburst(profile, unit),
     }
+    return {key: fit_bars(fig) for key, fig in figures.items()}

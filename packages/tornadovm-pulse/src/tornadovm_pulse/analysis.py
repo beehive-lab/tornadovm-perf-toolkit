@@ -175,17 +175,21 @@ class ProfileData:
         """Per task graph: total time and kernel / dispatch / copy-in / copy-out time and share."""
         rows = []
         for graph in self.task_graphs:
+            total = self._total(TOTAL_TASK_GRAPH_TIME, graph=graph)
             parts = {
                 "Kernel": self._total(TOTAL_KERNEL_TIME, graph=graph),
                 "Dispatch": self._total(TOTAL_DISPATCH_KERNEL_TIME, graph=graph),
                 "Copy-In": self._total(COPY_IN_TIME, graph=graph),
                 "Copy-Out": self._total(COPY_OUT_TIME, graph=graph),
+                "Compilation": sum(self._total(m, graph=graph) for m in COMPILE_METRICS),
             }
-            component_sum = sum(parts.values())
-            row = {"Task Graph": graph, "Total Time": self._total(TOTAL_TASK_GRAPH_TIME, graph=graph)}
+            # the rest of the task graph's time: TornadoVM's own work (bytecode interpreter, waiting, ...)
+            parts["Other"] = max(0.0, total - sum(parts.values()))
+            denominator = total if total > 0 else sum(parts.values())
+            row = {"Task Graph": graph, "Total Time": total}
             for name, value in parts.items():
                 row[f"{name} Time"] = value
-                row[f"{name} %"] = round(value / component_sum * 100, 2) if component_sum > 0 else 0.0
+                row[f"{name} %"] = round(value / denominator * 100, 2) if denominator > 0 else 0.0
             rows.append(row)
         return pd.DataFrame(rows)
 
