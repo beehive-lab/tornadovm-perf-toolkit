@@ -72,7 +72,7 @@ args = []
 
 # A step is one forward pass (it ends when a task graph runs a second time). How to name steps:
 [[steps]]
-contains = "^batchPrefillLayer_|^prefillActivation$"
+contains = "^batch|^prefillActivation$"  # batchLayer_*, batchNarrowLayer_*, batchPrefillLayer_*
 phase = "prefill"
 
 [[steps]]
