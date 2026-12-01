@@ -84,6 +84,8 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
             cfg.mode, cfg.jar, cfg.app_args = "jar", rest[1], rest[2:]
         elif rest[:1] == ["-m"] and len(rest) > 1:
             cfg.mode, cfg.module, cfg.app_args = "module", rest[1], rest[2:]
+        elif rest and rest[0].endswith((".java", ".class")):
+            cfg.mode, cfg.java_file, cfg.app_args = "file", rest[0], rest[1:]
         elif rest[:1] in (["-cp"], ["-classpath"]) and len(rest) > 2:
             cfg.classpath, cfg.main_class, cfg.app_args = rest[1], rest[2], rest[3:]
         elif rest:
@@ -108,12 +110,14 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
 
 
 def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
-    """--tool wins; otherwise the --goal decides; otherwise the TornadoVM profiler."""
+    """--tool wins; otherwise the --goal decides; otherwise the TornadoVM profiler (JFR when every
+    target is plain Java: Java profiling)."""
     if getattr(args, "tool", None):
         return args.tool
     goal_id = getattr(args, "goal", None)
     if not goal_id:
-        return ["tornado-profiler"] if kind == "code" else ["jfr"]
+        plain_java = bool(targets) and all(t.backend == "java" for t in targets)
+        return ["tornado-profiler"] if kind == "code" and not plain_java else ["jfr"]
     goal = get_goal(goal_id)
     if kind == "code" and goal.mode != mode:
         command = {"run": "run", "compare": "compare", "sweep": "sweep"}[goal.mode]
@@ -607,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--baseline-arg", action="append", help="extra app argument for the plain-Java run "
                                                                 "(repeatable), e.g. --baseline-arg=--sequential")
         p.add_argument("--jmh", metavar="JAR", help="run JMH benchmarks from this JAR; JMH options after --")
-        p.add_argument("app", nargs=argparse.REMAINDER, help="-- -cp CP MAIN ARGS | -jar JAR ARGS | -m MODULE ARGS")
+        p.add_argument("app", nargs=argparse.REMAINDER, help="-- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar JAR ARGS | -m MODULE ARGS")
 
     p = sub.add_parser("run", help="run the application on one target")
     p.add_argument("--target", required=True, help="target key from `system`, e.g. ptx:0:0 or java")

@@ -16,8 +16,11 @@ TornadoVM needed). The **Hot spots** tab and the finding *Candidate for TornadoV
 methods worth accelerating; **Copy for TornadoInsight** hands one to its LLM-assisted port.
 
 ```bash
-tornado-perf run --target java --launcher plain --goal java -- -cp classes com.example.Main
+tornado-perf run --target java --launcher plain --goal java -- src/com/example/matmul/MatrixMultiplication.java 1024
 ```
+
+A single `.java` file is compiled for you (with the other `.java` files of its folder); a `.class`
+file or `-cp CLASSES com.example.Main` work too. In the app: **Java code → Java file…**.
 
 ## 0. Install and check the machine
 

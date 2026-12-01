@@ -440,3 +440,25 @@ def test_java_profiling_finds_the_hot_method(page, api, tmp_path):
     page.get_by_role("button", name="Run next: After porting: profile the TornadoVM version").click()
     page.locator("#nav button.active[data-view='tornado']").wait_for()
     assert not page.errors, page.errors
+
+
+@pytest.mark.skipif(shutil.which("javac") is None or shutil.which("jfr") is None, reason="needs a JDK with jfr")
+def test_java_profiling_of_a_single_java_file(page, api, tmp_path):
+    """Pass one Java class: the .java file is compiled for you."""
+    src = tmp_path / "My Code" / "Busy.java"
+    src.parent.mkdir()
+    shutil.copy(CORE_DATA / "Busy.java", src)
+    api._next_path = str(src)
+    to_system(page)
+    nav(page, "Java profiling")
+    page.locator(".segmented button:text-is('Java code')").click()
+    page.get_by_role("button", name="Java file…").click()
+    assert page.locator("label.field:has-text('Java file') input").first.input_value() == str(src)
+    page.locator("label.field:has-text('Application arguments') input").fill("3000")
+    page.get_by_role("button", name="Copy as command").click()
+    assert str(src) in page.locator("pre.command").inner_text()
+    page.get_by_role("button", name="Start", exact=True).click()
+    page.get_by_role("button", name="Open session").wait_for(timeout=90_000)
+    page.get_by_role("button", name="Open session").click()
+    page.get_by_role("button", name="Hot spots").wait_for()
+    assert not page.errors, page.errors

@@ -85,3 +85,138 @@ def build_java_command(config, java: str, tornado_java_flags: list[str], jvm: li
             command += ["-cp", config.classpath]
         command.append(config.main_class)
     return command + args
+
+
+def check_main_class(config) -> list[str]:
+    """Before launching ``-cp CP Main``: is ``Main`` on the classpath? Returns problems in words
+    (empty when the class is found, or when this cannot be checked, e.g. module or own command)."""
+    import zipfile
+    from pathlib import Path
+    if getattr(config, "mode", "classpath") != "classpath" or not config.main_class or not config.classpath:
+        return []
+    if getattr(config, "launcher", "tornado") != "plain":
+        return []  # the tornado launcher adds TornadoVM's own jars: the class may come from there
+    base = Path(os.path.expanduser(config.working_dir)) if config.working_dir else Path.cwd()
+    rel = config.main_class.replace(".", "/") + ".class"
+    simple = rel.rsplit("/", 1)[-1]
+    package_depth = rel.count("/")
+    looked, hints = [], []
+    for entry in [e for e in config.classpath.split(os.pathsep) if e.strip()]:
+        path = Path(os.path.expanduser(entry.strip()))
+        path = path if path.is_absolute() else base / path
+        candidates = sorted(path.parent.glob("*.jar")) if path.name == "*" else [path]
+        for p in candidates:
+            if p.is_dir():
+                if (p / rel).is_file():
+                    return []
+                looked.append(f"{p} (folder)")
+                if (p / simple).is_file() and package_depth:  # the package folder instead of its root
+                    root = p.parents[package_depth - 1] if package_depth <= len(p.parents) else p
+                    hints.append(f"{p} is the package folder; the classpath needs its root: {root}")
+                else:
+                    found = next(iter(p.rglob(rel.rsplit('/', 1)[-1])), None) if p.exists() else None
+                    if found is not None and str(found).replace(os.sep, "/").endswith(rel):
+                        root = Path(str(found)[: -len(rel)].rstrip("/\\"))
+                        hints.append(f"the class is under {p}: use {root} as the classpath")
+            elif p.is_file() and p.suffix.lower() in (".jar", ".zip"):
+                try:
+                    with zipfile.ZipFile(p) as z:
+                        if rel in z.namelist():
+                            return []
+                except (OSError, zipfile.BadZipFile):
+                    pass
+                looked.append(f"{p} (JAR)")
+            else:
+                looked.append(f"{p} (does not exist)")
+    message = (f"{config.main_class} is not on the classpath: no {rel} in "
+               + "; ".join(looked or ["(no entries)"]) + ". ")
+    if hints:
+        message += " ".join(h[0].upper() + h[1:] + "." for h in hints) + " "
+    else:
+        where = (f"the folder that contains the top package folder ({rel.split('/')[0]}/)" if package_depth
+                 else f"the folder that contains {simple}")
+        message += (f"The classpath must name {where}, e.g. target/classes, or a JAR with the class; compile "
+                    "first (mvn package, gradle build or javac -d DIR), or choose the .java file itself "
+                    "(Java file…). ")
+    if any(not Path(os.path.expanduser(e.strip())).is_absolute() for e in config.classpath.split(os.pathsep)
+           if e.strip()) and not config.working_dir:
+        message += (f"Relative paths are read from {base}; use absolute paths or set the working directory "
+                    "(Advanced).")
+    return [message.strip()]
+
+
+_PACKAGE = __import__("re").compile(r"^\s*package\s+([\w.]+)\s*;", __import__("re").M)
+
+
+def _jdk_tool(env, name: str) -> str:
+    import shutil
+    from pathlib import Path
+    home = getattr(env.jdk, "home", "") if env is not None else ""
+    for cand in ([Path(home) / "bin" / name, Path(home) / "bin" / f"{name}.exe"] if home else []):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which(name) or ""
+
+
+def class_name_of(class_file, env=None) -> str:
+    """The fully qualified name of a compiled class (``javap`` prints ``public class a.b.C ...``)."""
+    import re
+    javap = _jdk_tool(env, "javap")
+    if not javap:
+        raise ValueError("javap (part of the JDK) was not found: set the JDK in Settings.")
+    res = run([javap, str(class_file)], timeout=60)
+    match = re.search(r"\b(?:class|interface|enum|record)\s+([\w.$]+)", res.output)
+    if not match:
+        raise ValueError(f"Could not read the class name of {class_file}: {res.output.strip()[-300:]}")
+    return match.group(1)
+
+
+def prepare_java_file(config, env):
+    """Mode ``file``: a single ``.java`` (compiled here, with the other .java files of its folder)
+    or ``.class`` file. Returns the configuration to launch: classpath + main class."""
+    import hashlib
+    from dataclasses import replace
+    from pathlib import Path
+    from platformdirs import user_cache_dir
+    if getattr(config, "mode", "") != "file":
+        return config
+    if not config.java_file:
+        raise ValueError("Choose the .java or .class file to run.")
+    src = Path(os.path.expanduser(config.java_file))
+    if not src.is_absolute() and config.working_dir:
+        src = Path(os.path.expanduser(config.working_dir)) / src
+    if not src.is_file():
+        raise ValueError(f"{src} does not exist.")
+    extra = [e for e in (config.classpath or "").split(os.pathsep) if e.strip()]
+    if src.suffix == ".class":
+        main = class_name_of(src, env)
+        depth = main.count(".")
+        root = src.parent.parents[depth - 1] if depth else src.parent
+        return replace(config, mode="classpath", main_class=main, classpath=os.pathsep.join([str(root), *extra]))
+    if src.suffix != ".java":
+        raise ValueError(f"{src.name}: choose a .java or .class file.")
+    text = src.read_text(encoding="utf-8", errors="replace")
+    package = (_PACKAGE.search(text) or [None, ""])[1]
+    main = f"{package}.{src.stem}" if package else src.stem
+    sources = sorted(src.parent.glob("*.java"))  # helper classes of the same package
+    build = Path(user_cache_dir("tornadovm-perf-toolkit")) / "classes" / hashlib.sha1(
+        str(src.resolve()).encode()).hexdigest()[:12]
+    compile_cp = list(extra)
+    if config.launcher != "plain" and env is not None and env.tornado.sdk:
+        compile_cp += [str(p) for p in sorted(Path(env.tornado.sdk).rglob("tornado-api*.jar"))[:1]]
+    stamp = build / ".compiled"
+    newest = max(p.stat().st_mtime for p in sources)
+    if not (stamp.is_file() and stamp.stat().st_mtime >= newest
+            and stamp.read_text(encoding="utf-8") == os.pathsep.join(compile_cp)):
+        javac = _jdk_tool(env, "javac")
+        if not javac:
+            raise ValueError("javac (part of the JDK) was not found: set the JDK in Settings.")
+        build.mkdir(parents=True, exist_ok=True)
+        cmd = [javac, "-d", str(build), *(["-cp", os.pathsep.join(compile_cp)] if compile_cp else []),
+               *map(str, sources)]
+        res = run(cmd, timeout=600)
+        if not res.ok:
+            errors = "\n".join(ln for ln in res.output.splitlines() if not ln.startswith("Picked up "))
+            raise ValueError(f"Compiling {src.name} failed: {errors.strip()[-1200:]}")
+        stamp.write_text(os.pathsep.join(compile_cp), encoding="utf-8")
+    return replace(config, mode="classpath", main_class=main, classpath=os.pathsep.join([str(build), *extra]))

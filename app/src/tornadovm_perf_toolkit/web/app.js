@@ -402,7 +402,7 @@ async function viewSystem(refresh) {
 // ---------- New profile: target → where → goal → details --------------------------------------
 
 function defaultRunConfig() {
-  return { name: "my-app", mode: "classpath", classpath: "", main_class: "", jar: "", module: "", command: "",
+  return { name: "my-app", mode: "classpath", java_file: "", classpath: "", main_class: "", jar: "", module: "", command: "",
            app_args: [], args_style: "params", jvm_options: [], device_tasks: [], baseline_args: [],
            working_dir: "", env: {}, timeout_s: 3600, combine_passes: false, tool_options: {},
            repetitions: 1, warmup_runs: 0, project: "", launcher: "tornado", jmh_args: [] };
@@ -591,6 +591,11 @@ async function buildCode(root, ctx) {
     el("div", { class: "with-btn" }, pick,
       el("button", { class: "btn", onclick: () => createFrom("folder") }, "From folder…"),
       el("button", { class: "btn", onclick: () => createFrom("file") }, "From JAR…"),
+      el("button", { class: "btn", title: "Run a single Java class: a .java file (compiled for you, with the other .java files of its folder) or a .class file",
+        onclick: async () => { const r = await call("choose_path", "file"); if (!r.path) return;
+          state.projectId = ""; Object.assign(cfg, { mode: "file", java_file: r.path, project: "",
+            name: r.path.split(/[\\/]/).pop().replace(/\.(java|class)$/, "") });
+          save(); rerender(); } }, "Java file…"),
       ctx.stage === "java" ? null : el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
         state.projectId = r.project.id; state.runConfig = null; rerender(); } }, "MatMul example")),
     project ? el("div", { class: "small muted", style: "margin-top:6px" },
@@ -609,7 +614,12 @@ async function buildCode(root, ctx) {
       const sel = el("select", {}, project.main_classes.map((c) => el("option", { value: c, selected: c === cfg.main_class }, c)));
       sel.addEventListener("change", () => { cfg.main_class = sel.value; save(); }); return sel; })() : text("main_class", "com.example.Main");
     modeFields.replaceChildren(
-      m === "classpath" ? el("div", { class: "form-grid" }, field("Classpath", text("classpath", "app.jar:lib/*")), field("Main class", mainSel)) : null,
+      m === "file" ? el("div", {}, field("Java file", pathInput(cfg.java_file, "file", (v) => { cfg.java_file = v; save(); }),
+          ".java: compiled for you with the other .java files of its folder (package handled). .class: the classpath root is found from its package."),
+        field("Extra classpath (optional)", text("classpath", "libraries the class needs, e.g. lib/*"))) : null,
+      m === "classpath" ? el("div", { class: "form-grid" },
+        field("Classpath", text("classpath", "app.jar:lib/*"), "The folder with the package folders (e.g. target/classes), or JARs"),
+        field("Main class", mainSel, "Full name, e.g. com.example.matmul.MatrixMultiplication")) : null,
       m === "jar" ? field("JAR file", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })) : null,
       m === "module" ? field("Module/main class", text("module", "tornado.examples/uk.ac...MatrixMultiplication2D")) : null,
       m === "command" ? field("Command", text("command", "./run.sh {tornado_flags} --device {device}"),
@@ -618,7 +628,7 @@ async function buildCode(root, ctx) {
         field("JMH options", list("jmh_args", "MatMulBenchmark -f 1 -wi 3 -i 5"))) : null);
   };
   renderMode();
-  const mode = el("select", {}, [["classpath", "classpath + main class"], ["jar", "JAR"], ["module", "module"],
+  const mode = el("select", {}, [["file", "a Java file (.java or .class)"], ["classpath", "classpath + main class"], ["jar", "JAR"], ["module", "module"],
     ["command", "own command with placeholders"], ["jmh", "JMH benchmarks"]].map(([v, l]) => el("option", { value: v, selected: cfg.mode === v }, l)));
   mode.addEventListener("change", () => { cfg.mode = mode.value; save(); renderMode(); });
   const argsStyle = el("select", {}, el("option", { value: "params", selected: cfg.args_style === "params" }, "--params \"…\""),
@@ -716,7 +726,7 @@ async function buildCode(root, ctx) {
       goal.id === "custom" ? el("div", { class: "card", style: "margin-top:12px" }, toolBox) : null),
     el("div", { class: "card" },
       field("Project", projectRow),
-      cfg.mode !== "classpath" ? el("p", { class: "small muted" }, `Launch mode: ${cfg.mode} (see Advanced)`) : null,
+      cfg.mode !== "classpath" && cfg.mode !== "file" ? el("p", { class: "small muted" }, `Launch mode: ${cfg.mode} (see Advanced)`) : null,
       modeFields,
       field("Application arguments", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"), javaStage ? null : "Use {device} to pass the device id"),
       sweepEssentials,
