@@ -6,7 +6,7 @@
 # Filters (omit a filter or use "*" to match anything):
 #   tool          tool id (see tool_probe.py / BUILTIN)
 #   os            linux | windows | macos
-#   backends      opencl | ptx | spirv | metal | java (java = plain-JVM baseline)
+#   backends      opencl | ptx | cuda | spirv | metal | java (java = plain-JVM baseline)
 #   vendors       device vendor: nvidia | intel | amd | apple | arm | other
 #   device_types  gpu | cpu | fpga | accelerator | jvm
 #   host_vendors  vendor of the host CPU (for host-side profiling of GPU or baseline runs)
@@ -86,7 +86,7 @@ verified = true
 
 [[rule]]
 tool = "nsight-systems"
-backends = ["ptx"]
+backends = ["ptx", "cuda"]  # cuda: TornadoVM's newer CUDA backend (Driver: CUDADriver)
 vendors = ["nvidia"]
 status = "supported"
 captures = "CUDA kernel and memory-copy timeline, CUDA API calls, OS runtime, CPU sampling of the JVM."

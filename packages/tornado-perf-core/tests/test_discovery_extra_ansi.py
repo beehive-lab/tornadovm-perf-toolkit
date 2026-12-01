@@ -28,3 +28,20 @@ def test_bytecode_detection_with_colours():
            "\x1b[32mbc:\x1b[0m  LAUNCH task s0.t0 - mxm on METAL\n\x1b[32mbc:\x1b[0m  END\n"
     assert has_bytecodes(text)
     assert not has_bytecodes("plain application output\n")
+
+
+def test_tornadovm_cuda_backend_like_ptx():
+    """TornadoVM's CUDA backend (rog: RTX 5080, TornadoVM from SDKMAN): Nsight Systems and Energy
+    apply as for PTX."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from tornado_perf_core.compat import evaluate
+    from tornado_perf_core.goals import availability
+    from tornado_perf_core.models import JAVA_BASELINE
+    text = (Path(__file__).parent / "data" / "devices_cuda_rog.txt").read_text(encoding="utf-8")
+    (t,) = parse_devices(text)
+    assert (t.key, t.backend, t.vendor, t.device_type, t.is_default) == ("cuda:0:0", "cuda", "nvidia", "gpu", True)
+    assert t.name == "NVIDIA GeForce RTX 5080 Laptop GPU"
+    assert evaluate("nsight-systems", t, "linux", "amd").status == "supported"
+    rog = SimpleNamespace(targets=[t, JAVA_BASELINE], tools={}, hardware=SimpleNamespace(os="linux", cpu_vendor="amd"))
+    assert availability("energy", rog)["available"] is True

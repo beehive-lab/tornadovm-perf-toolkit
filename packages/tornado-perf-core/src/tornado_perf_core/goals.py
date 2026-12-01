@@ -128,9 +128,9 @@ NEXT_GOAL = {
 
 
 def _power_capable(target: Target) -> bool:
-    """TornadoVM's profiler reports POWER_USAGE_mW through NVIDIA's NVML (PTX, or OpenCL on an
+    """TornadoVM's profiler reports POWER_USAGE_mW through NVIDIA's NVML (PTX/CUDA, or OpenCL on an
     NVIDIA GPU) and Intel's Level Zero (SPIR-V); not on Apple Metal, AMD or CPUs."""
-    return target.backend in ("ptx", "spirv") or (target.backend == "opencl" and target.vendor == "nvidia")
+    return target.backend in ("ptx", "cuda", "spirv") or (target.backend == "opencl" and target.vendor == "nvidia")
 
 
 def availability(goal_id: str, env: Environment | None) -> dict:
