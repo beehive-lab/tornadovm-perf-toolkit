@@ -59,7 +59,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `app` | Desktop application (`tornadovm-perf-toolkit`) |
 | `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
 | `examples/matmul` | Getting-started example |
-| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md) |
+| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md), [building the apps](docs/BUILDING.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history.
 
