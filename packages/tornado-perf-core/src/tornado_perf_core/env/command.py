@@ -37,12 +37,15 @@ def run(cmd: list[str], timeout: float = 20.0, env: dict | None = None, cwd: str
     return CommandResult(proc.returncode == 0, proc.returncode, proc.stdout or "", proc.stderr or "")
 
 
-def which(name: str, extra_dirs: list[Path] | None = None) -> Path | None:
-    """Find an executable on PATH or in ``extra_dirs`` (Windows extensions are tried automatically)."""
+def which(name: str, extra_dirs: list[Path] | None = None, search_path: bool = True) -> Path | None:
+    """Find an executable in ``extra_dirs``, then on PATH unless ``search_path`` is False
+    (Windows extensions are tried automatically)."""
     for directory in extra_dirs or []:
         for candidate in _candidates(Path(directory), name):
             if candidate.is_file() and (IS_WINDOWS or os.access(candidate, os.X_OK)):
                 return candidate
+    if not search_path:
+        return None
     found = shutil.which(name)
     return Path(found) if found else None
 

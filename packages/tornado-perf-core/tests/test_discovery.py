@@ -108,3 +108,16 @@ def test_discover_runs_on_this_machine():
     assert data["hardware"]["cores_logical"] >= 1
     assert data["targets"][-1]["key"] == "java"
     assert {t.id for t in TOOLS} <= set(data["tools"])
+
+
+def test_nvidia_smi_replaces_lspci_names():
+    from tornado_perf_core.env.os_info import merge_nvidia_smi
+    from tornado_perf_core.models import GPUInfo
+    lspci = parse_lspci("c3:00.0 VGA compatible controller: NVIDIA Corporation GB203M / GN22-X9 [GeForce RTX 5080 "
+                        "Max-Q / Mobile] (rev a1)\n"
+                        "c4:00.0 Display controller: Advanced Micro Devices, Inc. [AMD/ATI] Strix [Radeon 880M / "
+                        "890M] (rev c1)\n")
+    merged = merge_nvidia_smi(lspci, [GPUInfo(name="NVIDIA GeForce RTX 5080 Laptop GPU", vendor="nvidia",
+                                              source="nvidia-smi")])
+    assert [(g.vendor, g.source) for g in merged] == [("nvidia", "nvidia-smi"), ("amd", "lspci")]
+    assert merge_nvidia_smi(lspci, []) == lspci

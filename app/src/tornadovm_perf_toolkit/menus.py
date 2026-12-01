@@ -136,7 +136,7 @@ def build_menu(actions: MenuActions, platform: str = sys.platform) -> list:
         # macOS: pywebview already adds Edit and View menus, so the pages go in "Go" (as in Finder)
         Menu("Go" if platform == "darwin" else "View", views() + [
             MenuSeparator(),
-            Menu("Theme", [MenuAction("Auto (follow the system)", lambda: actions.theme("auto")),
+            Menu("Theme", [MenuAction("Auto – follow the system", lambda: actions.theme("auto")),
                            MenuAction("Light", lambda: actions.theme("light")),
                            MenuAction("Dark", lambda: actions.theme("dark"))]),
             MenuAction("Reload", actions.reload),
@@ -144,7 +144,7 @@ def build_menu(actions: MenuActions, platform: str = sys.platform) -> list:
         Menu("Help", [
             MenuAction("Tutorial and options", lambda: actions.open_url(DOCS + "TUTORIAL.md")),
             MenuAction("Getting started", lambda: actions.open_url(DOCS + "GETTING_STARTED.md")),
-            MenuAction("Command line (tornado-perf)", lambda: actions.open_url(DOCS + "CLI_CONTRACT.md")),
+            MenuAction("Command line – tornado-perf", lambda: actions.open_url(DOCS + "CLI_CONTRACT.md")),
             MenuSeparator(),
             MenuAction("Report an issue", lambda: actions.open_url(ISSUES)),
             MenuAction("About", actions.about),

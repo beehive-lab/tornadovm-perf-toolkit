@@ -39,7 +39,7 @@ from pathlib import Path
 from .advisor import advise_session
 from .baselines import baseline_for, clear_baseline, is_baseline, reference_for, set_baseline
 from .goals import GOALS, get_goal, goal_tools
-from .comparison import compare, diff
+from .comparison import compare, diff, drop_covered
 from .discovery import availability, discover
 from .projects import ProjectStore, detect, previous_run
 from .runner import Runner
@@ -253,7 +253,7 @@ def cmd_compare(ctx: Ctx) -> int:
         speed = f"{row['speedup']:.2f}x" if row["speedup"] else "-"
         wall = f"{row['wall_time_s']:.3f} s" if row["wall_time_s"] else "-"
         print(f"{row['label']:<50} {wall:>12} {speed:>8}  {row['status']}")
-    for hint in data["comparison"]["hints"]:
+    for hint in drop_covered(data["comparison"]["hints"], data["advice"]):
         print(f"[{hint['level']}] {hint['target'] + ': ' if hint['target'] else ''}{hint['text']}")
     _print_findings(data["advice"])
     return 0

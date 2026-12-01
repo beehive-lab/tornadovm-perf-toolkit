@@ -34,9 +34,13 @@ class TornadoProfilerAdapter(ProfilerAdapter):
         metrics = profile.totals()
         power = profile.stats[profile.stats["Metric"] == "POWER_USAGE_mW"]
         if not power.empty:
-            # Mean power reported by NVML / Level Zero while tasks ran; energy is an estimate.
+            # Mean power reported by NVML / Level Zero while tasks ran; energy is an estimate over the time the
+            # device works (kernels, transfers, dispatch). Not the whole task-graph time: its first execution
+            # includes the one-time JIT compilation on the CPU, which would dominate short runs.
             metrics["power_mw"] = float(power["Mean"].mean())
-            metrics["energy_j"] = metrics["power_mw"] / 1000 * metrics["task_graph_time"] / 1e9
+            metrics["device_time"] = sum(metrics.get(k, 0.0) for k in ("kernel_time", "copy_in_time",
+                                                                       "copy_out_time", "dispatch_time"))
+            metrics["energy_j"] = metrics["power_mw"] / 1000 * metrics["device_time"] / 1e9
         return {
             "metrics": metrics,
             "executions": int(len(profile.records)),
@@ -95,7 +99,8 @@ def repeated_transfers(viz, top: int = 10) -> list[dict]:
     return sorted(repeated, key=lambda e: (-e["bytes"], -e["transfers"]))[:top]
 
 
-_KERNEL_MARKERS = re.compile(r"__kernel\s+void|\.entry\s+\w+|OpEntryPoint|#pragma OPENCL", re.I)
+# OpenCL C, PTX, SPIR-V, and CUDA C (TornadoVM's CUDA backend: extern "C" __global__ void ...)
+_KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+void|\.entry\s+\w+|OpEntryPoint|#pragma OPENCL", re.I)
 # Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
 _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
 

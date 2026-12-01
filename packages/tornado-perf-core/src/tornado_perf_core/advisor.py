@@ -284,7 +284,8 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 impact_share=None,
                 explanation=f"{greenest.target.get('label')} uses {energy(greenest):.2f} J against "
                             f"{energy(fastest):.2f} J on the fastest device {fastest.target.get('label')} "
-                            "(estimate from the reported power and TornadoVM time).",
+                            "(estimate: the reported power x device time, i.e. kernels, transfers and dispatch; one-time "
+                            "compilation excluded).",
                 fix="Prefer the energy-efficient device for batch work where time is less critical.",
                 evidence={"fastest": f"{fastest.target.get('label')}: {energy(fastest):.2f} J, "
                                      f"{fastest.wall_time_s:.3f} s",

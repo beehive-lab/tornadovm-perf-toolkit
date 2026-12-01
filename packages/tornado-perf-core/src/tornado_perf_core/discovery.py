@@ -98,7 +98,12 @@ def availability(env: Environment) -> list[ToolCard]:
             summary = reasons[0] if reasons else "Not compatible with any detected device."
         else:
             good = [t["label"] for t in per_target if t["support"]["status"] == "supported"]
-            summary = ("Full support: " + ", ".join(good)) if good else "Partial support only."
+            part = [t["label"] for t in per_target if t["support"]["status"] == "partial"]
+            if state == PARTIAL:  # say what is partial; the fully supported ones may only be the Java baseline
+                summary = ("Partial support: " + ", ".join(part)) if part else "Partial support only."
+                summary += ("; full support: " + ", ".join(good)) if good else ""
+            else:
+                summary = ("Full support: " + ", ".join(good)) if good else "Partial support only."
         cards.append(ToolCard(id=tool_id, name=status.name, layer=TOOL_LAYER[tool_id], state=state, status=status,
                               targets=per_target, install=install_help(tool_id, env.hardware.os), summary=summary))
     return cards
