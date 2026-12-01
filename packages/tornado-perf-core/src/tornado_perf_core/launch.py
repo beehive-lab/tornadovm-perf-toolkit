@@ -44,7 +44,8 @@ def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
     if sdk:
         env.setdefault("TORNADO_SDK", sdk)
     res = run([*launcher, "--printJavaFlags"], timeout=60, env=env)
-    lines = [ln.strip() for ln in res.output.splitlines() if ln.strip()]
+    from .env.tornado_probe import strip_ansi
+    lines = [ln.strip() for ln in strip_ansi(res.output).splitlines() if ln.strip()]
     line = next((ln for ln in reversed(lines) if " -" in ln or ln.startswith("-")), "")
     tokens = shlex.split(line, posix=not IS_WINDOWS)
     if tokens:

@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -303,11 +303,19 @@ class Runner:
                 flags = [f for a in adapters for f in a.tornado_flags(ctx)]
                 jvm = [o for a in adapters for o in a.jvm_options(ctx)]
                 java_flags = None
-                if config.launcher == "java" or config.mode == "jmh":
+                pass_config = config
+                if _needs_plain_java(config, target, flags, jvm) and env.jdk.java:
+                    # The tornado launcher splits its arguments at spaces (e.g. a classpath under
+                    # ~/Library/Application Support): start plain java with TornadoVM's flags instead,
+                    # which passes every argument as it is.
+                    pass_config = replace(config, launcher="java")
+                    handle.log.append("[tornado-perf] A path contains spaces: starting with java and TornadoVM's "
+                                      "flags instead of the tornado launcher.")
+                if pass_config.launcher == "java" or pass_config.mode == "jmh":
                     from .launch import java_flags as read_java_flags
                     java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk)
-                command = build_command(config, target, env.tornado.launcher, flags, jvm, env.jdk.java, java_flags,
-                                        str(run_dir / "jmh.json"))
+                command = build_command(pass_config, target, env.tornado.launcher, flags, jvm, env.jdk.java,
+                                        java_flags, str(run_dir / "jmh.json"))
                 if run_pass.wrapper:
                     command = ADAPTERS[run_pass.wrapper].wrap(ctx, command)
                 extra_env = {k: v for a in adapters for k, v in a.env(ctx).items()} | config.env
@@ -459,3 +467,12 @@ def _spaceless(folder: Path) -> tuple[Path, Path | None]:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
         return folder, None
+
+
+def _needs_plain_java(config: RunConfig, target: Target, flags: list[str], jvm: list[str]) -> bool:
+    """True when the tornado launcher would split one of the arguments at a space."""
+    if config.launcher == "java" or config.mode in ("jmh", "command"):
+        return False
+    parts = [config.classpath, config.jar, config.module, config.main_class, *config.jvm_options, *jvm, *flags,
+             *_args(config, target, target.backend == "java")]
+    return any(any(c.isspace() for c in str(p)) for p in parts if p)

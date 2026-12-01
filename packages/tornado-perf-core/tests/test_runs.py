@@ -179,3 +179,22 @@ def test_session_folder_with_spaces(env, tmp_path):
     assert (folder / "pass-1" / "profile.json").is_file()
     assert any(a["tool"] == "tornado-profiler" for a in session.artifacts)
     assert not Path(dump).exists()  # the temporary link is gone
+
+
+def test_classpath_with_spaces_starts_plain_java(env, store, tmp_path):
+    """macOS keeps the MatMul example under ~/Library/Application Support: the tornado launcher would
+    split that classpath, so the run starts java with TornadoVM's flags instead."""
+    classes = tmp_path / "Application Support" / "examples" / "matmul" / "classes"
+    classes.mkdir(parents=True)
+    cfg = RunConfig(classpath=str(classes), main_class="MatMul", app_args=["1024", "20"], device_tasks=["s0.t0"])
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    command = session.passes[0]["command"]
+    assert command[command.index("-cp") + 1] == str(classes)  # one argument, unsplit
+    assert "--dumpProfiler" not in command and any(c.startswith("-Dtornado.profiler.dump.dir=") for c in command)
+    assert "-Ds0.t0.device=2:0" in command and command[-3:] == ["MatMul", "1024", "20"]
+
+
+def test_classpath_without_spaces_keeps_the_launcher(env, store, tmp_path):
+    cfg = RunConfig(classpath=str(tmp_path / "classes"), main_class="MatMul")
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    assert "--dumpProfiler" in session.passes[0]["command"]
