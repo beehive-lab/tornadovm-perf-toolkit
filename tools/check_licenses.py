@@ -17,7 +17,7 @@ ALLOWED = [
     r"Python Software Foundation", r"\bPSF\b", r"PSF-2\.0", r"Unlicense", r"\bZlib\b", r"0BSD",
     r"Historical Permission Notice", r"\bHPND\b", r"CC0", r"Public Domain",
 ]
-FORBIDDEN = [r"\bA?GPL", r"\bLGPL", r"General Public License", r"\bMPL\b", r"Mozilla", r"\bEPL\b",
+FORBIDDEN = [r"\bA?GPL", r"\bLGPL", r"General Public License", r"GPL family", r"\bMPL\b", r"Mozilla", r"\bEPL\b",
              r"Eclipse Public", r"\bSSPL\b", r"\bCDDL\b"]
 # Our own packages and build tooling that is never shipped inside the installers.
 IGNORED = {"tornadovm-pulse", "tornadoviz", "tornado-perf-core", "tornadovm-perf-toolkit",
@@ -30,11 +30,36 @@ REVIEWED = {
 }
 
 
+# Recognised from the license file itself, for packages whose metadata names no license.
+LICENSE_FILE_TEXTS = [
+    (r"MIT License|Permission is hereby granted, free of charge", "MIT (license file)"),
+    (r"Apache License,?\s+Version 2\.0", "Apache-2.0 (license file)"),
+    (r"Redistribution and use in source and binary forms", "BSD (license file)"),
+    (r"GNU (LESSER |AFFERO )?GENERAL PUBLIC LICENSE", "GPL family (license file)"),
+    (r"Mozilla Public License", "MPL (license file)"),
+]
+
+
+def license_file_text(dist: metadata.Distribution) -> str:
+    for f in dist.files or []:
+        name = f.name.upper()
+        if name.startswith(("LICENSE", "LICENCE", "COPYING")):
+            try:
+                text = f.locate().read_text(encoding="utf-8", errors="replace")[:3000]
+            except (OSError, ValueError):
+                continue
+            for pattern, label in LICENSE_FILE_TEXTS:
+                if re.search(pattern, text, re.I):
+                    return label
+    return ""
+
+
 def license_text(dist: metadata.Distribution) -> str:
     meta = dist.metadata
     fields = [meta.get("License-Expression") or "", meta.get("License") or ""]
     fields += [c for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
-    return " ".join(" | ".join(f for f in fields if f).split())[:160]
+    text = " ".join(" | ".join(f for f in fields if f).split())[:160]
+    return text or license_file_text(dist)
 
 
 def main() -> int:
