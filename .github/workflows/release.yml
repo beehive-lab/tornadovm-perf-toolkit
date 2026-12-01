@@ -78,16 +78,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install
+      # A clean virtual environment: only what the app needs is checked and bundled (the
+      # runner's own Python has unrelated packages, e.g. certifi, MPL-2.0).
+      - name: Install into a clean environment
+        shell: bash
         run: |
-          python -m pip install --upgrade pip
-          pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core ./app
+          python -m venv bundle-env
+          if [ -x bundle-env/bin/python ]; then PY=bundle-env/bin/python; else PY=bundle-env/Scripts/python.exe; fi
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          "$PY" -m pip install --upgrade pip
+          "$PY" -m pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core ./app
       - name: License check of everything that will be bundled
-        run: python tools/check_licenses.py
+        shell: bash
+        run: '"$PY" tools/check_licenses.py'
       - name: Build with PyInstaller
+        shell: bash
         run: |
-          pip install pyinstaller
-          pyinstaller packaging/pyinstaller/tornadovm-perf-toolkit.spec --noconfirm
+          "$PY" -m pip install pyinstaller
+          "$PY" -m PyInstaller packaging/pyinstaller/tornadovm-perf-toolkit.spec --noconfirm
       - name: Self-test the frozen application (macOS)
         if: runner.os == 'macOS'
         run: '"dist/TornadoVM Performance Toolkit.app/Contents/MacOS/tornadovm-perf-toolkit" --self-test'
