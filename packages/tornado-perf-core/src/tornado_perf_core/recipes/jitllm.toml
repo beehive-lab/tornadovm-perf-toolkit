@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+# jitLLM (https://github.com/beehive-lab/jitllm): LLM inference in Java on TornadoVM.
+# Its launcher puts tornado.profiler / log.profiler / printKernel / print.bytecodes on the java
+# command line, which overrides JAVA_TOOL_OPTIONS: the recipe uses jitLLM's own switches for those.
+
+id = "jitllm"
+name = "jitLLM"
+description = "LLM inference in Java on TornadoVM: prefill, then one forward pass per generated token."
+repository = "https://github.com/beehive-lab/jitllm"
+working_dir = "{home}"
+command = ["{home}/jitllm", "run", "-m", "{model}", "--gpu", "--prompt", "{prompt}",
+           "--max-new-tokens", "{max_new_tokens}", "--seed", "42"]
+# jitLLM's own performance numbers (prefill and decode tokens/s), as JSON
+jvm_options = ["-Djitllm.metrics.format=json", "-Djitllm.metrics.output=file",
+               "-Djitllm.metrics.file={out}/app-metrics.json"]
+metrics = "jitllm"
+
+[env]
+JITLLM_ROOT = "{home}"
+TORNADOVM_HOME = "{tornado_sdk}"
+JAVA_HOME = "{java_home}"
+
+[[settings]]
+id = "home"
+label = "jitLLM folder"
+kind = "folder"
+help = "Your jitLLM checkout (the folder with the ./jitllm launcher), built with ./mvnw package."
+candidates = ["~/repositories/jitLLM", "~/repositories/jitllm", "~/jitLLM", "~/jitllm"]
+contains = "jitllm"
+
+[[settings]]
+id = "model"
+label = "Model"
+kind = "file"
+help = "A GGUF model; the smallest one in ~/models is chosen by default."
+glob = ["~/models/*.gguf", "~/models/*/*.gguf"]
+pick = "smallest"
+
+[[settings]]
+id = "prompt"
+label = "Prompt"
+kind = "text"
+default = "Explain in three sentences how a GPU runs a matrix multiplication."
+
+[[settings]]
+id = "max_new_tokens"
+label = "Tokens to generate"
+kind = "int"
+default = "128"
+
+[depths.overview]
+name = "Overview"
+description = "Time per phase, per token and per task graph (TornadoVM profiler), jitLLM's tokens/s and JFR."
+sources = ["tornado-profiler", "jfr"]
+app_managed = ["tornado-profiler"]
+args = ["--profiler", "--profiler-dump-file", "{out}/profile.json"]
+
+[depths.detailed]
+name = "Detailed"
+description = "Adds the bytecode log for TornadoViz: every allocation, transfer and launch. A short run (8 tokens): the log grows with every token."
+sources = ["tornado-profiler", "tornado-bytecodes"]
+app_managed = ["tornado-profiler", "tornado-bytecodes"]
+args = ["--profiler", "--profiler-dump-file", "{out}/profile.json", "--print-bytecodes"]
+set = { max_new_tokens = "8" }
+
+[depths.java]
+name = "Java side"
+description = "JFR only: hot Java methods, GC, JIT and threads waiting for the GPU."
+sources = ["jfr"]
+app_managed = []
+args = []
+
+# A step is one forward pass (it ends when a task graph runs a second time). How to name steps:
+[[steps]]
+contains = "^batchPrefillLayer_|^prefillActivation$"
+phase = "prefill"
+
+[[steps]]
+contains = "^logits$"
+phase = "decode"
+
+[steps_default]
+phase = "prefill"
+unit = "token"
+# every forward pass starts with one of these graphs (batched prefill uses other graph names)
+start = "^(activationUpdate|prefillActivation|decodeActivation)$"

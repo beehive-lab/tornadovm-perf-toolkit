@@ -64,6 +64,15 @@ class TraceConfig:
     stop_after_s: float = 60.0  # stop == after-time: seconds after ready
     timeout_s: float = 3600.0  # hard limit
     project: str = ""  # groups traces for history and before/after (default: derived from the name)
+    # App recipes (see apps.py): exact arguments instead of parsing ``command``; sources the app
+    # switches on with its own arguments (not injected); extra JVM options. ``{out}`` in argv,
+    # env and extra_jvm_options is the trace's output folder.
+    argv: list[str] = field(default_factory=list)
+    app_managed: list[str] = field(default_factory=list)
+    extra_jvm_options: list[str] = field(default_factory=list)
+    app: str = ""
+    app_depth: str = ""
+    app_values: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: dict) -> "TraceConfig":
@@ -233,6 +242,9 @@ def _move_outputs(out_dir: Path, run_dir: Path) -> list[str]:
         with open(run_dir / "kernels.txt", "w", encoding="utf-8") as out:
             for part in kernel_files:
                 out.write(part.read_text(encoding="utf-8", errors="replace") + "\n")
+    for app_file in out_dir.glob("app-*"):  # the app's own outputs, e.g. jitLLM's metrics (app-metrics.json)
+        if app_file.is_file():
+            shutil.move(str(app_file), str(run_dir / app_file.name))
     recordings = sorted(out_dir.glob("recording*.jfr"), key=lambda p: p.stat().st_size, reverse=True)
     for i, rec in enumerate(recordings):
         shutil.move(str(rec), str(run_dir / ("recording.jfr" if i == 0 else rec.name)))
@@ -268,9 +280,15 @@ def _finish(runner, env: Environment, session: Session, cfg_sources: list[str], 
         session.artifacts += [a.to_dict() for a in ADAPTERS[tool].collect(ctx)]
     if (run_dir / "stdout.log").is_file():
         session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"), "Application output").to_dict())
+    if (run_dir / "app-metrics.json").is_file():
+        session.artifacts.append(Artifact("app", "metrics", ctx.rel(run_dir / "app-metrics.json"),
+                                          "The application's own metrics").to_dict())
     if (run_dir / "workload.log").is_file():
         session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "workload.log"), "Workload output").to_dict())
     runner.store.resummarize(session)
+    if session.config.get("app"):
+        from .appmetrics import app_summary
+        session.summaries["app"] = app_summary(base, session)
     target = _target_from_profile(env, session.summaries.get("tornado-profiler", {}))
     if target:
         session.target = target.to_dict()
@@ -310,7 +328,9 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
         if tool == "jfr" and not (status and status.installed):
             raise ValueError("JFR needs a JDK 11 or later (set JAVA_HOME).")
     out_dir = _output_dir()
-    options = jvm_options(cfg.sources, out_dir)
+    out_path = str(out_dir)
+    options = jvm_options([s for s in cfg.sources if s not in cfg.app_managed], out_dir) + \
+        [o.replace("{out}", out_path) for o in cfg.extra_jvm_options]
     session = runner.store.create(cfg.name, kind="trace", status=RUNNING, tools=list(cfg.sources),
                                   config={**asdict(cfg), "jvm_options": options}, project=cfg.group,
                                   target={"backend": "", "vendor": "", "device_type": "", "name": "(detected after "
@@ -329,13 +349,17 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
         run_dir.mkdir(exist_ok=True)
         try:
             # Windows: CreateProcess parses the command string itself (quotes included).
-            argv, cmd_env = (cfg.command, {}) if (cfg.shell or IS_WINDOWS) else split_command(cfg.command)
+            if cfg.argv:
+                argv, cmd_env = [a.replace("{out}", out_path) for a in cfg.argv], {}
+            else:
+                argv, cmd_env = (cfg.command, {}) if (cfg.shell or IS_WINDOWS) else split_command(cfg.command)
         except ValueError as exc:
             session.status, session.message = FAILED, f"Cannot read the command: {exc}"
             runner._save(session)
             runner.handles.pop(session.id, None)
             return
-        proc_env = injected_env({**os.environ, **cmd_env, **cfg.env}, options)
+        proc_env = injected_env({**os.environ, **cmd_env, **{k: v.replace("{out}", out_path) for k, v in cfg.env.items()}},
+                                options)
         if env.tornado.sdk:
             proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
         (run_dir / "command.txt").write_text(cfg.command + "\n\nJAVA_TOOL_OPTIONS=" + proc_env["JAVA_TOOL_OPTIONS"]
@@ -343,7 +367,8 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
         before = _jvm_pids(env) if "jfr" in cfg.sources else set()
         start = time.perf_counter()
         workload_proc = None
-        record = {"index": 1, "tools": list(cfg.sources), "command": [cfg.command], "exit_code": None,
+        record = {"index": 1, "tools": list(cfg.sources), "command": list(argv) if cfg.argv else [cfg.command],
+                  "exit_code": None,
                   "wall_time_s": None, "dir": run_dir.name}
         session.passes.append(record)
         try:
@@ -351,7 +376,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                 "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
             out = open(run_dir / "stdout.log", "w", encoding="utf-8", errors="replace")
             try:
-                proc = subprocess.Popen(argv, shell=cfg.shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                proc = subprocess.Popen(argv, shell=cfg.shell and not cfg.argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, encoding="utf-8", errors="replace", env=proc_env,
                                         cwd=cfg.working_dir or None, **kwargs)
             except OSError as exc:

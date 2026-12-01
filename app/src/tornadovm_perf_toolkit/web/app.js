@@ -132,7 +132,7 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 
 // ---------- navigation ------------------------------------------------------------------------
 
-const views = { home: viewHome, profile: viewProfile, system: viewSystem, sessions: viewSessions, compare: viewCompare,
+const views = { home: viewHome, app: viewApp, profile: viewProfile, system: viewSystem, sessions: viewSessions, compare: viewCompare,
                 sweeps: viewSweeps, pulse: viewPulse, viz: viewViz, settings: viewSettings,
                 // earlier page names (links, "Try it"): the matching part of New profile
                 start: viewHome,
@@ -143,7 +143,7 @@ const views = { home: viewHome, profile: viewProfile, system: viewSystem, sessio
 function go(view, arg) {
   state.view = view;
   state.viewArg = arg;
-  const navView = { start: "home", run: "profile", trace: "profile", attach: "profile" }[view] || view;
+  const navView = { start: "home", app: "home", run: "profile", trace: "profile", attach: "profile" }[view] || view;
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === navView));
   if (state.polling) { clearInterval(state.polling); state.polling = null; }
   main().replaceChildren(el("div", { class: "loading" }, "Loading…"));
@@ -180,6 +180,7 @@ async function viewHome() {
   const sys = await system();
   const res = await call("list_sessions");
   const recent = res.sessions.filter((x) => !x.parent).slice(0, 6);
+  const apps = (await call("list_apps")).apps;
   const tv = sys.environment.tornado;
   const vendor = sys.tools.filter((c) => c.layer === "device" && (c.state === "ready" || c.state === "partial")).map((c) => c.name);
   const openSample = async (view) => { const ex = await call("examples");
@@ -188,9 +189,18 @@ async function viewHome() {
     onkeydown: (e) => { if (e.key === "Enter") go("profile", { kind: k.id }); } },
     el("h3", {}, k.name), el("p", {}, k.line), el("p", { class: "small muted" }, k.example),
     el("span", { class: "kind-go" }, "Profile →"));
+  const appCard = (a) => el("div", { class: "card kind-card app-card", role: "button", tabindex: "0",
+    onclick: () => go("app", a.id), onkeydown: (e) => { if (e.key === "Enter") go("app", a.id); } },
+    el("h3", {}, a.name), el("p", {}, a.description),
+    el("p", { class: "small muted" }, a.problems.length ? "Needs setup: " + a.problems[0]
+      : `${a.recordings} recording(s)${a.last ? " · last " + fmtDate(a.last) : ""}`),
+    el("span", { class: "kind-go" }, a.problems.length ? "Set up →" : "Record →"));
   main().replaceChildren(
     el("h1", {}, "What do you want to profile?"),
-    el("p", { class: "sub" }, "Choose what you have; the next step asks where it runs and what you want to find out."),
+    el("p", { class: "sub" }, "Your TornadoVM applications, recorded the way each one needs; or anything else below."),
+    el("h2", { style: "margin-top:8px" }, "My apps"),
+    el("div", { class: "grid kinds" }, apps.map(appCard)),
+    el("h2", {}, "Something else"),
     el("div", { class: "grid kinds" }, KINDS.map(card),
       el("div", { class: "card kind-card" }, el("h3", {}, "A recording"),
         el("p", {}, "Files you already have: TornadoVM profiler or bytecode logs, JFR, Nsight, JMH, session archives."),
@@ -219,6 +229,108 @@ async function viewHome() {
 }
 
 // ---------- System ----------------------------------------------------------------------------
+
+// ---------- An app: settings, depth, Record ------------------------------------------------------
+
+async function viewApp(appId) {
+  const apps = (await call("list_apps")).apps;
+  const a = apps.find((x) => x.id === appId);
+  if (!a) { main().replaceChildren(el("div", { class: "empty" }, "Unknown app.")); return; }
+  const values = { ...a.values };
+  const depth = { id: loadJSON(`appDepth:${a.id}`, a.depths[0].id) };
+  const status = el("div");
+  const problems = el("div");
+  const showProblems = (list) => problems.replaceChildren(list.length ? el("div", { class: "hint warn" }, list.join(" ")) : "");
+  showProblems(a.problems);
+  const input = (st) => {
+    if (st.kind === "folder") return pathInput(values[st.id] || "", "folder", (v) => { values[st.id] = v; });
+    if (st.kind === "file") {
+      const opts = [...new Set([...(a.choices[st.id] || []), ...(values[st.id] ? [values[st.id]] : [])])];
+      const sel = el("select", {}, opts.length ? opts.map((f) => el("option", { value: f, selected: f === values[st.id] },
+        f.split("/").pop() + "  —  " + f)) : el("option", { value: "" }, "(none found)"));
+      sel.addEventListener("change", () => { values[st.id] = sel.value; });
+      return el("div", { class: "with-btn" }, sel, el("button", { class: "btn", onclick: async () => {
+        const r = await call("choose_path", "file"); if (r.path) { values[st.id] = r.path; sel.prepend(el("option", { value: r.path, selected: true }, r.path)); sel.value = r.path; } } }, "Other…"));
+    }
+    const i = el(st.id === "prompt" ? "textarea" : "input", st.id === "prompt" ? {} : { type: "text", inputmode: st.kind === "int" ? "numeric" : null });
+    i.value = values[st.id] || ""; i.addEventListener("input", () => { values[st.id] = i.value; });
+    return i;
+  };
+  const depthBox = el("div");
+  const renderDepths = () => depthBox.replaceChildren(el("div", { class: "goal-grid" }, a.depths.map((d) => el("button", {
+    class: `goal ${d.id === depth.id ? "active" : ""}`, onclick: () => { depth.id = d.id; saveJSON(`appDepth:${a.id}`, d.id); renderDepths(); } },
+    el("strong", {}, d.name), el("span", { class: "small" }, d.description)))));
+  renderDepths();
+  const recordBtn = el("button", { class: "btn primary", onclick: async () => {
+    recordBtn.disabled = true;
+    try {
+      await call("save_app_values", a.id, values);
+      const r = await call("record_app", a.id, depth.id, values);
+      showProblems([]);
+      watchRun(r.session, status);
+      status.scrollIntoView({ behavior: "smooth" });
+    } catch (e) { showProblems([e.message]); } finally { recordBtn.disabled = false; }
+  } }, "Record");
+  const res = await call("list_sessions");
+  const mine = res.sessions.filter((x) => x.project === `app:${a.id}` && !x.parent);
+  main().replaceChildren(
+    el("div", { class: "row", style: "justify-content:space-between" },
+      el("div", {}, el("h1", {}, a.name), el("p", { class: "sub" }, a.description)),
+      a.repository ? el("span", { class: "small muted mono" }, a.repository) : null),
+    problems,
+    el("div", { class: "split" },
+      el("div", { class: "card" }, el("h3", {}, "Settings"),
+        a.settings.map((st) => field(st.label, input(st), st.help || null)),
+        el("p", { class: "small muted" }, "Remembered for the next recording.")),
+      el("div", {},
+        el("div", { class: "card" }, el("h3", {}, "Record"), depthBox,
+          el("div", { class: "row", style: "margin-top:12px" }, recordBtn,
+            el("span", { class: "small muted" }, "Starts the app, records it, and opens what happened inside.")),
+          status))),
+    el("h2", {}, "Recordings"),
+    mine.length ? table(mine, [{ key: "name", label: "Recording" },
+      { key: "status", label: "Status", render: (x) => el("span", {}, badge(x.status), x.is_baseline ? el("span", { class: "badge b-ready baseline-mark" }, "baseline") : "") },
+      { key: "target", label: "Device" }, { key: "created", label: "When", render: (x) => fmtDate(x.created) }],
+      { onRow: (x) => go("sessions", x.id) }) : el("p", { class: "muted" }, "No recordings yet."));
+}
+
+function renderInside(data, sessionId) {
+  const app = data.app || {};
+  const steps = app.steps || {};
+  const unit = steps.unit || "step";
+  const ms = (ns) => (ns === undefined || ns === null ? "–" : fmtNs(ns));
+  const metrics = (app.metrics || {}).rows || [];
+  return el("div", {},
+    metrics.length ? el("div", {}, el("h3", {}, `${app.name || "App"}'s own numbers`),
+      el("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(170px,1fr))" }, metrics.map((m) =>
+        el("div", { class: "card tight" }, el("div", { class: "small muted" }, m.metric),
+          el("div", { style: "font-size:20px;font-weight:600" }, `${fmt(m.value, m.unit === "ms" ? 0 : 2)} ${m.unit}`),
+          m.detail ? el("div", { class: "small muted" }, m.detail) : null))),
+      (app.metrics || {}).execution_path ? el("p", { class: "small muted" }, `Execution path: ${app.metrics.execution_path}`) : null)
+      : el("p", { class: "small muted" }, "The app wrote no metrics of its own in this recording."),
+    (app.notes || []).length ? el("div", { class: "hint warn" }, app.notes.join(" ")) : null,
+    (steps.phases || []).length ? el("div", {},
+      el("h3", { style: "margin-top:16px" }, "Phases (TornadoVM device time)"),
+      el("p", { class: "small muted" }, `A ${unit} is one pass over the task graphs. The first ${unit} includes compiling the kernels; median and p90 leave it out.`),
+      table(steps.phases.map((p) => ({ ...p })), [{ key: "phase", label: "Phase" }, { key: "steps", label: `${unit}s`, num: true },
+        { key: "first_ns", label: "First", render: (p) => ms(p.first_ns) }, { key: "median_ns", label: "Median", render: (p) => ms(p.median_ns) },
+        { key: "p90_ns", label: "p90", render: (p) => ms(p.p90_ns) }, { key: "total_ns", label: "Total", render: (p) => ms(p.total_ns) },
+        { key: "kernel_ns", label: "Kernels", render: (p) => ms(p.kernel_ns) }, { key: "copy_ns", label: "Transfers", render: (p) => ms(p.copy_ns) },
+        { key: "compile_ns", label: "Compilation", render: (p) => ms(p.compile_ns) }]),
+      data.figures.steps ? plot(data.figures.steps, 380) : null,
+      steps.step_count > (steps.steps || []).length ? el("p", { class: "small muted" }, `Chart shows the first ${steps.steps.length} of ${steps.step_count} ${unit}s.`) : null,
+      el("h3", { style: "margin-top:16px" }, "Task graphs"),
+      table(steps.graphs, [{ key: "graph", label: "Task graph" }, { key: "instances", label: "Graphs", num: true },
+        { key: "executions", label: "Runs", num: true }, { key: "share", label: "Share", render: (g) => `${fmt(100 * g.share, 1)} %` },
+        { key: "time_ns", label: "Total", render: (g) => ms(g.time_ns) }, { key: "avg_ns", label: "Per run", render: (g) => ms(g.avg_ns) },
+        { key: "kernel_ns", label: "Kernels", render: (g) => ms(g.kernel_ns) }, { key: "copy_in_ns", label: "Copy-in", render: (g) => ms(g.copy_in_ns) },
+        { key: "dispatch_ns", label: "Dispatch", render: (g) => ms(g.dispatch_ns) }]))
+      : el("p", { class: "muted" }, "No TornadoVM profiler data in this recording (Java side only, or the app ran no task graphs)."),
+    el("div", { class: "row", style: "margin-top:14px" },
+      data.session.has_profile ? el("button", { class: "btn", onclick: () => go("pulse", { session: sessionId }) }, "Open in TornadoPulse") : null,
+      data.session.has_bytecodes ? el("button", { class: "btn primary", onclick: () => go("viz", { session: sessionId }) }, "Open in TornadoViz")
+        : el("span", { class: "small muted" }, "Record at depth “Detailed” to see every allocation, transfer and launch in TornadoViz.")));
+}
 
 async function viewSystem(refresh) {
   const sys = await system(refresh === true);
@@ -951,6 +1063,12 @@ async function showSession(id, container) {
     result: `${fmt(b.score, 4)} ± ${fmt(b.error, 4)} ${b.unit}` })),
     [{ key: "benchmark", label: "Benchmark" }, { key: "mode", label: "Mode" }, { key: "params", label: "Params" },
      { key: "result", label: "Score" }]) });
+  if (s.config && s.config.app && s.status !== "running") {
+    sections.unshift({ label: "Inside the run", render: () => {
+      const box = el("div", { class: "loading" }, "Analyzing…");
+      call("app_view", id, theme()).then((d) => box.replaceWith(renderInside(d, id))).catch(() => box.remove());
+      return box; } });
+  }
   if ((s.kind === "run" || s.kind === "attach" || s.kind === "trace") && s.status !== "running") {
     sections.splice(1, 0, { label: "Findings", render: () => {
       const box = el("div", { class: "loading" }, "Analyzing…");

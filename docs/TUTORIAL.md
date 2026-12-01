@@ -84,6 +84,50 @@ the two. The same works in the app with **New profile → An application**; tick
 the recent sessions, and *How it works* with a summary of this machine. A recording opens a file,
 or the sample profile and bytecode log (no TornadoVM needed).
 
+### My apps
+Applications the toolkit knows how to profile, each through a **recipe** (a TOML file). A recipe
+holds:
+- how the app starts;
+- how it switches TornadoVM's profiler and bytecode log on (jitLLM's launcher overrides
+  `JAVA_TOOL_OPTIONS`, so its recipe uses jitLLM's own `--profiler` and `--print-bytecodes`);
+- where the app writes its own metrics;
+- how to name the **steps** of a run.
+
+A step is one pass over the app's task graphs: for jitLLM, one forward pass, i.e. one token,
+named *prefill* or *decode*.
+
+**jitLLM**:
+- **Settings:** the jitLLM folder (found in `~/repositories/jitLLM` or `~/jitLLM`), the model (the
+  `.gguf` files in `~/models`, smallest first), the prompt and the number of tokens. The settings
+  are remembered.
+- **Overview:** TornadoVM profiler, jitLLM's own metrics and JFR.
+- **Detailed:** adds the bytecode log for TornadoViz, in a short run of 8 tokens.
+- **Java side:** JFR only.
+
+**Record** starts the app and opens the session. Its first tab, **Inside the run**, shows:
+- the app's own numbers (prefill and decode tokens/s, model load, plan creation, JIT, weight upload);
+- the phases with the first, median and p90 device time per step (the first step includes kernel
+  compilation);
+- a chart of device time per step (kernels, copy-in, copy-out, dispatch, other);
+- the task graphs, with numbered ones folded together (`layer_*`);
+- links to TornadoPulse and TornadoViz.
+
+TornadoVM's profiler has no timestamps, so steps are laid back to back by device time.
+
+Command line:
+
+```bash
+tornado-perf app list
+```
+
+```bash
+tornado-perf app record jitllm --depth overview --set model=~/models/your-model.gguf --set max_new_tokens=64
+```
+
+Your own recipes go in `<data folder>/recipes/*.toml`, next to the sessions folder. A file with
+the same `id` replaces a shipped recipe. The shipped one is
+`packages/tornado-perf-core/src/tornado_perf_core/recipes/jitllm.toml`.
+
 ### System
 - **Machine / TornadoVM / Java** cards, **Execution targets** (key, device, backend, vendor, type,
   runtime, default).
@@ -253,6 +297,7 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 |---|---|
 | `system` | hardware, TornadoVM devices, tool availability |
 | `goals` | the goals and where they apply |
+| `app list` · `app record APP [--depth overview\|detailed\|java] [--set KEY=VALUE]…` | profile a known app (jitLLM) with its recipe |
 | `project create PATH [--name N] [--no-build-tool]` · `project list` · `project show ID` | projects |
 | `run --target KEY [run options] [-- APP]` | one target |
 | `compare --target KEY … [run options] [-- APP]` | several targets |

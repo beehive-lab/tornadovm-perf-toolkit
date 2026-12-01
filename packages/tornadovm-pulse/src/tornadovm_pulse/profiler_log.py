@@ -15,29 +15,30 @@ def parse_json_file(file_path):
 
 def parse_json_text(content):
     """
-    Parse profiler output text: JSON objects separated by blank lines
-    (the format written by ``--dumpProfiler``). Returns a list of parsed objects.
+    Parse profiler output text: JSON objects one after another, with or without blank lines
+    between them (``--dumpProfiler`` writes blank lines; other writers do not). Trailing commas
+    are tolerated. Returns a list of parsed objects.
     """
-    content = content.replace('\r\n', '\n')
-    # Split by double newlines (each JSON object is separated by blank line)
-    json_blocks = content.split('\n\n')
-
-    parsed_data = []
-    for block in json_blocks:
-        block = block.strip()
-        if not block:  # Skip empty blocks
-            continue
-
+    content = fix_json_format(content.replace('\r\n', '\n'))
+    decoder = json.JSONDecoder()
+    parsed_data, idx, n = [], 0, len(content)
+    while idx < n:
+        while idx < n and content[idx] not in '{[':
+            idx += 1  # whitespace or stray text between objects
+        if idx >= n:
+            break
         try:
-            # Try to fix common JSON issues (trailing commas)
-            block = fix_json_format(block)
-            data = json.loads(block)
-            parsed_data.append(data)
+            data, end = decoder.raw_decode(content, idx)
         except json.JSONDecodeError as e:
-            print(f"Error parsing JSON block: {e}")
-            print(f"Problematic block: {block[:100]}...")
-            # Continue processing other blocks
-
+            print(f"Error parsing JSON block: {e}", file=sys.stderr)
+            nxt = content.find('\n{', idx + 1)  # skip to the next object
+            if nxt < 0:
+                break
+            idx = nxt + 1
+            continue
+        if isinstance(data, dict):
+            parsed_data.append(data)
+        idx = end
     return parsed_data
 
 def fix_json_format(json_str):

@@ -12,6 +12,8 @@ exit code 1.
 |---|---|
 | `system` | `environment` (hardware, tornado, jdk, tools, targets), `tools` (availability cards) |
 | `goals` | `goals` (id, name, question, description, targets, mode, code, app, jvm) |
+| `app list` | `apps` (id, name, settings, depths, values, problems, choices) |
+| `app record APP [--depth D] [--set KEY=VALUE]...` | as `trace`; `session.summaries.app` has `metrics` (the app's own numbers) and `steps` (phases, task graphs, steps) |
 | `project create PATH [--name N] [--no-build-tool]` | `project` |
 | `project list` | `projects` |
 | `project show ID` | `project`, `sessions` (ids, newest first) |
