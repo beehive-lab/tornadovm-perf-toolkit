@@ -57,6 +57,9 @@ def _fig(fig: go.Figure, theme: str) -> dict:
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", colorway=CHART_COLORWAY,
                       font=dict(family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif", color=t["text"]),
                       margin=margin, autosize=True)
+    if fig.layout.bargap is None:  # few bars should not fill the whole width
+        from tornadovm_pulse.charts import fit_bars
+        fit_bars(fig)
     fig.update_xaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
     fig.update_yaxes(gridcolor=t["grid"], linecolor=t["grid"], zerolinecolor=t["grid"])
     fig.layout.width = fig.layout.height = None
