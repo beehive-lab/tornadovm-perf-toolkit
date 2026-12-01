@@ -135,9 +135,9 @@ def main(argv: list[str] | None = None) -> int:
     set_app_identity(icon)
     # http_server=False: load from file://, never start pywebview's built-in HTTP server.
     # icon: used by the GTK/Qt backends (Linux); macOS and Windows are handled in set_app_identity.
-    from .menus import MenuActions, build_menu
-    menu = build_menu(MenuActions(api, lambda: window))  # File, View, Help (macOS: the system menu bar)
-    webview.start(debug=args.debug, http_server=False, private_mode=True, icon=str(icon), menu=menu)
+    from .menus import MenuActions, build_menu, order_mac_menu
+    menu = build_menu(MenuActions(api, lambda: window))  # File, View/Go, Help (macOS: the system menu bar)
+    webview.start(order_mac_menu, debug=args.debug, http_server=False, private_mode=True, icon=str(icon), menu=menu)
     return 0
 
 
