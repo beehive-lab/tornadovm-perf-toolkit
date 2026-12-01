@@ -1231,7 +1231,8 @@ async function viewCompare(selected) {
 
 async function viewPulse(arg) {
   const src = state.pulse || {};
-  if (arg && arg.session) { src.session = arg.session; src.path = ""; }
+  if (arg && arg.session) { src.session = arg.session; src.path = ""; } else if (src.path && !arg) { /* keep */ }
+  if (!(arg && arg.session) && !src.session) src.fromSession = src.fromSession || "";
   state.pulse = src;
   src.unit = src.unit || "ms";
   const body = el("div");
@@ -1242,7 +1243,17 @@ async function viewPulse(arg) {
       "Open a TornadoVM profiler log (--enableProfiler silent --dumpProfiler FILE) or a TornadoVMPulse CSV.")); return; }
     body.replaceChildren(el("div", { class: "loading" }, "Analyzing…"));
     const r = await call("pulse_view", src.path || "", src.session || "", src.unit, src.graph || "", theme());
+    if (src.session) src.fromSession = src.session;
     src.path = r.path; src.session = "";
+    let vizLink = null;
+    if (src.fromSession) {
+      const ss = (await call("get_session", src.fromSession, theme())).session;
+      vizLink = ss.artifacts.some((a) => a.kind === "bytecodes")
+        ? el("button", { class: "btn", onclick: () => go("viz", { session: ss.id }) }, "Same run in TornadoViz")
+        : el("span", { class: "small muted" }, ss.config && ss.config.app
+          ? "No bytecode log in this recording: record at depth “Detailed” to see it in TornadoViz."
+          : "No bytecode log in this session (record with the TornadoVM bytecode log to see it in TornadoViz).");
+    }
     const graph = el("select", {}, r.graphs.map((g) => el("option", { value: g, selected: g === r.graph }, g)));
     graph.addEventListener("change", () => { src.graph = graph.value; load(); });
     const u = r.unit;
@@ -1251,7 +1262,8 @@ async function viewPulse(arg) {
       el("div", { class: "grid" }, Object.entries(r.totals).map(([k, v]) => el("div", { class: "card tight" },
         el("div", { class: "small muted" }, k.replace(/_/g, " ")),
         el("div", { style: "font-size:18px;font-weight:600" }, k.endsWith("_time") ? `${fmt(v, 3)} ${u}` : fmt(v, 0))))),
-      el("p", { class: "small muted" }, `Devices: ${r.devices.join(", ") || "n/a"} · Backends: ${r.backends.join(", ") || "n/a"}`),
+      el("div", { class: "row", style: "justify-content:space-between" },
+        el("p", { class: "small muted" }, `Devices: ${r.devices.join(", ") || "n/a"} · Backends: ${r.backends.join(", ") || "n/a"}`), vizLink),
       tabs([
         { label: "Task time", render: () => el("div", {}, el("p", { class: "muted" }, r.help.task_time),
           plot(r.figures.task_time_bar), plot(r.figures.task_time_pie)) },
@@ -1275,7 +1287,7 @@ async function viewPulse(arg) {
       el("div", {}, el("h1", {}, "TornadoPulse"), el("p", { class: "sub" }, "TornadoVM profiler log analysis.")),
       el("div", { class: "row" }, el("label", { class: "row small" }, "Time unit", unit),
         el("button", { class: "btn primary", onclick: async () => { const p = await call("choose_path", "file");
-          if (p.path) { src.path = p.path; src.session = ""; src.graph = ""; load(); } } }, "Open log…"))),
+          if (p.path) { src.path = p.path; src.session = ""; src.fromSession = ""; src.graph = ""; load(); } } }, "Open log…"))),
     body);
   load();
 }

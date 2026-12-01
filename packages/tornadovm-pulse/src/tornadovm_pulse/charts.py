@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
@@ -25,18 +26,36 @@ HELP = {
 }
 
 
-def task_time_bar(profile: ProfileData, unit: str = "ms") -> go.Figure:
-    per_task = profile.per_task_kernel_time()
+TOP_TASKS = 25  # an LLM has hundreds of tasks: the rest are summed as "other"
+
+
+def _top_tasks(profile: ProfileData, unit: str, top: int = TOP_TASKS):
+    per_task = profile.per_task_kernel_time().sort_values("total_kernel_time", ascending=False)
     per_task["time"] = convert_time(per_task["total_kernel_time"], unit)
+    if len(per_task) <= top:
+        return per_task, 0
+    head, rest = per_task.head(top).copy(), per_task.iloc[top:]
+    other = {"Task Graph": "(other)", "Task": f"{len(rest)} other tasks",
+             "total_kernel_time": rest["total_kernel_time"].sum(), "time": rest["time"].sum()}
+    return pd.concat([head, pd.DataFrame([other])], ignore_index=True), len(rest)
+
+
+def task_time_bar(profile: ProfileData, unit: str = "ms") -> go.Figure:
+    per_task, rest = _top_tasks(profile, unit)
+    title = "Task Time Distribution" + (f" (top {TOP_TASKS}; {rest} more as 'other')" if rest else "")
     fig = px.bar(per_task, x="Task", y="time", color="Task Graph",
-                 labels={"time": f"Kernel time ({unit})"}, title="Task Time Distribution")
+                 labels={"time": f"Kernel time ({unit})"}, title=title)
+    fig.update_xaxes(categoryorder="total descending")
+    if len(per_task["Task Graph"].unique()) > 12:
+        fig.update_layout(showlegend=False)  # the task names on the axis say enough
     return fig
 
 
 def task_time_pie(profile: ProfileData, unit: str = "ms") -> go.Figure:
-    per_task = profile.per_task_kernel_time()
-    per_task["time"] = convert_time(per_task["total_kernel_time"], unit)
-    return px.pie(per_task, names="Task", values="time", title=f"Task Time Distribution ({unit})")
+    per_task, rest = _top_tasks(profile, unit, top=12)
+    fig = px.pie(per_task, names="Task", values="time", title=f"Task Time Distribution ({unit})")
+    fig.update_traces(textposition="inside", textinfo="percent")
+    return fig
 
 
 def memory_usage(profile: ProfileData) -> go.Figure:
