@@ -336,7 +336,7 @@ class Runner:
                                                   f"Pass {index} output").to_dict())
                 self._save(session)
                 if code != 0 and not handle.cancelled:
-                    session.message = f"Pass {index} exited with code {code}; see its output log."
+                    session.message = f"Pass {index} exited with code {code}." + _output_hint(run_dir / "stdout.log")
             self.store.resummarize(session)
             if handle.cancelled:
                 session.status = CANCELLED
@@ -401,3 +401,29 @@ def _snapshot(env: Environment, tools: list[str]) -> dict:
             "tornado_version": env.tornado.version, "tornado_sdk": env.tornado.sdk,
             "jdk": f"{env.jdk.vendor} {env.jdk.version}".strip(),
             "tools": {t: env.tools[t].version for t in tools if t in env.tools}}
+
+
+_HINTS = (
+    ("Could not find or load main class", "Java cannot find the main class: check the classpath (was the code compiled?)."),
+    ("ClassNotFoundException", "A class is missing from the classpath."),
+    ("NoClassDefFoundError", "A class is missing at run time: check the classpath and the TornadoVM jars."),
+    ("UnsupportedClassVersionError", "The classes were compiled for a newer Java than the one running them."),
+    ("No such file or directory", "A program or file in the command was not found."),
+    ("command not found", "A program in the command was not found."),
+    ("Unrecognized option", "The JVM does not accept one of the options."),
+)
+
+
+def _output_hint(log: Path, lines: int = 4) -> str:
+    """The likely cause and the last lines of a failed launch's output, for the session message."""
+    try:
+        with open(log, "rb") as fh:
+            fh.seek(max(0, log.stat().st_size - 8000))
+            text = fh.read().decode("utf-8", errors="replace")
+    except OSError:
+        return " See its output log."
+    tail = [x.rstrip() for x in text.splitlines() if x.strip() and not x.startswith("[tornado-perf]")][-lines:]
+    if not tail:
+        return " The application printed nothing."
+    hint = next((h for key, h in _HINTS if key in text), "")
+    return (f" {hint}" if hint else "") + " Last output:\n" + "\n".join(tail)

@@ -176,3 +176,4 @@ pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
                            text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
 .baseline-mark { margin-left: 6px; font-size: 11px; }
 .kind-go { margin-top: auto; padding-top: 8px; color: var(--link); font-weight: 600; }
+.hint.warn { white-space: pre-wrap; overflow-wrap: anywhere; }
