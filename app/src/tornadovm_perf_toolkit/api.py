@@ -26,6 +26,7 @@ from tornado_perf_core.projects import Project, ProjectStore, detect
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
+from tornado_perf_core.env.tornado_probe import strip_ansi
 from tornado_perf_core.runner import Runner
 from tornado_perf_core.sessions import RunConfig, SessionStore
 from tornado_perf_core.sweeps import SweepSpec, parse_values, sweep_result
@@ -358,7 +359,8 @@ class Api:
         children = [self._store.get(c).to_dict() for c in session.children]
         if handle is None and session.project:
             self._learn(session)
-        return {"session": session.to_dict(), "running": handle is not None, "log": log, "children": children}
+        return {"session": session.to_dict(), "running": handle is not None, "log": [strip_ansi(x) for x in log],
+                "children": children}
 
     def _learn(self, session) -> None:
         try:
@@ -487,7 +489,7 @@ class Api:
         if out.is_file():
             with open(out, "rb") as fh:
                 fh.seek(max(0, out.stat().st_size - 20_000))
-                data["log_tail"] = fh.read().decode("utf-8", errors="replace").splitlines()[-60:]
+                data["log_tail"] = strip_ansi(fh.read().decode("utf-8", errors="replace")).splitlines()[-60:]
         flame = next((a for a in session.artifacts if a["tool"] == "async-profiler" and a["kind"] == "flamegraph"),
                      None)
         if flame:

@@ -77,7 +77,16 @@ _DRIVER_RE = re.compile(r"^\s*Driver:\s*(.+?)\s*$")
 _DEVICE_RE = re.compile(r"Tornado device=(\d+:\d+)(.*)$")
 
 
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
+
+
+def strip_ansi(text: str) -> str:
+    """Remove terminal colour codes (TornadoVM's Metal backend prints its runtime name in colour)."""
+    return ANSI.sub("", text)
+
+
 def parse_devices(output: str) -> list[Target]:
+    output = strip_ansi(output)
     """Parse ``tornado --devices``.
 
     Expected shape (whitespace and extra properties vary between versions)::
@@ -172,9 +181,9 @@ def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInst
         if backend_file.is_file():
             install.backends = parse_backend_file(backend_file.read_text(encoding="utf-8", errors="replace"))
     version = run(launcher + ["--version"], timeout=timeout, env=env)
-    install.version = parse_version(version.output)
+    install.version = parse_version(strip_ansi(version.output))
     devices = run(launcher + ["--devices"], timeout=timeout, env=env)
-    install.raw_devices = devices.output
+    install.raw_devices = strip_ansi(devices.output)
     if devices.ok or "Tornado device" in devices.output:
         install.targets = parse_devices(devices.output)
     else:
