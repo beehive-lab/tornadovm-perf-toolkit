@@ -165,16 +165,18 @@ class Runner:
               wait: bool = False) -> Session:
         if config.mode == "jmh" and "jmh" not in tools:
             tools = [*tools, "jmh"]
-        problems = check_tools(env, target, tools)
+        from .launch import check_main_class, prepare_java_file
+        launch = prepare_java_file(config, env)  # a .java/.class file -> classpath + main class
+        problems = check_main_class(launch) + check_tools(env, target, tools)
         if problems:
             raise ValueError("\n".join(problems))
         passes = plan_passes(tools, config.combine_passes)
         session = self.store.create(f"{config.name} · {target.label}", kind="run", target=target.to_dict(),
-                                    tools=list(tools), config=_config_dict(config),
+                                    tools=list(tools), config=_config_dict(config),  # as given: re-run recompiles
                                     environment=_snapshot(env, tools), project=config.project)
         handle = RunHandle(session.id)
         self.handles[session.id] = handle
-        handle.thread = threading.Thread(target=self._run, args=(handle, session, env, config, target, passes),
+        handle.thread = threading.Thread(target=self._run, args=(handle, session, env, launch, target, passes),
                                          daemon=True, name=f"run-{session.id}")
         handle.thread.start()
         if wait:

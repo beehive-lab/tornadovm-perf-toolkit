@@ -50,6 +50,8 @@ def code_args(mode: str, cfg: dict, targets: list[str], goal: str = "", tools: l
     if cfg.get("mode") == "jmh":
         return args + ["--jmh", cfg.get("jar", ""), "--", *(cfg.get("jmh_args") or [])]
     app: list[str] = []
+    if cfg.get("mode") == "file":
+        return args + ["--", cfg.get("java_file", ""), *(cfg.get("app_args") or [])]
     if cfg.get("mode") == "jar":
         app = ["-jar", cfg.get("jar", "")]
     elif cfg.get("mode") == "module":

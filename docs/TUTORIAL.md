@@ -161,8 +161,11 @@ has been verified on real hardware. **Re-scan** detects everything again.
 Profiles a plain Java program, with no TornadoVM and no GPU needed, to find what is worth accelerating.
 
 1. **What**:
-   - *Java code*: classpath + main class, a JAR, a module or JMH, run with plain `java`
-     (launcher `plain`);
+   - *Java code*: **Java file…** (a single `.java` file, compiled for you with the other `.java`
+     files of its folder, package handled; or a `.class` file), classpath + main class, a JAR, a
+     module or JMH, run with plain `java` (launcher `plain`). Before launching, the toolkit checks
+     that the main class is on the classpath and names the right folder when it is not (e.g. the
+     package folder instead of its root);
    - *An application*: your start command, with JFR added to every JVM it starts;
    - *A running JVM*: attach without restarting it.
 2. **Where**: this machine, or a GPU server from Settings.
@@ -369,7 +372,7 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | `--launcher tornado\|java` | start with the launcher or plain java + TornadoVM flags |
 | `--baseline-arg A` | extra argument for the plain-Java run (repeatable) |
 | `--jmh JAR` | run JMH benchmarks (JMH options after `--`) |
-| `-- APP` | `-cp CP MAIN ARGS` · `-jar JAR ARGS` · `-m MODULE ARGS` · `MAIN ARGS` |
+| `-- APP` | `File.java ARGS` · `File.class ARGS` · `-cp CP MAIN ARGS` · `-jar JAR ARGS` · `-m MODULE ARGS` · `MAIN ARGS` |
 
 **Trace options**: `--name`, `--command` (or after `--`), `--shell`, `--cwd`, `--goal`, `--source` (repeatable, overrides `--goal`:
 `tornado-profiler`, `tornado-bytecodes`, `tornado-kernels`, `jfr`), `--ready-url` / `--ready-port` /
