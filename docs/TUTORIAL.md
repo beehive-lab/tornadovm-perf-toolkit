@@ -16,19 +16,31 @@ This page explains how to use the toolkit and lists every option. For a first wa
 | **Target** | Where code runs: a TornadoVM device (`ptx:0:0`, `opencl:1:1`, `spirv:0:0`, … as `backend:driver:device`) or **Plain Java** (`java`), the baseline without acceleration. |
 | **Data source / tool** | What is recorded: the TornadoVM profiler, bytecode log, generated kernels, JFR, async-profiler, vendor profilers (Nsight Systems, VTune, uProf, perf, rocprofv3, RGP), JMH results. |
 | **Session** | One recorded run (or comparison, sweep, trace, attach, import) stored as a folder; see [SESSION_FORMAT.md](SESSION_FORMAT.md). |
-| **Project** | A saved application setup (classpath, main class, arguments, tasks) with its run history. Used by **Run**. |
-| **Trace** | Runs *your own* start command with TornadoVM's profiler switched on via `JAVA_TOOL_OPTIONS`. Traces with the same name form a history. |
-| **Finding** | A bottleneck the advisor detected, with evidence, impact, a fix and an example. |
+| **Project** | A saved application setup (classpath, main class, arguments, tasks) with its run history. Used for *Java code*. |
+| **Goal** | What you want to find out (*Quick check*, *Where does the time go?*, *Which device?*, …). The goal decides what is recorded, so you pick a question instead of a list of tools. |
+| **Trace** | How *an application* is profiled: your own start command runs with TornadoVM's profiler switched on via `JAVA_TOOL_OPTIONS`. Traces with the same name form a history. |
+| **Baseline** | A run you pinned as the reference. Later runs of the same project/application on the same device are compared with it instead of the previous run. |
+| **Finding** | A bottleneck the advisor detected, with evidence, impact, a fix, an example and a **Run next** goal. |
 
-**Which page to use**
+**The app in one picture**
 
-| Your situation | Page |
+| Sidebar | What it is for |
 |---|---|
-| A Java program you can describe as classpath + main class (or a JAR) | **Run** (projects, comparisons, sweeps) |
-| An app you start with a script, a server command, Maven/Gradle, tests, or an app that starts Java internally | **Trace** |
-| An app that is already running and must not be restarted | **Attach** (JVM data only) |
-| Started from the IDE or a container | **Trace → Start the application yourself** |
-| Files you already have (profiler logs, bytecode logs, `.jfr`, `.nsys-rep`, …) | **Sessions → Import file**, **TornadoPulse**, **TornadoViz** |
+| **Home** | *What do you want to profile?* Java code · An application · A running JVM · A recording; recent sessions. |
+| **New profile** | One flow for everything you record: **1 What → 2 Where → 3 Goal → 4 Details**, then **Start** or **Copy as command**. |
+| **Results**: Sessions, Compare, Sweeps | Everything recorded, grouped by project and application; findings, before/after, baselines. |
+| **Analyzers**: TornadoPulse, TornadoViz | Open profiler and bytecode logs directly. |
+| **Setup**: System, Settings | Devices and tools on this machine; paths, GPU servers. |
+
+**What to choose in step 1**
+
+| Your situation | What |
+|---|---|
+| A Java program you can describe as classpath + main class, a JAR, a module or JMH benchmarks | **Java code** (projects, device comparisons, sweeps) |
+| An app you start with a script, a server command, Maven/Gradle, tests, or an app that starts Java internally | **An application** |
+| Started from the IDE or a container | **An application → Start it yourself** |
+| An app that is already running and must not be restarted | **A running JVM** (Java side only) |
+| Files you already have (profiler logs, bytecode logs, `.jfr`, `.nsys-rep`, …) | **Home → A recording**, **Sessions → Import file**, **TornadoPulse**, **TornadoViz** |
 
 ---
 
@@ -41,10 +53,10 @@ This page explains how to use the toolkit and lists every option. For a first wa
 
 ### a) With a TornadoVM SDK (the `tornado` launcher)
 
-1. **Get started → Use the MatMul example**. The project is created and compiled when TornadoVM and `javac` are found.
-2. **Run**: select a GPU, tick *TornadoVM profiler* and *bytecode log*, set 3 repetitions and 1 warm-up, then **Start**.
-3. **Open session → Findings / TornadoVM**.
-4. Change the arguments to `1024 20 --transfers=once`, press **Re-run**, and open **Before/after**.
+1. **Home → Java code**, then **MatMul example**. The project is created and compiled when TornadoVM and `javac` are found.
+2. Goal **Where does the time go?**, select a GPU, set 3 repetitions (Advanced: 1 warm-up launch), then **Start**.
+3. **Open session → Findings / TornadoVM**. Press **Set as baseline**.
+4. Change the arguments to `1024 20 --transfers=once`, press **Re-run**, and open **Before/after** (*Against the baseline*).
 
 ### b) Without an SDK, with TornadoVM JARs shipped by another app (e.g. jitLLM Desktop)
 
@@ -57,19 +69,20 @@ mkdir -p ~/tornado-matmul/classes && "$JDK/bin/javac" -cp "$LIB/*" -d ~/tornado-
 ```
 
 ```bash
-tornado-perf trace --name matmul --source tornado-profiler --source tornado-bytecodes --source tornado-kernels --source jfr -- "$JDK/bin/java" --enable-native-access=ALL-UNNAMED --add-modules=jdk.incubator.vector -cp "$HOME/tornado-matmul/classes:$LIB/*" MatMul 1024 20
+tornado-perf trace --name matmul --goal breakdown -- "$JDK/bin/java" --enable-native-access=ALL-UNNAMED --add-modules=jdk.incubator.vector -cp "$HOME/tornado-matmul/classes:$LIB/*" MatMul 1024 20
 ```
 
 Repeat with `--transfers=once` added and the same `--name`. The new session's **Before/after** tab compares
-the two. The same works on the **Trace** page; tick *Run through the shell* so `$JDK`, `$LIB` and `$HOME` are expanded.
+the two. The same works in the app with **New profile → An application**; tick *Run through the shell* (Advanced) so `$JDK`, `$LIB` and `$HOME` are expanded.
 
 ---
 
 ## 3. Pages and their options
 
-### Get started
-Steps of the everyday loop, a summary of this machine, sample results (no TornadoVM needed), and
-the MatMul example.
+### Home
+*What do you want to profile?* Four cards (Java code, An application, A running JVM, A recording),
+the recent sessions, and *How it works* with a summary of this machine. A recording opens a file,
+or the sample profile and bytecode log (no TornadoVM needed).
 
 ### System
 - **Machine / TornadoVM / Java** cards, **Execution targets** (key, device, backend, vendor, type,
@@ -86,15 +99,42 @@ the MatMul example.
 "Support per device" shows, for each target, the status, what is captured, and whether that rule
 has been verified on real hardware. **Re-scan** detects everything again.
 
-### Run
+### New profile
+One page for everything you record, in four steps:
+
+1. **What**: *Java code*, *An application* or *A running JVM*.
+2. **Where**: *This machine* or a **GPU server** from Settings. On a server the profile runs there
+   over SSH (`tornado-perf remote HOST …`) and the session is copied back here. A running JVM is
+   always local.
+3. **Goal**: what you want to find out. The goal decides what is recorded:
+
+| Goal | Question | Java code | An application | A running JVM |
+|---|---|---|---|---|
+| `quick` · Quick check | Is it running on the accelerator, and what should I look at? | TornadoVM profiler + JFR | profiler + JFR | JFR |
+| `breakdown` · Where does the time go? | Kernels, transfers, dispatch or compilation? | profiler + bytecode log | profiler + bytecode log | – |
+| `devices` · Which device? | Plain Java, CPU or GPU? | comparison, profiler | – | – |
+| `size` · From which input size? | When does the GPU start to pay off? | sweep, profiler | – | – |
+| `kernels` · Why is this kernel slow? | Occupancy, stalls, memory, precision | profiler + generated kernels + the vendor profiler for the device | profiler + kernels | – |
+| `java` · Java side | Hot methods, GC, JIT, threads waiting for the GPU | JFR + async-profiler | JFR | JFR + async-profiler |
+| `energy` · Energy | Which device uses the least energy? | comparison, profiler | – | – |
+| `custom` · Custom | Choose the data sources yourself | any | any | JFR / async-profiler |
+
+Tools that are not installed are skipped, so a goal always works with what the machine has.
+4. **Details**: the essentials first; **Advanced** holds the rest.
+
+**Start** records; progress shows live output, the elapsed time, **Cancel** (and **Stop & collect**
+for applications), then **Open session / comparison / sweep**. **Copy as command** shows the same
+profile as a `tornado-perf` command for a terminal, a script, CI or an IDE plugin.
+
+#### Java code
 Launches an application the toolkit can describe: classpath + main class, a JAR, a module, a free
 command, or JMH.
 
 | Option | Meaning |
 |---|---|
 | **Project** | Choose a saved setup, or create one: **New from folder…** (Maven `pom.xml` / Gradle `build.gradle(.kts)`: classpath from the build tool, main classes from the sources), **New from JAR…** (Main-Class from the manifest), **MatMul example**. *History* lists the project's sessions. |
-| **Targets** | One target = a run; several = a **comparison** (run one after another). *Plain Java* runs without TornadoVM instrumentation. |
-| **Tools** | Data sources for this run; badges show support for the selected targets; vendor tools that cannot profile them are disabled. RGP shows a guided capture. |
+| **Device(s)** | One device for a run; *Which device?*, *Energy* and *From which input size?* select several (a **comparison** or a sweep, run one after another). *Plain Java* runs without TornadoVM instrumentation. |
+| **Data sources** | Only with the *Custom* goal: badges show support for the selected devices; vendor tools that cannot profile them are disabled. |
 | *Run vendor profilers in the same launch* | Off (default): TornadoVM/JVM sources run in one launch and every vendor profiler in its own, so vendor overhead does not distort TornadoVM timings. On: one launch (at most one vendor profiler). |
 | **Name** | Session name prefix. |
 | **Launch mode** | `classpath` (Classpath + Main class), `jar`, `module` (`module/main.Class`), `command` (free command with `{tornado_flags}`, `{jvm_options}`, `{device}`, `{args}`), `jmh` (benchmarks JAR + JMH options; TornadoVM flags go to the forked benchmark JVMs). |
@@ -105,20 +145,18 @@ command, or JMH.
 | **Measured repetitions** | Launches whose wall time is measured; the session reports the median and the variation. |
 | **Warm-up launches** | Launches before the measured ones, not measured. |
 | **JVM options** | Extra JVM options. |
-| **Baseline (plain Java) extra arguments** | Added for the Plain Java target only (e.g. `--sequential`). |
+| **Plain Java extra arguments** | Added for the Plain Java target only (e.g. `--sequential`). |
 | **Working directory** | Where the application starts. |
-| **Sweep a parameter** | Turns the run into a sweep (see Sweeps). *Parameter*, *Values* (`128, 256` or `128..4096x2`), *Where*: placeholder `{parameter}` in the arguments / JVM option template with `{value}` / run setting (`warmup_runs`, `repetitions`). |
+| **Input sizes / Placeholder** | Goal *From which input size?*: values (`128, 256` or `128..4096x2`) put into `{size}` in the arguments. *Advanced → Sweep where*: JVM option template with `{value}` or a run setting (`warmup_runs`, `repetitions`). |
 
-While running: live output, elapsed time, **Cancel**; then **Open session / comparison / sweep**.
-
-### Trace
+#### An application
 Profiles *your* start command, unchanged.
 
 | Option | Meaning |
 |---|---|
 | **Copy from a running app…** | Lists running JVMs and copies the exact Java command of one (JVM options, classpath, main class, arguments, working directory). Leftover profiler settings and `--parent-pid` are removed. A ready URL is suggested when the arguments name a port. |
 | **Presets** | Program · Server + workload · Maven / Gradle · Tests (fill the fields only). |
-| **Record** | TornadoVM profiler (`tornado.profiler`, `tornado.log.profiler`, `tornado.profiler.dump.dir`) · bytecode log (`tornado.dump.bytecodes.dir`) · generated kernels (`tornado.printKernel`, `tornado.print.kernel.dir`) · JFR (`-XX:StartFlightRecording`, one file per JVM). |
+| **Record** (Custom goal) | TornadoVM profiler (`tornado.profiler`, `tornado.log.profiler`, `tornado.profiler.dump.dir`) · bytecode log (`tornado.dump.bytecodes.dir`) · generated kernels (`tornado.printKernel`, `tornado.print.kernel.dir`) · JFR (`-XX:StartFlightRecording`, one file per JVM). |
 | **Name** | Traces with the same name form a history (Before/after, Re-run). |
 | **Start command** | Exactly as typed in a terminal. Leading `NAME=value` sets environment variables; `~` is expanded. |
 | *Run through the shell* | For pipes, `&&`, `$VARIABLES`. |
@@ -126,19 +164,20 @@ Profiles *your* start command, unchanged.
 | **Ready when** | right away · a URL answers · a port opens (`[host:]port`) · a line appears in the output (text or regex). The toolkit refuses to start if something already answers at that URL/port. |
 | **Workload** | Command run through the shell once ready (e.g. `curl` requests, a load-test script). |
 | **Stop** | when the application exits · after the workload · after a time (seconds after ready) · when you press **Stop & collect**. Stopping is clean: JFR is saved, then the process tree gets SIGTERM, then is killed if it hangs. |
-| **Start the application yourself** | Shows the settings for IntelliJ/Eclipse VM options, a macOS/Linux terminal, PowerShell and Docker (plus a file for the output if needed). Run the app, stop it, press **Collect**. |
+| **Start it yourself** | Shows the settings for IntelliJ/Eclipse VM options, a macOS/Linux terminal, PowerShell and Docker (plus a file for the output if needed). Run the app, stop it, press **Collect**. |
 
 The session's target is detected from the profiler data (device and backend). If no JVM reported
 `Picked up JAVA_TOOL_OPTIONS`, the session says so.
 
-### Attach
-For a JVM that is already running: **Find running JVMs**, choose *Record for (seconds)* and JFR
-and/or async-profiler, then **Attach**. The Java / host data is split into *running Java code*,
-*native code* (e.g. TornadoVM waiting for the GPU driver) and *idle*. TornadoVM's own profiler
-cannot be enabled in a running JVM; use Trace for that.
+#### A running JVM
+**Find running JVMs**, choose *Record for (seconds)*, then **Attach** (or **Copy as command**). The
+Java / host data is split into *running Java code*, *native code* (e.g. TornadoVM waiting for the
+GPU driver) and *idle*. TornadoVM's own profiler cannot be enabled in a running JVM; profile it as
+an application for that.
 
 ### Sessions
-List of sessions (comparisons and sweeps group their runs). **Import file…** (profiler log, bytecode log,
+Sessions grouped by project, by traced application, running JVMs, comparisons and sweeps, and
+imports; comparisons and sweeps group their runs. A **baseline** tag marks pinned runs. **Import file…** (profiler log, bytecode log,
 `.jfr`, `.nsys-rep`, `.rgp`, collapsed stacks, JMH JSON, session `.zip`) · **Fetch from server…**
 (list and copy sessions from a GPU server over SSH).
 
@@ -147,15 +186,17 @@ Session tabs:
 | Tab | Content |
 |---|---|
 | Overview | target, tools, TornadoVM/JDK versions, folder; message; application output (last lines); launches (command, exit code, wall time); artifacts (**Open** uses the vendor GUI where possible); **Open folder**, **Import artifact…**, **Export…** (zip), **Save HTML report…**, **Delete** |
-| Findings | advisor findings (see section 4), each with **Try it**, **Copy for TornadoInsight**, **Docs** |
-| Before/after | change against the previous run of the same project/trace and device (noise-aware), kernel time per task |
+| Findings | advisor findings (see section 4), each with **Run next** (New profile with the same target and the suggested goal), **Try it**, **Copy for TornadoInsight**, **Docs** |
+| Before/after | *Against the baseline* when one is set, otherwise *Since the previous run* of the same project/trace and device (noise-aware), kernel time per task |
 | JMH | benchmark scores (JMH runs) |
 | TornadoVM | profiler totals, tasks with Java methods → **Open in TornadoPulse / TornadoViz** |
 | Java / host | JFR (busy/native/idle, GC, JIT, your code, hot and native methods), async-profiler flame graph, host hot methods from VTune/uProf/perf |
 | Device kernels | kernels measured by Nsight Systems / VTune / rocprofv3 |
 | Correlation | TornadoVM tasks joined with device kernels and host samples |
 
-**Re-run** repeats the run, comparison, sweep or trace with the same setup.
+**Re-run** repeats the run, comparison, sweep or trace with the same setup. **Set as baseline** /
+**Clear baseline** pins a completed run or trace as the reference for its project/application and
+device.
 
 ### Compare
 Pick a comparison (or several runs): wall time, **speedup vs plain Java**, kernel / transfers /
@@ -194,6 +235,10 @@ fields mean automatic detection. The theme switch (**Auto / Light / Dark**) is a
 | `idle-recording`, `no-gc` | Attach: mostly idle / no GC | idle > 90% / no collections |
 | `noisy`, `single-run` | Measurements vary / measured once | variation > 10% / one repetition |
 
+Most findings suggest a goal to run next (`next` in the JSON): e.g. *transfers dominate* →
+*Where does the time go?*, *problem too small* → *From which input size?*, *wrong default device* →
+*Which device?*, *GC pressure* → *Java side*.
+
 Thresholds are listed in `advisor.THRESHOLDS`. The JSON form of every finding has a `prompt_context`
 for TornadoInsight's LLM-assisted code transformation.
 
@@ -207,6 +252,7 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | Command | Purpose |
 |---|---|
 | `system` | hardware, TornadoVM devices, tool availability |
+| `goals` | the goals and where they apply |
 | `project create PATH [--name N] [--no-build-tool]` · `project list` · `project show ID` | projects |
 | `run --target KEY [run options] [-- APP]` | one target |
 | `compare --target KEY … [run options] [-- APP]` | several targets |
@@ -214,12 +260,13 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | `trace [trace options] -- COMMAND` | trace your own command |
 | `collect prepare NAME [--source S]…` · `collect finish SESSION` | apps started elsewhere |
 | `jvms` · `jvms --command-of PID` | list JVMs · print a JVM's start command |
-| `attach --pid PID [--tool jfr\|async-profiler]… [--duration S]` | record a running JVM |
+| `attach --pid PID [--goal quick\|java] [--tool jfr\|async-profiler]… [--duration S]` | record a running JVM |
 | `rerun SESSION` | repeat a run / comparison / sweep / trace |
+| `baseline set\|clear\|show SESSION` | pin a session as the reference for its project/trace and device |
 | `advise SESSION` | findings |
 | `diff BEFORE AFTER\|latest [--fail-above F]` | before/after; exit 2 on regression |
 | `report SESSION --html FILE` | HTML report |
-| `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [run options] [-- APP]` | CI regression check |
+| `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [run options] [-- APP]` | CI regression check; without `--baseline` it uses the pinned baseline |
 | `remote HOST run\|compare\|sweep\|attach\|trace … ` · `remote HOST list` · `remote HOST fetch SESSION` | capture on a GPU server over SSH |
 | `import FILE [--tool T]` · `sessions [--project ID]` | import, list |
 | `validate [--out DIR] [--include-unsupported] [run options] [-- APP]` | check every tool/target combination on this machine |
@@ -229,7 +276,8 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | Option | Meaning |
 |---|---|
 | `--project ID` | use a project's setup instead of `-- APP` |
-| `--tool T` | data source (repeatable; default `tornado-profiler`) |
+| `--goal G` | what to find out (`tornado-perf goals`); decides the data sources |
+| `--tool T` | data source (repeatable; overrides `--goal`; default `tornado-profiler`) |
 | `--task G.T` | place a task on the target device (repeatable) |
 | `--jvm OPT` | extra JVM option (repeatable) |
 | `--repeat N` · `--warmup N` | measured repetitions · warm-up launches |
@@ -240,7 +288,7 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | `--jmh JAR` | run JMH benchmarks (JMH options after `--`) |
 | `-- APP` | `-cp CP MAIN ARGS` · `-jar JAR ARGS` · `-m MODULE ARGS` · `MAIN ARGS` |
 
-**Trace options**: `--name`, `--command` (or after `--`), `--shell`, `--cwd`, `--source` (repeatable:
+**Trace options**: `--name`, `--command` (or after `--`), `--shell`, `--cwd`, `--goal`, `--source` (repeatable, overrides `--goal`:
 `tornado-profiler`, `tornado-bytecodes`, `tornado-kernels`, `jfr`), `--ready-url` / `--ready-port` /
 `--ready-log`, `--workload`, `--stop exit|after-workload|after-time|manual`, `--duration S`,
 `--group ID`.
