@@ -10,7 +10,7 @@
     tornado-perf run --target ptx:0:0 --jmh benchmarks.jar -- "MatMul.*" -f 1     # JMH benchmarks
     tornado-perf trace [--ready-url URL | --ready-port N | --ready-log TEXT] [--workload CMD]
                        [--stop exit|after-workload|after-time|manual] [--source ...] -- YOUR START COMMAND
-    tornado-perf collect prepare NAME [--source ...]   /   tornado-perf collect finish SESSION
+    tornado-perf collect prepare NAME [--goal G | --source ...]   /   tornado-perf collect finish SESSION
     tornado-perf jvms | attach --pid PID [--tool jfr --tool async-profiler] [--duration 30]
     tornado-perf report SESSION --html report.html
     tornado-perf gate --target ptx:0:0 [--baseline baseline.zip] [--threshold 0.05] [--save-baseline new.zip]

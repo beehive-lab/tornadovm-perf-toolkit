@@ -127,16 +127,14 @@ def main() -> int:
             frames.append(caption(path, title, text))
             print(f"frame {len(frames)}: {title}")
 
-        # 1-2: start, system
-        go("start", wait_text="This machine")
-        shot("Get started", "The everyday loop: measure → find the bottleneck → change the code → re-run → compare.")
+        # 1-3: home, new profile, system
+        go("home", wait_text="What do you want to profile?")
+        shot("Home", "What do you want to profile? Java code, an application, a running JVM or a recording.")
+        project = api.create_example_project()["project"]
+        go("profile", {"kind": "code", "project": project["id"], "goal": "devices"}, wait_text="Start comparison")
+        shot("New profile", "What → where (this machine or a GPU server) → goal → details. The goal decides what is recorded.")
         go("system", wait_text="Execution targets")
         shot("System", "TornadoVM backends and devices on this machine, and which profiler works with which device.")
-
-        # 3: run page with the MatMul example project
-        project = api.create_example_project()["project"]
-        go("run", {"project": project["id"]}, wait_text="Measured repetitions")
-        shot("Run · projects", "A saved app setup (here the bundled MatMul example): devices, tools, repetitions, warm-up.")
 
         # 4-5: comparison over devices
         # a larger input, so the GPU wins (as with real MatMul at this size)
@@ -155,17 +153,18 @@ def main() -> int:
         page.get_by_role("button", name="Findings").click()
         page.locator(".finding").first.wait_for()
         time.sleep(0.8)
-        shot("Findings", "Each finding: impact, explanation, fix, Java snippet, 'Try it' and 'Copy for TornadoInsight'.")
+        shot("Findings", "Each finding: impact, fix, Java snippet, 'Run next' with the suggested goal, 'Copy for TornadoInsight'.")
         page.get_by_role("button", name="TornadoVM", exact=True).click()
         time.sleep(0.8)
         shot("TornadoVM data", "Per task: kernel, copy-in/out, dispatch and compile time, with the Java method behind it.")
+        api.set_baseline(child)
         rerun = api.rerun(child)["session"]
         wait_done(api, rerun)
         go("sessions", rerun, wait_text="Overview")
         page.get_by_role("button", name="Before/after").click()
         page.get_by_text("Kernel time per task").wait_for(timeout=30_000)
         time.sleep(0.8)
-        shot("Re-run → Before/after", "Re-run the same setup after a change and see what got better or worse.")
+        shot("Baseline → Before/after", "Pin a good run as the baseline; every re-run after a change shows what got better or worse.")
 
         # 9: size sweep
         sweep_cfg = {**cfg, "app_args": ["--size", "{size}"], "baseline_args": ["--sequential"], "device_tasks": ["compute.mxm"]}
@@ -192,19 +191,22 @@ def main() -> int:
                      "stop": "after-workload", "ready_timeout_s": 60}
         page.evaluate("(c) => localStorage.setItem('traceConfig', JSON.stringify(c))", trace_cfg)
         tr = api.start_trace(trace_cfg)["session"]
-        go("trace", tr, wait_text="Start trace", settle=0.5)
+        go("profile", {"kind": "app", "goal": "breakdown", "watch": tr}, wait_text="Copy from a running app…", settle=0.5)
         wait_done(api, tr)
         time.sleep(1.5)
-        shot("Trace", "Your own start command, unchanged: the profiler is injected; ready check, workload, clean stop.")
+        shot("An application", "Your own start command, unchanged: the profiler is injected; ready check, workload, clean stop.",
+             scroll_to="Progress")
         go("sessions", tr, wait_text="Overview")
         page.get_by_role("button", name="Findings").click()
         page.locator(".finding").first.wait_for()
         time.sleep(0.8)
         shot("Trace session", "The device is detected from the profiler data; findings, re-run and before/after as usual.")
 
-        # 12: attach
-        go("attach", wait_text="Find running JVMs", settle=2.0)
-        shot("Attach", "Record a JVM that is already running with JFR and async-profiler: hot methods, GC, GPU waits.")
+        # 12-13: results grouped by project and application; a running JVM
+        go("sessions", rerun, wait_text="Overview")
+        shot("Results", "Sessions grouped by project and by traced application; findings, before/after and re-run on each.")
+        go("profile", {"kind": "jvm"}, wait_text="Find running JVMs", settle=2.0)
+        shot("A running JVM", "Record a JVM that is already running with JFR and async-profiler: hot methods, GC, GPU waits.")
 
         # 13-14: analyzers with the bundled sample data
         ex = api.examples()

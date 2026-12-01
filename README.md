@@ -8,6 +8,11 @@ It detects the TornadoVM backends and devices of the machine and the profilers i
 shows which profiler works with which device, runs your Java application under the selected
 profilers, and brings the results together in one place.
 
+- **Start from a question:** *What do you want to profile?* (Java code, an application, a running JVM
+  or a recording), *where* (this machine or a GPU server) and a **goal**: *Quick check*, *Where does
+  the time go?*, *Which device?*, *From which input size?*, *Why is this kernel slow?*, *Java side*,
+  *Energy*. The goal decides what is recorded. **Copy as command** gives the same profile as a
+  `tornado-perf` command.
 - **TornadoVM layer:** TornadoPulse (profiler-log analysis) and TornadoViz (bytecode-log analysis).
 - **JVM layer:** JDK Flight Recorder and async-profiler.
 - **Device layer:** NVIDIA Nsight Systems, Intel VTune Profiler, AMD Radeon GPU Profiler,
@@ -17,7 +22,8 @@ profilers, and brings the results together in one place.
   warm-run cost, and hints on what to do next.
 - **Correlation:** joins TornadoVM tasks, device kernels and Java host methods into one per-task view.
 - **Projects and the everyday loop:** create a project from a Maven/Gradle folder or a JAR, run it
-  with repetitions and warm-up, re-run after a change, and see a before/after comparison.
+  with repetitions and warm-up, re-run after a change, and see a before/after comparison against the
+  previous run or a pinned **baseline**.
 - **Trace any start command:** profile your application however you start it (a script, `java -jar`, the
   `tornado` launcher, Maven/Gradle, tests or a server). The toolkit switches TornadoVM's profiler on through
   `JAVA_TOOL_OPTIONS`, can wait until a server is ready and run a workload, stops it cleanly, and collects
@@ -30,8 +36,8 @@ profilers, and brings the results together in one place.
   ([docs/CI.md](docs/CI.md)).
 - **Optimization advisor:** ranked findings (fallback to Java, transfers dominating, problem too small
   for the GPU, kernels recompiled in a loop, wrong default device, GC pressure, ...). Each finding
-  includes its evidence and a concrete fix, and can be handed to TornadoInsight's LLM-assisted code
-  transformation.
+  includes its evidence, a concrete fix and a **Run next** goal, and can be handed to TornadoInsight's
+  LLM-assisted code transformation.
 
 ![Tour of the toolkit](docs/images/toolkit-tour.gif)
 
@@ -74,7 +80,7 @@ pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-
 tornadovm-perf-toolkit
 ```
 
-New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Get started** page in the app.
+New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Home** page in the app.
 
 ## Command line
 
@@ -86,7 +92,11 @@ tornado-perf system
 ```
 
 ```bash
-tornado-perf compare --target ptx:0:0 --target opencl:1:0 --target java --task s0.t0 -- -cp app.jar com.example.Main 1024
+tornado-perf compare --goal devices --target ptx:0:0 --target opencl:1:0 --target java --task s0.t0 -- -cp app.jar com.example.Main 1024
+```
+
+```bash
+tornado-perf trace --name my-server --goal breakdown --ready-url http://127.0.0.1:8080/ --workload ./load.sh --stop after-workload -- ./start-server.sh
 ```
 
 ```bash

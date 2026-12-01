@@ -803,8 +803,8 @@ async function viewSessions(arg) {
   const items = res.sessions.filter((s) => !s.parent && (!projectFilter || s.project === projectFilter));
   const projects = Object.fromEntries(((await call("list_projects")).projects || []).map((x) => [x.id, x.name]));
   // grouped like a history: per project, per traced application, then the rest
-  const groupOf = (s) => (s.project ? `Project · ${projects[s.project] || s.project}`
-    : s.kind === "trace" ? `Application · ${s.name}` : s.kind === "attach" ? "Running JVMs"
+  const groupOf = (s) => (s.kind === "trace" ? `Application · ${s.name}`
+    : s.project ? `Project · ${projects[s.project] || s.project}` : s.kind === "attach" ? "Running JVMs"
       : s.kind === "import" ? "Imported" : s.kind === "comparison" || s.kind === "sweep" ? "Comparisons and sweeps" : "Java code");
   const groups = new Map();
   items.forEach((s) => { const g = groupOf(s); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); });
