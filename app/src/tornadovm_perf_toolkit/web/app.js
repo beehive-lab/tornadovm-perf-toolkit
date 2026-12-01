@@ -503,15 +503,15 @@ async function viewProfile(arg) {
             el("li", {}, "async-profiler: flame graph ", asyncProf && asyncProf.state !== "not_installed"
               ? badge("ready") : el("span", { class: "muted" }, "(not installed: JFR only; see Setup → System)")))))
       : el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Goal"),
-          el("div", { class: "goal-grid" }, available.map((g) => el("button", {
-            class: `goal ${g.id === p.goal ? "active" : ""} ${g.available === false ? "unavailable" : ""}`,
-            title: g.note || null, disabled: g.available === false,
+          el("div", { class: "goal-grid" }, available.filter((g) => g.available !== false).map((g) => el("button", {
+            class: `goal ${g.id === p.goal ? "active" : ""}`, title: g.note || null,
             onclick: () => { p.goal = g.id; render(); } },
-            el("strong", {}, g.name), el("span", { class: "small" }, g.available === false ? "Not on this machine" : g.question)))),
+            el("strong", {}, g.name), el("span", { class: "small" }, g.question)))),
           el("p", { class: "small muted" }, ctx.goalInfo.description),
           ctx.goalInfo.note ? el("p", { class: "small", style: "margin-top:-4px" }, ctx.goalInfo.note) : null,
-          available.some((g) => g.available === false) ? el("p", { class: "small muted" },
-            available.filter((g) => g.available === false).map((g) => `${g.name}: ${g.note}`).join(" ")) : null));
+          // hidden goals: one line, so it is clear what exists elsewhere and why not here
+          available.some((g) => g.available === false) ? el("p", { class: "small muted goal-hidden" }, "Not on this machine: ",
+            available.filter((g) => g.available === false).map((g) => `${g.name} (${g.note.replace(/\.$/, "")})`).join("; "), ".") : null));
     header.replaceChildren(
       el("div", { class: "step" }, el("span", { class: "step-n" }, "1"), el("div", {}, el("h3", {}, "What"),
         segmented(KINDS.filter((k) => S.kinds.includes(k.id)).map((k) => [k.id, k.name, k.line]), p.kind, (v) => { p.kind = v; render(); }),

@@ -476,3 +476,17 @@ def test_java_profiling_of_a_single_java_file(page, api, tmp_path):
     page.get_by_role("button", name="Open session").click()
     page.get_by_role("button", name="Hot spots").wait_for()
     assert not page.errors, page.errors
+
+
+def test_goals_not_available_here_are_hidden(page, api, monkeypatch):
+    """A goal this machine cannot deliver (e.g. Energy on Apple Metal) is hidden, with one line why."""
+    from tornado_perf_core import goals
+    real = goals.availability
+    monkeypatch.setattr(goals, "availability", lambda gid, env: {"available": False, "note": "Needs power readings."}
+                        if gid == "energy" else real(gid, env))
+    page.get_by_text(HOME).wait_for()
+    nav(page, "TornadoVM profiling")
+    page.locator(".goal.active").wait_for()
+    assert page.locator(".goal", has_text="Energy").count() == 0
+    assert "Not on this machine: Energy (Needs power readings)" in page.locator(".goal-hidden").inner_text()
+    assert not page.errors, page.errors
