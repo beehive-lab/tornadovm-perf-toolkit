@@ -79,10 +79,21 @@ def nav(page, label):
     page.locator(f"#nav button:text-is('{label}')").click()
 
 
+HOME = "What do you want to profile?"
+
+
 def to_system(page):
-    page.get_by_text("Get started", exact=True).first.wait_for()
+    page.get_by_text(HOME).wait_for()
     nav(page, "System")
     page.get_by_text("Execution targets").wait_for()
+
+
+def new_profile(page, kind, goal):
+    """New profile → What (kind) → Goal."""
+    nav(page, "New profile")
+    page.locator(f".segmented button:text-is('{kind}')").click()
+    page.locator(".goal", has_text=goal).click()
+    page.locator(".goal.active", has_text=goal).wait_for()
 
 
 def test_system_view(page):
@@ -95,14 +106,19 @@ def test_system_view(page):
 
 def test_run_compare_and_sessions(page, api):
     to_system(page)
-    nav(page, "Run")
-    page.get_by_text("Application", exact=True).wait_for()
+    new_profile(page, "Java code", "Which device?")
     page.locator("label.field:has-text('Main class') input").fill("demo.Main")
     page.locator("label.field:has-text('Tasks to place') input").fill("compute.mxm")
-    # targets: first is preselected (spirv 0:0); add the PTX GPU and the Java baseline
+    # "Which device?" selects every device; keep the SPIR-V and PTX GPUs and plain Java
+    for other in ("OPENCL 1:0", "OPENCL 1:1", "OPENCL 1:2"):
+        box = page.locator(f"label.check:has-text('{other}') input")
+        if box.is_checked():
+            box.uncheck()
     page.locator("label.check:has-text('PTX 2:0') input").check()
     page.locator("label.check:has-text('Plain Java') input").check()
-    page.locator("label.check:has-text('TornadoVM bytecode log') input").first.check()  # the Record card
+    page.get_by_role("button", name="Copy as command").click()
+    command = page.locator("pre.command").inner_text()
+    assert command.startswith("tornado-perf compare --target") and "--goal devices" in command, command
     page.get_by_role("button", name="Start comparison").click()
     page.get_by_role("button", name="Open comparison").wait_for(timeout=60_000)
     page.get_by_role("button", name="Open comparison").click()
@@ -121,8 +137,7 @@ def test_run_compare_and_sessions(page, api):
     page.get_by_role("button", name="Correlation").click()
     page.get_by_text("demo.MatMul.matrixMultiplication").first.wait_for()
     page.get_by_role("button", name="TornadoVM", exact=True).click()
-    page.get_by_role("button", name="Open in TornadoViz").click()
-    page.get_by_text("Memory timeline").wait_for()
+    page.get_by_role("button", name="Open in TornadoPulse").wait_for()
     assert not page.errors, page.errors
 
 
@@ -160,10 +175,13 @@ def test_deep_link_opens_imported_session(page, api):
     assert not page.errors, page.errors
 
 
-def test_start_page_example_project_findings_and_rerun(page, api):
-    page.get_by_text("Get started", exact=True).first.wait_for()
-    assert page.locator("ol.steps > li").count() == 6
-    page.get_by_role("button", name="Use the MatMul example").click()
+def test_home_example_project_findings_baseline_and_rerun(page, api):
+    page.get_by_text(HOME).wait_for()
+    assert page.locator(".kind-card").count() == 4
+    page.locator(".kind-card", has_text="Java code").click()
+    page.get_by_text("New profile", exact=True).first.wait_for()
+    assert page.locator(".goal.active").inner_text().startswith("Quick check")
+    page.get_by_role("button", name="MatMul example").click()
     page.get_by_text("manual project").first.wait_for()
     assert page.locator("label.field:has-text('Main class') input").input_value() == "MatMul"
     assert page.locator(".tag-list input").first.is_checked()  # s0.t0 preselected
@@ -183,21 +201,25 @@ def test_start_page_example_project_findings_and_rerun(page, api):
     assert page.get_by_role("button", name="Copy for TornadoInsight").count() >= 1
     page.get_by_role("button", name="Before/after").click()
     page.get_by_text("No earlier run").wait_for()
+    page.get_by_role("button", name="Set as baseline").click()
+    page.locator(".list-item .baseline-mark").wait_for()
     page.get_by_role("button", name="Re-run").click()
     page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
     page.get_by_role("button", name="Open session").click()
     page.get_by_role("button", name="Before/after").click()
+    page.get_by_text("Against the baseline").wait_for()
     page.get_by_text("Kernel time per task").wait_for()
+    assert page.locator(".session-group summary", has_text="Project · MatMul example").count() == 1
     project = api.list_projects()["projects"][0]
     assert "s0.t0" in project["known_tasks"]
     assert not page.errors, page.errors
 
 
 def test_theme_switch(page):
-    page.get_by_text("Get started", exact=True).first.wait_for()
+    page.get_by_text(HOME).wait_for()
     bg = lambda: page.evaluate("getComputedStyle(document.body).backgroundColor")
     page.locator("#theme-switch button[data-theme='dark']").click()
-    page.get_by_text("Get started", exact=True).first.wait_for()
+    page.get_by_text(HOME).wait_for()
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"
     assert bg() == "rgb(23, 21, 26)"  # TornadoVM Black
     page.screenshot(path=str(Path(os.environ.get("UI_SHOTS", "/tmp")) / "ui-start-dark.png"), full_page=True)
@@ -209,21 +231,20 @@ def test_theme_switch(page):
     assert not page.errors, page.errors
 
 
-def test_size_sweep_from_run_page(page, api):
+def test_size_sweep_goal(page, api):
     to_system(page)
-    nav(page, "Run")
-    page.get_by_text("Application", exact=True).wait_for()
+    new_profile(page, "Java code", "From which input size?")
     page.locator("label.field:has-text('Main class') input").fill("demo.Main")
     page.locator("label.field:has-text('Application arguments') input").fill("--size {size}")
-    page.locator("label.field:has-text('Baseline (plain Java)') input").fill("--sequential")
-    for label in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:2"):
+    page.locator("details.advanced > summary").click()
+    page.locator("label.field:has-text('Plain Java extra arguments') input").fill("--sequential")
+    for label in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:1", "OPENCL 1:2"):
         box = page.locator(f"label.check:has-text('{label}') input")
         if box.is_checked():
             box.uncheck()
     page.locator("label.check:has-text('PTX 2:0') input").check()
     page.locator("label.check:has-text('Plain Java') input").check()
-    page.locator("label.check:has-text('Sweep a parameter') input").check()
-    page.locator("label.field:has-text('Values') input").fill("64, 1024")
+    page.locator("label.field:has-text('Input sizes') input").fill("64, 1024")
     page.get_by_role("button", name="Start sweep").click()
     page.get_by_role("button", name="Open sweep").wait_for(timeout=90_000)
     page.get_by_role("button", name="Open sweep").click()
@@ -233,14 +254,20 @@ def test_size_sweep_from_run_page(page, api):
     assert not page.errors, page.errors
 
 
-def test_settings_remote_hosts_and_attach_card(page, api):
+def test_settings_gpu_servers_and_running_jvm(page, api):
     to_system(page)
     nav(page, "Settings")
     page.locator("label.field:has-text('SSH destinations') input").fill("me@gpu-a, me@gpu-b")
     page.get_by_role("button", name="Save and re-scan").click()
     page.get_by_text("Saved. System re-scanned.").wait_for()
     assert api.get_settings()["settings"]["remote_hosts"] == ["me@gpu-a", "me@gpu-b"]
-    nav(page, "Attach")
+    nav(page, "New profile")
+    page.locator(".segmented button:text-is('Java code')").click()
+    page.locator(".segmented button:text-is('GPU server · me@gpu-b')").click()
+    page.locator(".segmented button.active:text-is('GPU server · me@gpu-b')").wait_for()
+    page.get_by_role("button", name="Copy as command").click()
+    assert page.locator("pre.command").inner_text().startswith("tornado-perf remote me@gpu-b run")
+    page.locator(".segmented button:text-is('A running JVM')").click()
     page.get_by_role("button", name="Find running JVMs").wait_for()  # opened and searching right away
     page.locator("text=/No running JVMs found|PID|jcmd not found/").first.wait_for()
     nav(page, "Sessions")
@@ -252,24 +279,27 @@ def test_settings_remote_hosts_and_attach_card(page, api):
 FAKE_APP = ROOT / "packages" / "tornado-perf-core" / "tests" / "data" / "fake_app.py"
 
 
-def _fill_trace(page, command):
-    nav(page, "Trace")
-    page.get_by_role("button", name="Start trace").wait_for()
+def _fill_trace(page, command, goal="Quick check"):
+    new_profile(page, "An application", goal)
     page.locator("label.field:has-text('Start command') textarea").fill(command)
 
 
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="shell quoting / SIGTERM")
 def test_trace_program_and_server(page, api, tmp_path):
     to_system(page)
-    _fill_trace(page, f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE_APP))} program 3")
-    page.locator("label.check:has-text('TornadoVM bytecode log') input").first.check()  # the Record card
-    page.get_by_role("button", name="Start trace").click()
+    _fill_trace(page, f"{shlex.quote(sys.executable)} {shlex.quote(str(FAKE_APP))} program 3", "Where does the time go?")
+    page.get_by_role("button", name="Start", exact=True).click()
     page.get_by_role("button", name="Open session").wait_for(timeout=60_000)
     page.get_by_role("button", name="Open session").click()
     page.get_by_role("button", name="Findings").click()
     page.get_by_text("Data transfers dominate").first.wait_for()
     page.get_by_role("button", name="TornadoVM", exact=True).click()
     page.get_by_role("button", name="Open in TornadoViz").wait_for()
+    # "Run next" opens New profile with the same application and the suggested goal
+    page.get_by_role("button", name="Findings").click()
+    page.get_by_role("button", name="Run next: See every transfer and allocation").first.click()
+    page.locator(".goal.active", has_text="Where does the time go?").wait_for()
+    assert "program 3" in page.locator("label.field:has-text('Start command') textarea").input_value()
 
     # a server, stopped by hand
     import socket
@@ -280,7 +310,7 @@ def test_trace_program_and_server(page, api, tmp_path):
     page.locator("label.field:has-text('Ready when') select").select_option("log")
     page.locator("label.field:has-text('Text or regex') input").fill("listening on")
     page.locator("label.field:has-text('Stop') select").select_option("manual")
-    page.get_by_role("button", name="Start trace").click()
+    page.get_by_role("button", name="Start", exact=True).click()
     page.get_by_role("button", name="Stop & collect").wait_for(timeout=30_000)
     page.get_by_text("[trace] ready after").first.wait_for(timeout=30_000)
     import urllib.request
@@ -296,8 +326,8 @@ def test_trace_program_and_server(page, api, tmp_path):
 
 def test_trace_collect_variant(page, api):
     to_system(page)
-    nav(page, "Trace")
-    page.get_by_text("Start the application yourself").click()
+    new_profile(page, "An application", "Quick check")
+    page.get_by_text("Start it yourself").click()
     page.get_by_role("button", name="Prepare settings").click()
     page.get_by_text("IntelliJ / Eclipse: VM options").wait_for()
     options = page.locator("pre").first.inner_text()
@@ -321,7 +351,7 @@ def test_trace_copy_command_from_running_app(page, api, tmp_path):
     try:
         assert proc.stdout.readline().strip() == "busy started"
         to_system(page)
-        nav(page, "Trace")
+        new_profile(page, "An application", "Quick check")
         page.get_by_role("button", name="Copy from a running app…").click()
         row = page.locator("tr", has_text="Busy")
         row.get_by_role("button", name="Use this command").click()

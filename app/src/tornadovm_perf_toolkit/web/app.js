@@ -121,15 +121,20 @@ const joinArgs = (a) => (a || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join
 
 // ---------- navigation ------------------------------------------------------------------------
 
-const views = { start: viewStart, system: viewSystem, run: viewRun, sessions: viewSessions, compare: viewCompare,
-                sweeps: viewSweeps, attach: viewAttach, trace: viewTrace,
-                pulse: viewPulse, viz: viewViz, settings: viewSettings };
+const views = { home: viewHome, profile: viewProfile, system: viewSystem, sessions: viewSessions, compare: viewCompare,
+                sweeps: viewSweeps, pulse: viewPulse, viz: viewViz, settings: viewSettings,
+                // earlier page names (links, "Try it"): the matching part of New profile
+                start: viewHome,
+                run: (a) => viewProfile(typeof a === "string" ? { kind: "code", watch: a } : { ...(a || {}), kind: "code" }),
+                trace: (a) => viewProfile(typeof a === "string" ? { kind: "app", watch: a } : { ...(a || {}), kind: "app" }),
+                attach: () => viewProfile({ kind: "jvm" }) };
 
 function go(view, arg) {
   state.view = view;
   state.viewArg = arg;
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  if (state.polling && view !== "run") { clearInterval(state.polling); state.polling = null; }
+  const navView = { start: "home", run: "profile", trace: "profile", attach: "profile" }[view] || view;
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === navView));
+  if (state.polling) { clearInterval(state.polling); state.polling = null; }
   main().replaceChildren(el("div", { class: "loading" }, "Loading…"));
   Promise.resolve(views[view](arg)).catch((e) => {
     main().replaceChildren(el("div", { class: "empty" }, `Could not load this view: ${e.message}`));
@@ -141,52 +146,58 @@ async function system(refresh = false) {
   return state.system;
 }
 
-// ---------- Get started -----------------------------------------------------------------------
+// ---------- Home ------------------------------------------------------------------------------
 
-async function viewStart() {
-  try { localStorage.setItem("seenStart", "1"); } catch (e) { /* ignore */ }
+const KINDS = [
+  { id: "code", name: "Java code", line: "A project, classes or a JAR. The toolkit launches it on the devices you choose.",
+    example: "e.g. the MatMul example, your Maven project" },
+  { id: "app", name: "An application", line: "Your own start command: scripts, servers, Maven/Gradle, tests, IDE or container runs.",
+    example: "e.g. an LLM server, ./start.sh, mvn test" },
+  { id: "jvm", name: "A running JVM", line: "Already running and should not be restarted. Java side only (JFR, async-profiler).",
+    example: "e.g. a server in production-like use" },
+];
+const fmtDate = (iso) => (iso ? String(iso).replace("T", " ").slice(0, 19) : "");
+
+async function viewHome() {
   const sys = await system();
+  const res = await call("list_sessions");
+  const recent = res.sessions.filter((x) => !x.parent).slice(0, 6);
   const tv = sys.environment.tornado;
-  const ready = (id) => (sys.tools.find((c) => c.id === id) || {}).state;
   const vendor = sys.tools.filter((c) => c.layer === "device" && (c.state === "ready" || c.state === "partial")).map((c) => c.name);
-  const step = (title, body, ...buttons) => el("li", {}, el("div", {}, el("h3", {}, title), el("p", { class: "muted" }, body),
-    el("div", { class: "row" }, ...buttons)));
   const openSample = async (view) => { const ex = await call("examples");
     if (view === "pulse") { state.pulse = { path: ex.profile }; go("pulse"); } else { state.viz = { path: ex.bytecodes }; go("viz"); } };
+  const card = (k) => el("div", { class: "card kind-card", role: "button", tabindex: "0", onclick: () => go("profile", { kind: k.id }),
+    onkeydown: (e) => { if (e.key === "Enter") go("profile", { kind: k.id }); } },
+    el("h3", {}, k.name), el("p", {}, k.line), el("p", { class: "small muted" }, k.example),
+    el("span", { class: "kind-go" }, "Profile →"));
   main().replaceChildren(
-    el("h1", {}, "Get started"),
-    el("p", { class: "sub" }, "The everyday loop: measure → find the bottleneck → change the code → re-run → compare. "
-      + "Follow the steps with the bundled MatMul example, or with your own project."),
-    el("div", { class: "card", style: "margin-bottom:16px" }, el("h3", {}, "This machine"),
-      el("dl", { class: "kv" },
-        el("dt", {}, "TornadoVM"), el("dd", {}, tv.found ? `${tv.version || "found"} · ${tv.targets.length} device(s): ${tv.backends.join(", ")}` : "not found — set it in Settings"),
-        el("dt", {}, "Vendor profilers"), el("dd", {}, vendor.length ? vendor.join(", ") : "none detected (optional)"),
-        el("dt", {}, "JFR"), el("dd", {}, ready("jfr") === "ready" ? "available" : "not available"))),
-    el("ol", { class: "steps" },
-      step("No TornadoVM yet? Look at sample results",
-        "Open a recorded TornadoVM profile and bytecode log to see what the analyzers show.",
-        el("button", { class: "btn", onclick: () => openSample("pulse") }, "Sample profile in TornadoPulse"),
-        el("button", { class: "btn", onclick: () => openSample("viz") }, "Sample bytecodes in TornadoViz")),
-      step("Create a project — or trace your own start command",
-        "Point to your Maven or Gradle project, a runnable JAR, or start with the MatMul example (it is compiled for you when TornadoVM and a JDK are found). "
-          + "Already start your app with a script, a server command or Maven? Trace runs that command as-is with TornadoVM's profiler switched on.",
-        el("button", { class: "btn primary", onclick: async () => { const r = await call("create_example_project");
-          toast(r.project.notes.join(" "), "info"); go("run", { project: r.project.id }); } }, "Use the MatMul example"),
-        el("button", { class: "btn", onclick: () => go("run") }, "My own project"),
-        el("button", { class: "btn", onclick: () => go("trace") }, "Trace my start command")),
-      step("First run: did it run on the accelerator?",
-        "Pick your GPU and the TornadoVM profiler and bytecode log. The session shows the device used, the time breakdown and the tasks; the Findings tab flags a fallback to plain Java.",
-        el("button", { class: "btn", onclick: () => go("run") }, "Go to Run")),
-      step("Compare devices: where should it run?",
-        "Select plain Java, the multi-core CPU and each GPU. The comparison shows speedups, where the time goes on each device, and findings such as “problem too small for the GPU”.",
-        el("button", { class: "btn", onclick: () => go("run", { targets: "all" }) }, "Compare all devices")),
-      step("Drill down on the best device",
-        vendor.length ? `Add ${vendor.join(" or ")} for kernel-level detail, and JFR for the Java side. The Correlation tab joins TornadoVM tasks, device kernels and Java methods.`
-          : "Install a vendor profiler (see System) for kernel-level detail; add JFR for the Java side.",
-        el("button", { class: "btn", onclick: () => go("system") }, "Profilers on this machine")),
-      step("Change the code, re-run, compare",
-        "Apply a fix from the Findings tab (with MatMul: change the argument --transfers=every to --transfers=once), press Re-run and open Before/after. “Copy for TornadoInsight” hands a finding to its LLM-assisted code transformation.",
-        el("button", { class: "btn", onclick: () => go("sessions") }, "Sessions"))));
+    el("h1", {}, "What do you want to profile?"),
+    el("p", { class: "sub" }, "Choose what you have; the next step asks where it runs and what you want to find out."),
+    el("div", { class: "grid kinds" }, KINDS.map(card),
+      el("div", { class: "card kind-card" }, el("h3", {}, "A recording"),
+        el("p", {}, "Files you already have: TornadoVM profiler or bytecode logs, JFR, Nsight, JMH, session archives."),
+        el("div", { class: "row" },
+          el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "file");
+            if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); } } }, "Import file…"),
+          el("button", { class: "btn", onclick: () => openSample("pulse") }, "Sample profile"),
+          el("button", { class: "btn", onclick: () => openSample("viz") }, "Sample bytecodes")))),
+    el("h2", {}, "Recent sessions"),
+    recent.length ? table(recent, [{ key: "name", label: "Session" }, { key: "kind", label: "Kind" },
+      { key: "status", label: "Status", render: (x) => badge(x.status) }, { key: "created", label: "Created", render: (x) => fmtDate(x.created) }],
+      { onRow: (x) => go(x.kind === "comparison" ? "compare" : x.kind === "sweep" ? "sweeps" : "sessions", x.id) })
+      : el("p", { class: "muted" }, "Nothing recorded yet."),
+    el("details", { class: "card", style: "margin-top:16px" },
+      el("summary", {}, el("strong", {}, "How it works"), el("span", { class: "small muted" }, " — the everyday loop and this machine")),
+      el("ol", { class: "steps", style: "margin-top:12px" },
+        el("li", {}, el("div", {}, el("h3", {}, "Quick check"), el("p", { class: "muted" },
+          "Is it running on the accelerator? The findings say what to look at and offer “Run next”."))),
+        el("li", {}, el("div", {}, el("h3", {}, "Follow the findings"), el("p", { class: "muted" },
+          "Where does the time go · which device · from which input size · why is this kernel slow · Java side."))),
+        el("li", {}, el("div", {}, el("h3", {}, "Change the code, re-run, compare"), el("p", { class: "muted" },
+          "Pin a good run as the baseline; every later run shows what changed against it. “Copy for TornadoInsight” hands a finding to its LLM-assisted code transformation.")))),
+      el("dl", { class: "kv", style: "margin-top:12px" },
+        el("dt", {}, "TornadoVM"), el("dd", {}, tv.found ? `${tv.version || "found"} · ${tv.targets.length} device(s): ${tv.backends.join(", ")}` : "not found (Java code needs it; applications can bring their own)"),
+        el("dt", {}, "Vendor profilers"), el("dd", {}, vendor.length ? vendor.join(", ") : "none detected (optional)"))));
 }
 
 // ---------- System ----------------------------------------------------------------------------
@@ -243,7 +254,7 @@ async function viewSystem(refresh) {
       el("div", { class: "grid" }, sys.tools.filter((c) => c.layer === layer).map(toolCard)))));
 }
 
-// ---------- Run -------------------------------------------------------------------------------
+// ---------- New profile: target → where → goal → details --------------------------------------
 
 function defaultRunConfig() {
   return { name: "my-app", mode: "classpath", classpath: "", main_class: "", jar: "", module: "", command: "",
@@ -251,26 +262,127 @@ function defaultRunConfig() {
            working_dir: "", env: {}, timeout_s: 3600, combine_passes: false, tool_options: {},
            repetitions: 1, warmup_runs: 0, project: "", launcher: "tornado", jmh_args: [] };
 }
+function defaultTrace() {
+  return { name: "my-trace", command: "", shell: false, working_dir: "", sources: ["tornado-profiler", "jfr"], ready: "none",
+           ready_value: "", ready_timeout_s: 300, workload: "", stop: "exit", stop_after_s: 60, timeout_s: 3600 };
+}
+const TRACE_SOURCES = [
+  ["tornado-profiler", "TornadoVM profiler", "Kernel, transfer and dispatch times per task (TornadoPulse)."],
+  ["tornado-bytecodes", "TornadoVM bytecode log", "Allocations, transfers and launches (TornadoViz). Short runs only."],
+  ["tornado-kernels", "Generated kernels", "The device code TornadoVM generates; used to spot double precision."],
+  ["jfr", "JDK Flight Recorder", "Java side: hot methods, GC, JIT, threads waiting for the GPU driver."],
+];
+const TRACE_PRESETS = {
+  program: { label: "Program", fill: { command: "tornado -cp app.jar com.example.Main 1024", ready: "none", workload: "", stop: "exit" },
+             hint: "Runs until the program exits." },
+  server: { label: "Server + workload", fill: { command: "./start-server.sh --port 8080", ready: "url", ready_value: "http://127.0.0.1:8080/",
+             workload: 'for i in 1 2 3 4 5; do curl -s http://127.0.0.1:8080/ > /dev/null; done', stop: "after-workload" },
+             hint: "Waits until the server answers, runs the workload, then stops the server cleanly." },
+  build: { label: "Maven / Gradle", fill: { command: "mvn -q exec:java -Dexec.mainClass=com.example.Main", ready: "none", workload: "", stop: "exit" },
+           hint: "The settings reach the JVM the build tool starts." },
+  tests: { label: "Tests", fill: { command: "mvn -q test -Dtest=MyTornadoTest", ready: "none", workload: "", stop: "exit" },
+           hint: "Profiles TornadoVM code under your tests (forked test JVMs included)." },
+};
+const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const loadJSON = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } };
+const saveJSON = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ } };
 
-async function viewRun(arg) {
+function segmented(options, value, onChange) {
+  return el("div", { class: "segmented", role: "group" }, options.map(([v, label, title]) =>
+    el("button", { class: v === value ? "active" : "", title: title || null, onclick: () => onChange(v) }, label)));
+}
+
+function copyCommandBlock(getCommand) {
+  const out = el("div");
+  const btn = el("button", { class: "btn", title: "The same profile as a tornado-perf command: for a terminal, scripts, CI or an IDE plugin",
+    onclick: async () => {
+      const r = await getCommand();
+      out.replaceChildren(el("pre", { class: "mono command" }, r.command));
+      if (navigator.clipboard) navigator.clipboard.writeText(r.command).then(() => toast("Command copied", "info"), () => {});
+    } }, "Copy as command");
+  return { btn, out };
+}
+
+async function viewProfile(arg) {
   const sys = await system();
-  const sessionId = typeof arg === "string" ? arg : null;
-  const opts = typeof arg === "object" && arg ? arg : {};
+  const opts = arg && typeof arg === "object" ? arg : {};
+  const p = state.profile || (state.profile = { kind: loadJSON("profileKind", "code"), goal: "quick", host: "" });
+  let from = null;
+  if (opts.from) {
+    from = (await call("get_session", opts.from, theme())).session;
+    p.kind = from.kind === "trace" ? "app" : from.kind === "attach" ? "jvm" : "code";
+  }
+  if (opts.kind) p.kind = opts.kind;
+  if (opts.goal) p.goal = opts.goal;
+  const goals = (await call("get_goals")).goals;
+  const hosts = ((await call("get_settings")).settings.remote_hosts) || [];
+  const status = el("div");
+  const header = el("div");
+  const details = el("div");
+  const ctx = { sys, status, from, opts, get goal() { return p.goal; }, get host() { return p.host; },
+                get goalInfo() { return goals.find((g) => g.id === p.goal); } };
+
+  const render = () => {
+    saveJSON("profileKind", p.kind);
+    const available = goals.filter((g) => g.targets.includes(p.kind));
+    if (!available.some((g) => g.id === p.goal)) p.goal = "quick";
+    if (p.kind === "jvm") p.host = "";
+    const goalCards = el("div", { class: "goal-grid" }, available.map((g) => el("button", {
+      class: `goal ${g.id === p.goal ? "active" : ""}`, onclick: () => { p.goal = g.id; render(); } },
+      el("strong", {}, g.name), el("span", { class: "small" }, g.question))));
+    const where = p.kind === "jvm" ? el("span", { class: "small muted" }, "This machine (attach works locally)")
+      : segmented([["", "This machine"], ...hosts.map((h) => [h, `GPU server · ${h}`])], p.host, (v) => { p.host = v; render(); });
+    header.replaceChildren(
+      el("div", { class: "step" }, el("span", { class: "step-n" }, "1"), el("div", {}, el("h3", {}, "What"),
+        segmented(KINDS.map((k) => [k.id, k.name, k.line]), p.kind, (v) => { p.kind = v; render(); }),
+        el("p", { class: "small muted" }, KINDS.find((k) => k.id === p.kind).line))),
+      el("div", { class: "step" }, el("span", { class: "step-n" }, "2"), el("div", {}, el("h3", {}, "Where"), where,
+        p.kind !== "jvm" && !hosts.length ? el("p", { class: "small muted" }, "Add GPU servers (SSH) in Settings to run there and analyze here.") : null)),
+      el("div", { class: "step" }, el("span", { class: "step-n" }, "3"), el("div", {}, el("h3", {}, "Goal"), goalCards,
+        el("p", { class: "small muted" }, ctx.goalInfo.description))));
+    const builder = { code: buildCode, app: buildApp, jvm: buildJvm }[p.kind];
+    builder(details, ctx);
+  };
+  main().replaceChildren(el("h1", {}, "New profile"),
+    el("p", { class: "sub" }, "Pick what you profile, where it runs and what you want to find out. The goal decides what is recorded."),
+    header, el("div", { class: "step" }, el("span", { class: "step-n" }, "4"), el("div", { style: "flex:1;min-width:0" },
+      el("h3", {}, "Details"), details)),
+    el("h2", {}, "Progress"), status);
+  render();
+  if (opts.watch) watchRun(opts.watch, status);
+}
+
+async function startProfile(ctx, kind, payload, startLocal) {
+  // Runs locally, or on a GPU server through `tornado-perf remote` (the same command "Copy as command" shows).
+  if (ctx.host) {
+    const cmd = await call("profile_command", kind, { ...payload, host: ctx.host });
+    const r = await call("start_remote", ctx.host, cmd.args);
+    return watchJob(r.job, ctx.status, ctx.host);
+  }
+  const r = await startLocal();
+  watchRun(r.session, ctx.status);
+}
+
+// ---- Java code (launched by the toolkit) ----
+
+async function buildCode(root, ctx) {
+  const { sys, opts, from } = ctx;
+  const goal = ctx.goalInfo;
   const projects = (await call("list_projects")).projects;
   if (opts.project !== undefined) state.projectId = opts.project;
-  if (state.projectId === undefined) {
-    try { state.projectId = localStorage.getItem("projectId") || ""; } catch (e) { state.projectId = ""; }
-  }
-  let project = projects.find((p) => p.id === state.projectId) || null;
+  if (from) state.projectId = from.project && projects.some((x) => x.id === from.project) ? from.project : "";
+  if (state.projectId === undefined) { try { state.projectId = localStorage.getItem("projectId") || ""; } catch (e) { state.projectId = ""; } }
+  const project = projects.find((x) => x.id === state.projectId) || null;
   if (!project) state.projectId = "";
-  if (project) {
-    state.runConfig = { ...defaultRunConfig(), ...project.config, project: project.id };
-  } else if (!state.runConfig || state.runConfig.project) {
-    try { state.runConfig = { ...defaultRunConfig(), ...(JSON.parse(localStorage.getItem("runConfig")) || {}), project: "" }; }
-    catch (e) { state.runConfig = defaultRunConfig(); }
-  }
+  if (from) state.runConfig = { ...defaultRunConfig(), ...from.config, project: state.projectId };
+  else if (project) state.runConfig = { ...defaultRunConfig(), ...project.config, project: project.id };
+  else if (!state.runConfig || state.runConfig.project) state.runConfig = { ...defaultRunConfig(), ...loadJSON("runConfig", {}), project: "" };
   const cfg = state.runConfig;
-  const save = () => { try { localStorage.setItem("runConfig", JSON.stringify(cfg)); localStorage.setItem("projectId", state.projectId); } catch (e) { /* ignore */ } };
+  delete cfg.sweep;
+  const save = () => { saveJSON("runConfig", cfg); try { localStorage.setItem("projectId", state.projectId); } catch (e) { /* ignore */ } };
+  const rerender = () => buildCode(root, { ...ctx, opts: {}, from: null, goalInfo: ctx.goalInfo, host: ctx.host, goal: ctx.goal,
+                                           sys, status: ctx.status });
   const text = (key, ph) => { const i = el("input", { type: "text", value: cfg[key] || "", placeholder: ph || "" });
     i.addEventListener("input", () => { cfg[key] = i.value; save(); }); return i; };
   const list = (key, ph) => { const i = el("input", { type: "text", value: joinArgs(cfg[key]), placeholder: ph || "" });
@@ -278,33 +390,32 @@ async function viewRun(arg) {
   const num = (key, min) => { const i = el("input", { type: "text", inputmode: "numeric", value: String(cfg[key] ?? min) });
     i.addEventListener("input", () => { const v = parseInt(i.value, 10); cfg[key] = Number.isFinite(v) && v >= min ? v : min; save(); }); return i; };
 
-  // --- project picker ---
-  const pick = el("select", {}, el("option", { value: "" }, "— no project (ad-hoc run) —"),
-    projects.map((p) => el("option", { value: p.id, selected: p.id === state.projectId }, `${p.name} (${p.source})`)));
-  pick.addEventListener("change", () => { state.projectId = pick.value; try { localStorage.setItem("projectId", pick.value); } catch (e) { /* ignore */ } go("run"); });
+  // project
+  const pick = el("select", {}, el("option", { value: "" }, "— no project (describe the app below) —"),
+    projects.map((x) => el("option", { value: x.id, selected: x.id === state.projectId }, `${x.name} (${x.source})`)));
+  pick.addEventListener("change", () => { state.projectId = pick.value; state.runConfig = null; save(); rerender(); });
   const createFrom = async (kind) => {
-    const p = await call("choose_path", kind);
-    if (!p.path) return;
+    const r0 = await call("choose_path", kind);
+    if (!r0.path) return;
     toast("Reading the project (Maven/Gradle may take a moment)…", "info");
-    const res = await call("create_project", p.path);
-    state.projectId = res.project.id; go("run");
+    const r = await call("create_project", r0.path);
+    state.projectId = r.project.id; state.runConfig = null; rerender();
   };
-  const projectCard = el("div", { class: "card", style: "margin-bottom:12px" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, "Project"),
-      el("div", { class: "row" },
-        el("button", { class: "btn", onclick: () => createFrom("folder") }, "New from folder…"),
-        el("button", { class: "btn", onclick: () => createFrom("file") }, "New from JAR…"),
-        el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
-          state.projectId = r.project.id; go("run"); } }, "MatMul example"))),
-    pick,
+  const projectRow = el("div", {},
+    el("div", { class: "with-btn" }, pick,
+      el("button", { class: "btn", onclick: () => createFrom("folder") }, "From folder…"),
+      el("button", { class: "btn", onclick: () => createFrom("file") }, "From JAR…"),
+      el("button", { class: "btn", onclick: async () => { const r = await call("create_example_project");
+        state.projectId = r.project.id; state.runConfig = null; rerender(); } }, "MatMul example")),
     project ? el("div", { class: "small muted", style: "margin-top:6px" },
       `${project.source} project${project.folder ? " · " + project.folder : ""}`,
       project.notes.length ? el("ul", {}, project.notes.map((n) => el("li", {}, n))) : null,
       el("div", { class: "row", style: "margin-top:6px" },
         el("button", { class: "btn", onclick: () => go("sessions", { project: project.id }) }, "History"),
         el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this project? Its sessions are kept.")) {
-          await call("delete_project", project.id); state.projectId = ""; go("run"); } } }, "Delete project"))) : null);
+          await call("delete_project", project.id); state.projectId = ""; state.runConfig = null; rerender(); } } }, "Delete project"))) : null);
 
+  // application
   const modeFields = el("div");
   const renderMode = () => {
     const m = cfg.mode;
@@ -312,20 +423,18 @@ async function viewRun(arg) {
       const sel = el("select", {}, project.main_classes.map((c) => el("option", { value: c, selected: c === cfg.main_class }, c)));
       sel.addEventListener("change", () => { cfg.main_class = sel.value; save(); }); return sel; })() : text("main_class", "com.example.Main");
     modeFields.replaceChildren(
-      m === "classpath" ? el("div", { class: "form-grid" }, field("Classpath", text("classpath", "app.jar:lib/*")),
-        field("Main class", mainSel)) : null,
+      m === "classpath" ? el("div", { class: "form-grid" }, field("Classpath", text("classpath", "app.jar:lib/*")), field("Main class", mainSel)) : null,
       m === "jar" ? field("JAR file", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })) : null,
       m === "module" ? field("Module/main class", text("module", "tornado.examples/uk.ac...MatrixMultiplication2D")) : null,
       m === "command" ? field("Command", text("command", "./run.sh {tornado_flags} --device {device}"),
         "Placeholders: {tornado_flags} {jvm_options} {device} {args}") : null,
       m === "jmh" ? el("div", {}, field("Benchmarks JAR (JMH)", pathInput(cfg.jar, "file", (v) => { cfg.jar = v; save(); })),
-        field("JMH options", list("jmh_args", "MatMulBenchmark -f 1 -wi 3 -i 5"),
-          "Benchmark pattern and JMH options; TornadoVM's flags are passed to the benchmark JVMs")) : null);
+        field("JMH options", list("jmh_args", "MatMulBenchmark -f 1 -wi 3 -i 5"))) : null);
   };
-  const mode = el("select", {}, ["classpath", "jar", "module", "command", "jmh"].map((m) =>
-    el("option", { value: m, selected: cfg.mode === m }, m)));
-  mode.addEventListener("change", () => { cfg.mode = mode.value; save(); renderMode(); });
   renderMode();
+  const mode = el("select", {}, [["classpath", "classpath + main class"], ["jar", "JAR"], ["module", "module"],
+    ["command", "own command with placeholders"], ["jmh", "JMH benchmarks"]].map(([v, l]) => el("option", { value: v, selected: cfg.mode === v }, l)));
+  mode.addEventListener("change", () => { cfg.mode = mode.value; save(); renderMode(); });
   const argsStyle = el("select", {}, el("option", { value: "params", selected: cfg.args_style === "params" }, "--params \"…\""),
     el("option", { value: "positional", selected: cfg.args_style === "positional" }, "positional"));
   argsStyle.addEventListener("change", () => { cfg.args_style = argsStyle.value; save(); });
@@ -333,35 +442,7 @@ async function viewRun(arg) {
     el("option", { value: "java", selected: cfg.launcher === "java" }, "plain java + TornadoVM flags"));
   launcher.addEventListener("change", () => { cfg.launcher = launcher.value; save(); });
 
-  // --- sweep ---
-  const sw = state.sweepDraft || (state.sweepDraft = { on: false, parameter: "size", values: "128..4096x2", where: "arg", template: "" });
-  if (opts.sweep) Object.assign(sw, { on: true }, opts.sweep);
-  const swBox = el("div");
-  const renderSweep = () => {
-    const where = el("select", {}, [["arg", "placeholder in the app arguments"], ["jvm", "JVM option template"],
-      ["setting", "run setting"]].map(([v, l]) => el("option", { value: v, selected: sw.where === v }, l)));
-    where.addEventListener("change", () => { sw.where = where.value; renderSweep(); });
-    const inp = (key, ph) => { const i = el("input", { type: "text", value: sw[key] || "", placeholder: ph });
-      i.addEventListener("input", () => { sw[key] = i.value; }); return i; };
-    const on = el("input", { type: "checkbox", checked: sw.on });
-    on.addEventListener("change", () => { sw.on = on.checked; renderSweep(); updateStart(); });
-    swBox.replaceChildren(
-      el("label", { class: "check" }, on, el("div", {}, "Sweep a parameter",
-        el("div", { class: "small muted" }, "Input sizes find the crossover point where the GPU starts to win; "
-          + "other parameters (e.g. a work-group size your app reads) find the best value."))),
-      sw.on ? el("div", {},
-        el("div", { class: "form-grid" }, field("Parameter", inp("parameter", "size")), field("Values", inp("values", "128..4096x2"),
-          "List (128, 256, 512) or range start..end x factor")),
-        field("Where", where),
-        sw.where === "arg" ? el("p", { class: "small muted" }, `Write {${sw.parameter || "size"}} in the application arguments, e.g. {${sw.parameter || "size"}} 20.`)
-          : sw.where === "jvm" ? field("JVM option", inp("template", "-Dmy.option={value}"))
-          : field("Setting", (() => { const sel = el("select", {}, ["warmup_runs", "repetitions"].map((v) =>
-              el("option", { value: v, selected: sw.template === v }, v))); sw.template = sw.template || "warmup_runs";
-              sel.addEventListener("change", () => { sw.template = sel.value; }); return sel; })())) : null);
-  };
-  renderSweep();
-
-  // --- tasks: learned from earlier runs, or typed ---
+  // tasks
   const known = [...new Set([...(project ? project.known_tasks : []), ...(cfg.device_tasks || [])])];
   const taskBox = el("div", {},
     known.length ? el("div", { class: "tag-list" }, known.map((t) => {
@@ -370,108 +451,254 @@ async function viewRun(arg) {
         cb.checked ? set.add(t) : set.delete(t); cfg.device_tasks = [...set]; save(); });
       return el("label", {}, cb, el("span", { class: "mono" }, t)); })) : null,
     el("div", { class: "small muted", style: "margin-top:4px" }, known.length
-      ? "Tasks found in earlier runs. Checked tasks get -D<graph.task>.device=<driver:device>."
-      : "No tasks known yet: run once with the TornadoVM profiler and they appear here. You can also type graph.task names:"),
+      ? "Tasks found in earlier runs; checked tasks are placed on the selected device."
+      : "Known after the first run with the TornadoVM profiler. Or type graph.task names:"),
     list("device_tasks", "s0.t0 s0.t1"));
 
+  // devices
+  const multi = goal.mode !== "run";
   const targets = sys.environment.targets;
-  let stored = []; try { stored = JSON.parse(localStorage.getItem("runTargets") || "[]"); } catch (e) { stored = []; }
-  const selTargets = new Set(opts.targets === "all" ? targets.filter((t) => t.device_type !== "fpga").map((t) => t.key)
+  let stored = loadJSON("runTargets", []);
+  if (from) stored = from.target && from.target.key ? [from.target.key] : stored;
+  const selTargets = new Set(opts.targets === "all" || (multi && !stored.length) ? targets.filter((t) => t.device_type !== "fpga").map((t) => t.key)
     : stored.filter((k) => targets.some((t) => t.key === k)));
   if (!selTargets.size && targets.length) selTargets.add((targets.find((t) => t.is_default) || targets[0]).key);
-  let storedTools = ["tornado-profiler"]; try { storedTools = JSON.parse(localStorage.getItem("runTools") || '["tornado-profiler"]'); } catch (e) { /* ignore */ }
-  const selTools = new Set(storedTools);
-  const toolBox = el("div");
-  const persistSel = () => { try { localStorage.setItem("runTargets", JSON.stringify([...selTargets]));
-    localStorage.setItem("runTools", JSON.stringify([...selTools])); } catch (e) { /* ignore */ } };
+  if (!multi && selTargets.size > 1) { const first = [...selTargets][0]; selTargets.clear(); selTargets.add(first); }
+  if (from || opts.targets) { saveJSON("runTargets", [...selTargets]); save(); ctx.from = null; ctx.opts = {}; }  // prefill once
+  const targetBox = el("div", {}, targets.map((t) => {
+    const input = el("input", { type: multi ? "checkbox" : "radio", name: "profile-target", checked: selTargets.has(t.key) });
+    input.addEventListener("change", () => { if (!multi) selTargets.clear();
+      input.checked ? selTargets.add(t.key) : selTargets.delete(t.key); saveJSON("runTargets", [...selTargets]); renderTools(); });
+    return el("label", { class: "check" }, input, el("div", {}, t.label,
+      el("div", { class: "small muted" }, t.backend === "java" ? "no TornadoVM; uses the baseline arguments"
+        : `${t.vendor} ${t.device_type}${t.runtime ? " · " + t.runtime : ""}`)));
+  }));
+  if (!targets.some((t) => t.backend !== "java")) targetBox.append(el("p", { class: "small muted" },
+    "No TornadoVM devices found on this machine: set the SDK in Settings, use a GPU server, or profile an application instead."));
 
+  // tools: only for the Custom goal
+  const selTools = new Set(loadJSON("runTools", ["tornado-profiler"]));
+  const toolBox = el("div");
   const renderTools = () => {
-    toolBox.replaceChildren(...sys.tools.map((c) => {
+    if (goal.id !== "custom") { toolBox.replaceChildren(); return; }
+    toolBox.replaceChildren(el("h4", {}, "Data sources"), ...sys.tools.map((c) => {
       const relevant = c.targets.filter((t) => selTargets.has(t.key));
       const statuses = relevant.map((t) => t.support.status);
-      const usable = c.state !== "not_installed" && statuses.some((s) => s !== "unsupported");
+      const usable = c.state !== "not_installed" && statuses.some((st) => st !== "unsupported");
       if (!usable) selTools.delete(c.id);
       const cb = el("input", { type: "checkbox", checked: selTools.has(c.id), disabled: !usable });
-      cb.addEventListener("change", () => { cb.checked ? selTools.add(c.id) : selTools.delete(c.id); persistSel(); renderManual(); });
-      const why = c.state === "not_installed" ? "not installed"
-        : relevant.map((t) => `${t.label}: ${t.support.status}${t.support.reason ? " — " + t.support.reason : ""}`).join("\n");
-      return el("label", { class: "check", title: why }, cb,
-        el("div", {}, el("div", {}, c.name, " ", badge(c.state === "not_installed" ? "not_installed"
-          : statuses.includes("supported") ? "supported" : statuses.includes("partial") ? "partial" : "unsupported")),
-          el("div", { class: "small muted" }, c.state === "not_installed" ? "Not installed — see System page"
-            : relevant.length === 1 ? (relevant[0].support.reason || relevant[0].support.captures) : "")));
+      cb.addEventListener("change", () => { cb.checked ? selTools.add(c.id) : selTools.delete(c.id); saveJSON("runTools", [...selTools]); });
+      return el("label", { class: "check" }, cb, el("div", {}, c.name, " ", badge(c.state === "not_installed" ? "not_installed"
+        : statuses.includes("supported") ? "supported" : statuses.includes("partial") ? "partial" : "unsupported")));
     }));
   };
-  const manualBox = el("div");
-  const renderManual = () => {
-    manualBox.replaceChildren(...[...selTools].filter((t) => sys.manual[t]).map((t) => el("div", { class: "hint warn" },
-      el("strong", {}, `${sys.tool_names[t]}: guided capture`),
-      el("ol", {}, sys.manual[t].map((s) => el("li", {}, s))),
-      el("button", { class: "btn", onclick: () => call("launch_tool_gui", t) }, "Open Radeon Developer Panel"))));
-  };
-  const targetBox = el("div", {}, targets.map((t) => {
-    const cb = el("input", { type: "checkbox", checked: selTargets.has(t.key) });
-    cb.addEventListener("change", () => { cb.checked ? selTargets.add(t.key) : selTargets.delete(t.key); persistSel(); renderTools(); });
-    return el("label", { class: "check" }, cb, el("div", {}, t.label,
-      el("div", { class: "small muted" }, `${t.vendor} ${t.device_type}${t.runtime ? " · " + t.runtime : ""}`)));
-  }));
-  renderTools(); renderManual(); persistSel();
+  renderTools();
 
-  const status = el("div");
+  // sweep
+  const sw = state.sweepDraft || (state.sweepDraft = { parameter: "size", values: "128..4096x2", where: "arg", template: "" });
+  if (opts.sweep) Object.assign(sw, opts.sweep);
+  if (goal.id === "size") { sw.parameter = sw.parameter || "size"; sw.where = "arg"; }
+  const swInput = (key, ph) => { const i = el("input", { type: "text", value: sw[key] || "", placeholder: ph });
+    i.addEventListener("input", () => { sw[key] = i.value; }); return i; };
+  const sweepEssentials = goal.mode === "sweep" ? el("div", { class: "form-grid" },
+    field("Input sizes", swInput("values", "128..4096x2"), "List (128, 256, 512) or range start..end x factor"),
+    field("Placeholder", swInput("parameter", "size"), `Write {${sw.parameter || "size"}} where the value goes in the arguments`)) : null;
+
+  const payload = () => ({ mode: goal.mode, cfg, targets: [...selTargets], goal: goal.id, tools: [...selTools],
+                           sweep: goal.mode === "sweep" ? { parameter: sw.parameter || "size", values: sw.values, where: sw.where, template: sw.template } : null });
   const startBtn = el("button", { class: "btn primary", onclick: async () => {
-    if (!selTargets.size) return toast("Choose at least one target.");
+    if (!selTargets.size) return toast("Choose a device.");
     startBtn.disabled = true;
     try {
-      if (project) {
-        const { project: _p, ...config } = cfg;
-        await call("save_project", { ...project, config: { ...config, project: project.id } });
-      }
-      const res = sw.on ? await call("start_sweep", cfg, [...selTargets], [...selTools],
-        { parameter: sw.parameter, values: sw.values, where: sw.where, template: sw.template })
-        : await call("start_run", cfg, [...selTargets], [...selTools]);
-      watchRun(res.session, status);
+      if (project) { const { project: _p, ...config } = cfg; await call("save_project", { ...project, config: { ...config, project: project.id } }); }
+      const pl = payload();
+      const tools = goal.id === "custom" ? pl.tools : (await call("goal_tools", goal.id, "code", pl.targets)).tools;
+      await startProfile(ctx, "code", pl, () => pl.sweep ? call("start_sweep", cfg, pl.targets, tools, pl.sweep)
+        : call("start_run", cfg, pl.targets, tools));
     } catch (e) { /* toast shown */ } finally { startBtn.disabled = false; }
-  } }, "Start");
-  const updateStart = () => { startBtn.textContent = sw.on ? "Start sweep" : selTargets.size > 1 ? "Start comparison" : "Start"; };
-  updateStart();
-  targetBox.addEventListener("change", updateStart);
+  } }, goal.mode === "sweep" ? "Start sweep" : goal.mode === "compare" ? "Start comparison" : "Start");
+  const copy = copyCommandBlock(() => call("profile_command", "code", { ...payload(), host: ctx.host }));
 
-  main().replaceChildren(
-    el("h1", {}, "Run"),
-    el("p", { class: "sub" }, "Launch a TornadoVM application under the selected tools. Several targets = device comparison (runs one after another)."),
-    projectCard,
-    el("div", { class: "split" },
-      el("div", {},
-        el("div", { class: "card" }, el("h3", {}, "Targets"), targetBox,
-          el("p", { class: "small muted" }, "Plain Java runs the app without TornadoVM instrumentation, using the baseline arguments below.")),
-        el("div", { class: "card", style: "margin-top:12px" }, el("h3", {}, "Tools"), toolBox, manualBox,
-          el("label", { class: "check" }, (() => { const c = el("input", { type: "checkbox", checked: cfg.combine_passes });
-            c.addEventListener("change", () => { cfg.combine_passes = c.checked; save(); }); return c; })(),
-            el("div", { class: "small" }, "Run vendor profilers in the same launch (less accurate TornadoVM timings)")))),
-      el("div", { class: "card" }, el("h3", {}, "Application"),
-        el("div", { class: "form-grid" }, field("Name", text("name")), field("Launch mode", mode)),
-        modeFields,
-        field("Start with", launcher, "Plain java uses the JVM flags from `tornado --printJavaFlags` (JMH always does)"),
-        el("div", { class: "form-grid" },
-          field("Application arguments", list("app_args", "1024 --iterations 10"), "Use {device} to pass the device id"),
-          field("Argument style", argsStyle)),
-        field("Tasks to place on the target device", taskBox),
-        el("div", { class: "form-grid" },
-          field("Measured repetitions", num("repetitions", 1), "Wall time is the median; 3–5 shows the noise"),
-          field("Warm-up launches", num("warmup_runs", 0), "Not measured")),
+  root.replaceChildren(el("div", { class: "split" },
+    el("div", {},
+      el("div", { class: "card" }, el("h3", {}, multi ? "Devices" : "Device"), targetBox,
+        multi ? el("p", { class: "small muted" }, "Plain Java is the baseline for the speedup.") : null),
+      goal.id === "custom" ? el("div", { class: "card", style: "margin-top:12px" }, toolBox) : null),
+    el("div", { class: "card" },
+      field("Project", projectRow),
+      cfg.mode !== "classpath" ? el("p", { class: "small muted" }, `Launch mode: ${cfg.mode} (see Advanced)`) : null,
+      modeFields,
+      field("Application arguments", list("app_args", goal.mode === "sweep" ? "{size} 20" : "1024 20"), "Use {device} to pass the device id"),
+      sweepEssentials,
+      field("Tasks to place on the device", taskBox),
+      el("div", { class: "form-grid" }, field("Measured repetitions", num("repetitions", 1), "Median wall time; 3–5 shows the noise"),
+        field("Name", text("name"))),
+      el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
+        el("div", { class: "form-grid" }, field("Launch mode", mode), field("Start with", launcher)),
+        el("div", { class: "form-grid" }, field("Argument style", argsStyle), field("Warm-up launches", num("warmup_runs", 0))),
         field("JVM options", list("jvm_options", "-Xmx8g")),
-        field("Baseline (plain Java) extra arguments", list("baseline_args", "--sequential")),
+        field("Plain Java extra arguments", list("baseline_args", "--sequential")),
         field("Working directory", pathInput(cfg.working_dir, "folder", (v) => { cfg.working_dir = v; save(); })),
-        el("div", { class: "card", style: "margin:4px 0 12px;background:var(--panel-2)" }, swBox),
-        el("div", { class: "row" }, startBtn))),
-    el("h2", {}, "Progress"), status,
-    attachCard(sys, status));
-
-  if (sessionId) watchRun(sessionId, status);
+        goal.mode === "sweep" ? el("div", {}, field("Sweep where", (() => { const sel = el("select", {}, [["arg", "placeholder in the arguments"],
+          ["jvm", "JVM option template"], ["setting", "run setting"]].map(([v, l]) => el("option", { value: v, selected: sw.where === v }, l)));
+          sel.addEventListener("change", () => { sw.where = sel.value; }); return sel; })()),
+          field("Template / setting", swInput("template", "-Dmy.option={value} or warmup_runs"))) : null,
+        el("label", { class: "check" }, (() => { const c = el("input", { type: "checkbox", checked: cfg.combine_passes });
+          c.addEventListener("change", () => { cfg.combine_passes = c.checked; save(); }); return c; })(),
+          el("div", { class: "small" }, "Run vendor profilers in the same launch (less accurate TornadoVM timings)"))),
+      el("div", { class: "row", style: "margin-top:12px" }, startBtn, copy.btn), copy.out)));
 }
 
-const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+// ---- An application (the user's start command) ----
+
+async function buildApp(root, ctx) {
+  const goal = ctx.goalInfo;
+  let tc = { ...defaultTrace(), ...loadJSON("traceConfig", {}) };
+  if (ctx.from && ctx.from.config && ctx.from.config.command) { tc = { ...defaultTrace(), ...ctx.from.config }; saveJSON("traceConfig", tc); ctx.from = null; }
+  const save = () => saveJSON("traceConfig", tc);
+  const form = el("div");
+  const copyBox = el("div");
+  const showCopy = async () => {
+    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" }, el("p", { class: "muted" }, "Looking for running JVMs…")));
+    let r;
+    try { r = await call("list_jvms"); } catch (e) { copyBox.replaceChildren(); return; }
+    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" },
+      el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, "Copy the start command of a running app"),
+        el("button", { class: "btn", onclick: () => copyBox.replaceChildren() }, "Close")),
+      el("p", { class: "small muted" }, "For apps that start Java internally (launchers, desktop apps, scripts). Stop the running copy before you start the profile."),
+      r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
+        const c = await call("jvm_command", j.pid);
+        Object.assign(tc, { command: c.command, working_dir: c.working_dir || tc.working_dir, name: c.name || tc.name, shell: false });
+        if (c.ready_url) {
+          Object.assign(tc, { ready: "url", ready_value: c.ready_url, stop: tc.workload ? "after-workload" : "manual" });
+          const base = c.ready_url.replace(/\/$/, "");
+          if (tc.workload) tc.workload = tc.workload.replace(/https?:\/\/(127\.0\.0\.1|localhost):\d+/g, base);
+        }
+        save(); copyBox.replaceChildren(); render();
+        toast(["Command copied into the form.", ...c.notes].join(" "), "info"); } }, "Use this command") })),
+        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" }, { key: "act", label: "" }])
+        : el("p", { class: "muted" }, "No running JVMs found.")));
+  };
+  const sources = async () => (goal.id === "custom" ? tc.sources : (await call("goal_tools", goal.id, "app", [])).tools);
+  const render = () => {
+    const text = (key, ph, area = false) => { const i = el(area ? "textarea" : "input", area ? { placeholder: ph } : { type: "text", value: tc[key] ?? "", placeholder: ph });
+      if (area) i.value = tc[key] ?? ""; i.addEventListener("input", () => { tc[key] = i.value; save(); }); return i; };
+    const num = (key) => { const i = el("input", { type: "text", inputmode: "numeric", value: String(tc[key]) });
+      i.addEventListener("input", () => { const v = parseFloat(i.value); if (v > 0) { tc[key] = v; save(); } }); return i; };
+    const select = (key, options, onChange) => { const sel = el("select", {}, options.map(([v, l]) => el("option", { value: v, selected: tc[key] === v }, l)));
+      sel.addEventListener("change", () => { tc[key] = sel.value; save(); if (onChange) onChange(); }); return sel; };
+    const shell = el("input", { type: "checkbox", checked: tc.shell });
+    shell.addEventListener("change", () => { tc.shell = shell.checked; save(); });
+    const startBtn = el("button", { class: "btn primary", onclick: async () => {
+      startBtn.disabled = true;
+      try {
+        const src = await sources();
+        const cfg = { ...tc, sources: src };
+        await startProfile(ctx, "app", { trace: cfg, goal: goal.id, sources: src }, () => call("start_trace", cfg));
+      } catch (e) { /* toast shown */ } finally { startBtn.disabled = false; }
+    } }, "Start");
+    const copy = copyCommandBlock(async () => call("profile_command", "app", { trace: tc, goal: goal.id, sources: await sources(), host: ctx.host }));
+    form.replaceChildren(
+      copyBox,
+      el("div", { class: "row", style: "margin-bottom:12px" },
+        el("button", { class: "btn primary", title: "Take the full Java command of an application that is running now",
+          onclick: () => showCopy() }, "Copy from a running app…"),
+        el("span", { class: "small muted" }, "or a preset:"),
+        Object.entries(TRACE_PRESETS).map(([key, pr]) => el("button", { class: "btn", title: pr.hint, onclick: () => {
+          Object.assign(tc, pr.fill); save(); render(); toast(pr.hint, "info"); } }, pr.label))),
+      el("div", { class: "card" },
+        field("Start command", text("command", "the command you normally use, e.g. ./start-server.sh --port 8080", true),
+          "Exactly as you type it in a terminal; TornadoVM's settings are added through JAVA_TOOL_OPTIONS."),
+        el("div", { class: "form-grid" },
+          field("Ready when", select("ready", [["none", "right away"], ["url", "a URL answers"], ["port", "a port opens"], ["log", "a line appears in the output"]], render)),
+          tc.ready !== "none" ? field(tc.ready === "url" ? "URL" : tc.ready === "port" ? "Port ([host:]port)" : "Text or regex", text("ready_value",
+            tc.ready === "url" ? "http://127.0.0.1:8080/" : tc.ready === "port" ? "8080" : "Started|listening")) : null),
+        field("Workload (optional)", text("workload", "e.g. curl requests in a loop, a load-test script, a client", true), "Runs through the shell once the application is ready."),
+        el("div", { class: "form-grid" },
+          field("Stop", select("stop", [["exit", "when the application exits"], ["after-workload", "after the workload"],
+            ["after-time", "after a time"], ["manual", "when I press Stop & collect"]], render)),
+          tc.stop === "after-time" ? field("Seconds after ready", num("stop_after_s")) : field("Name", text("name", "my-trace"))),
+        goal.id === "custom" ? field("Record", el("div", {}, TRACE_SOURCES.map(([id, label, hint]) => {
+          const cb = el("input", { type: "checkbox", checked: tc.sources.includes(id) });
+          cb.addEventListener("change", () => { tc.sources = cb.checked ? [...new Set([...tc.sources, id])] : tc.sources.filter((x) => x !== id); save(); });
+          return el("label", { class: "check" }, cb, el("div", {}, label, el("div", { class: "small muted" }, hint))); }))) : null,
+        el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
+          tc.stop === "after-time" ? field("Name", text("name", "my-trace"), "Traces with the same name form a history") : null,
+          el("label", { class: "check" }, shell, el("div", { class: "small" }, "Run through the shell (pipes, &&, $VARIABLES)")),
+          field("Working directory", pathInput(tc.working_dir, "folder", (v) => { tc.working_dir = v; save(); })),
+          el("div", { class: "form-grid" }, field("Wait for ready at most (s)", num("ready_timeout_s")), field("Time limit (s)", num("timeout_s")))),
+        el("div", { class: "row", style: "margin-top:12px" }, startBtn, copy.btn), copy.out));
+  };
+  render();
+
+  // started elsewhere (IDE, container, own terminal)
+  const how = el("div");
+  const collectName = el("input", { type: "text", value: "ide-run" });
+  const collectCard = el("details", { class: "card", style: "margin-top:16px" },
+    el("summary", {}, el("strong", {}, "Start it yourself (IntelliJ, a container, your terminal)"),
+      el("span", { class: "small muted" }, " — paste the settings, run, then Collect")),
+    el("div", { style: "margin-top:10px" },
+      field("Name", collectName),
+      el("button", { class: "btn", onclick: async () => {
+        const src = await sources();
+        const r = await call("prepare_collect", collectName.value || "ide-run", src);
+        const i = r.instructions;
+        const block = (title, value) => el("div", { style: "margin-top:10px" }, el("div", { class: "row", style: "justify-content:space-between" },
+          el("strong", { class: "small" }, title), el("button", { class: "btn", onclick: () => navigator.clipboard && navigator.clipboard.writeText(value).then(() => toast("Copied", "info")) }, "Copy")),
+          el("pre", { class: "mono command" }, value));
+        how.replaceChildren(el("div", { class: "hint" }, "Start your application with one of these, let it run, stop it (so files are written), then press Collect."),
+          block("IntelliJ / Eclipse: VM options (Run → Edit Configurations)", i.jvm_options),
+          block("macOS / Linux terminal", i.posix_shell),
+          block("Windows PowerShell", i.powershell),
+          block("Docker run options", i.docker),
+          i.needs_output ? block("Send the application's output to this file", i.output_file) : null,
+          el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "btn primary", onclick: async () => {
+            const f = await call("finish_collect", r.session);
+            toast(f.status === "completed" ? "Collected." : f.message, f.status === "completed" ? "info" : "error");
+            go("sessions", f.session); } }, "Collect")));
+      } }, "Prepare settings"), how));
+  root.replaceChildren(form, ctx.host ? null : collectCard);
+}
+
+// ---- A running JVM ----
+
+async function buildJvm(root, ctx) {
+  const { sys, status } = ctx;
+  const goal = ctx.goalInfo;
+  const box = el("div");
+  const dur = el("input", { type: "text", value: String(loadJSON("attachDuration", 30)), inputmode: "numeric" });
+  const custom = new Set(["jfr"]);
+  const customBox = goal.id === "custom" ? field("Record", el("div", {}, ["jfr", "async-profiler"].map((t) => {
+    const c = sys.tools.find((x) => x.id === t) || { state: "not_installed", name: t };
+    const cb = el("input", { type: "checkbox", checked: custom.has(t), disabled: c.state === "not_installed" });
+    cb.addEventListener("change", () => { cb.checked ? custom.add(t) : custom.delete(t); });
+    return el("label", { class: "check" }, cb, el("span", {}, c.name || t)); }))) : null;
+  const tools = async () => (goal.id === "custom" ? [...custom] : (await call("goal_tools", goal.id, "jvm", [])).tools);
+  const refresh = async () => {
+    box.replaceChildren(el("p", { class: "muted" }, "Looking for running JVMs…"));
+    try {
+      const r = await call("list_jvms");
+      box.replaceChildren(r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("div", { class: "row" },
+        el("button", { class: "btn primary", onclick: async () => {
+          saveJSON("attachDuration", parseFloat(dur.value) || 30);
+          const res = await call("start_attach", j.pid, j.main, await tools(), parseFloat(dur.value) || 30);
+          watchRun(res.session, status); status.scrollIntoView({ behavior: "smooth" }); } }, "Attach"),
+        el("button", { class: "btn", title: "tornado-perf command", onclick: async () => {
+          const c = await call("profile_command", "jvm", { pid: j.pid, goal: goal.id, tools: await tools(), duration: parseFloat(dur.value) || 30 });
+          if (navigator.clipboard) navigator.clipboard.writeText(c.command).then(() => toast(`Copied: ${c.command}`, "info")); } }, "Copy as command")) })),
+        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" },
+         { key: "tornado", label: "", render: (j) => (j.tornado ? badge("ready", "TornadoVM") : "") }, { key: "act", label: "" }])
+        : el("p", { class: "muted" }, "No running JVMs found."));
+    } catch (e) { box.replaceChildren(el("p", { class: "muted" }, e.message)); }
+  };
+  root.replaceChildren(el("div", { class: "card" },
+    el("p", { class: "small muted" }, "TornadoVM's own profiler cannot be switched on in a JVM that is already running; for TornadoVM data, profile it as an application (restart it with the profiler)."),
+    el("div", { class: "form-grid" }, field("Record for (seconds)", dur), customBox),
+    el("div", { class: "row" }, el("button", { class: "btn", onclick: refresh }, "Find running JVMs")), box));
+  refresh();
+}
+
+// ---- progress ----
 
 function watchRun(sessionId, container) {
   if (state.polling) clearInterval(state.polling);
@@ -486,9 +713,9 @@ function watchRun(sessionId, container) {
     const s = res.session;
     started = started || Date.parse(s.created) || Date.now();
     if (res.running) clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
-    else {  // finished: show how long it took (sum of its launches, or of a group's runs)
+    else {
       const passes = [s, ...res.children].flatMap((x) => x.passes || []);
-      const total = passes.reduce((n, p) => n + (p.wall_time_s || 0), 0);
+      const total = passes.reduce((n, q) => n + (q.wall_time_s || 0), 0);
       if (total) clock.textContent = `⏱ ${fmtClock(total * 1000)}`;
     }
     const cancel = res.running ? el("button", { class: "btn danger", onclick: () => call("cancel_run", sessionId) }, "Cancel") : null;
@@ -508,192 +735,23 @@ function watchRun(sessionId, container) {
   state.polling = setInterval(tick, 1000);
 }
 
-function attachCard(sys, status, open = false) {
-  const box = el("div");
-  const dur = el("input", { type: "text", value: "30", inputmode: "numeric" });
-  const tools = new Set(["jfr"]);
-  const toolChecks = ["jfr", "async-profiler"].map((t) => {
-    const c = sys.tools.find((x) => x.id === t) || { state: "not_installed", name: t };
-    const cb = el("input", { type: "checkbox", checked: tools.has(t), disabled: c.state === "not_installed" });
-    cb.addEventListener("change", () => { cb.checked ? tools.add(t) : tools.delete(t); });
-    return el("label", { class: "check" }, cb, el("span", {}, c.name || t));
-  });
-  const refresh = async () => {
-    box.replaceChildren(el("p", { class: "muted" }, "Looking for running JVMs…"));
-    try {
-      const r = await call("list_jvms");
-      box.replaceChildren(r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
-        const res = await call("start_attach", j.pid, j.main, [...tools], parseFloat(dur.value) || 30);
-        watchRun(res.session, status); status.scrollIntoView({ behavior: "smooth" }); } }, "Attach") })),
-        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" },
-         { key: "tornado", label: "", render: (j) => (j.tornado ? badge("ready", "TornadoVM") : "") }, { key: "act", label: "" }])
-        : el("p", { class: "muted" }, "No running JVMs found."));
-    } catch (e) { box.replaceChildren(el("p", { class: "muted" }, e.message)); }
-  };
-  return el("details", { class: "card", style: "margin-top:16px", open },
-    el("summary", {}, el("strong", {}, "Attach to a running JVM"), el("span", { class: "small muted" },
-      " — for servers and long jobs: record JFR / async-profiler for a while")),
-    el("div", { style: "margin-top:10px" },
-      el("div", { class: "form-grid" }, field("Record for (seconds)", dur), field("Tools", el("div", {}, toolChecks))),
-      el("button", { class: "btn", onclick: refresh }, "Find running JVMs"), box));
-}
-
-// ---------- Trace -----------------------------------------------------------------------------
-
-const TRACE_SOURCES = [
-  ["tornado-profiler", "TornadoVM profiler", "Kernel, transfer and dispatch times per task (TornadoPulse). Cheap; keep it on."],
-  ["tornado-bytecodes", "TornadoVM bytecode log", "Allocations, transfers and launches (TornadoViz). Grows with every execution: short traces only."],
-  ["tornado-kernels", "Generated kernels", "The device code TornadoVM generates; used to spot double precision."],
-  ["jfr", "JDK Flight Recorder", "Java side: hot methods, GC, JIT, threads waiting for the GPU driver."],
-];
-const TRACE_PRESETS = {
-  program: { label: "Program", fill: { command: "tornado -cp app.jar com.example.Main 1024", ready: "none", workload: "", stop: "exit" },
-             hint: "Runs until the program exits." },
-  server: { label: "Server + workload", fill: { command: "./start-server.sh --port 8080", ready: "url", ready_value: "http://127.0.0.1:8080/",
-             workload: 'for i in 1 2 3 4 5; do curl -s http://127.0.0.1:8080/ > /dev/null; done', stop: "after-workload" },
-             hint: "Waits until the server answers, runs the workload, then stops the server cleanly." },
-  build: { label: "Maven / Gradle", fill: { command: "mvn -q exec:java -Dexec.mainClass=com.example.Main", ready: "none", workload: "", stop: "exit" },
-           hint: "The settings reach the JVM the build tool starts (and the build tool's own JVM, which is harmless)." },
-  tests: { label: "Tests", fill: { command: "mvn -q test -Dtest=MyTornadoTest", ready: "none", workload: "", stop: "exit",
-           sources: ["tornado-profiler", "jfr"] }, hint: "Profiles TornadoVM code under your tests (forked test JVMs included)." },
-};
-
-function defaultTrace() {
-  return { name: "my-trace", command: "", shell: false, working_dir: "", sources: ["tornado-profiler", "jfr"], ready: "none",
-           ready_value: "", ready_timeout_s: 300, workload: "", stop: "exit", stop_after_s: 60, timeout_s: 3600 };
-}
-
-async function viewTrace(arg) {
-  let tc;
-  try { tc = { ...defaultTrace(), ...(JSON.parse(localStorage.getItem("traceConfig")) || {}) }; } catch (e) { tc = defaultTrace(); }
-  const save = () => { try { localStorage.setItem("traceConfig", JSON.stringify(tc)); } catch (e) { /* ignore */ } };
-  const status = el("div");
-  const form = el("div");
-  const copyBox = el("div");
-  const showCopy = async () => {
-    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" }, el("p", { class: "muted" }, "Looking for running JVMs…")));
+function watchJob(jobId, container, host) {
+  if (state.polling) clearInterval(state.polling);
+  const head = el("div", { class: "row" });
+  const clock = el("span", { class: "badge b-off" }, "⏱ 00:00");
+  container.replaceChildren(head, el("p", { class: "small muted" }, `Running on ${host} over SSH; the session is copied here when it finishes.`));
+  const started = Date.now();
+  const tick = async () => {
     let r;
-    try { r = await call("list_jvms"); } catch (e) { copyBox.replaceChildren(); return; }
-    copyBox.replaceChildren(el("div", { class: "card", style: "margin-bottom:12px" },
-      el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, "Copy the start command of a running app"),
-        el("button", { class: "btn", onclick: () => copyBox.replaceChildren() }, "Close")),
-      el("p", { class: "small muted" }, "For apps that start Java internally (launchers, desktop apps, scripts): the JVM reports the exact "
-        + "command it was started with. The toolkit fills in the form; stop the running copy before you trace."),
-      r.jvms.length ? table(r.jvms.map((j) => ({ ...j, act: el("button", { class: "btn", onclick: async () => {
-        const c = await call("jvm_command", j.pid);
-        Object.assign(tc, { command: c.command, working_dir: c.working_dir || tc.working_dir, name: c.name || tc.name, shell: false });
-        if (c.ready_url) {
-          Object.assign(tc, { ready: "url", ready_value: c.ready_url, stop: tc.workload ? "after-workload" : "manual" });
-          // point a workload at the app's own port (e.g. the preset's 8080 -> 11435)
-          const base = c.ready_url.replace(/\/$/, "");
-          if (tc.workload) tc.workload = tc.workload.replace(/https?:\/\/(127\.0\.0\.1|localhost):\d+/g, base);
-        }
-        save(); copyBox.replaceChildren(); render();
-        toast(["Command copied into the form.", ...c.notes].join(" "), "info"); } }, "Use this command") })),
-        [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" }, { key: "act", label: "" }])
-        : el("p", { class: "muted" }, "No running JVMs found.")));
+    try { r = await call("job_status", jobId); } catch (e) { clearInterval(state.polling); return; }
+    clock.textContent = `⏱ ${fmtClock(Date.now() - started)}`;
+    head.replaceChildren(el("strong", {}, `On ${host}`), badge(r.running ? "running" : r.error ? "failed" : "completed"), clock,
+      r.session ? el("button", { class: "btn primary", onclick: () => go("sessions", r.session) }, "Open session") : null,
+      r.error ? el("span", { class: "small" }, r.error) : null);
+    if (!r.running) { clearInterval(state.polling); state.polling = null; }
   };
-  const render = () => {
-    const text = (key, ph, area = false) => { const i = el(area ? "textarea" : "input", area ? { placeholder: ph } : { type: "text", value: tc[key] ?? "", placeholder: ph });
-      if (area) i.value = tc[key] ?? ""; i.addEventListener("input", () => { tc[key] = i.value; save(); }); return i; };
-    const num = (key) => { const i = el("input", { type: "text", inputmode: "numeric", value: String(tc[key]) });
-      i.addEventListener("input", () => { const v = parseFloat(i.value); if (v > 0) { tc[key] = v; save(); } }); return i; };
-    const select = (key, options, onChange) => { const sel = el("select", {}, options.map(([v, l]) => el("option", { value: v, selected: tc[key] === v }, l)));
-      sel.addEventListener("change", () => { tc[key] = sel.value; save(); if (onChange) onChange(); }); return sel; };
-    const sources = el("div", {}, TRACE_SOURCES.map(([id, label, hint]) => {
-      const cb = el("input", { type: "checkbox", checked: tc.sources.includes(id) });
-      cb.addEventListener("change", () => { tc.sources = cb.checked ? [...new Set([...tc.sources, id])] : tc.sources.filter((x) => x !== id); save(); });
-      return el("label", { class: "check" }, cb, el("div", {}, label, el("div", { class: "small muted" }, hint)));
-    }));
-    const shell = el("input", { type: "checkbox", checked: tc.shell });
-    shell.addEventListener("change", () => { tc.shell = shell.checked; save(); });
-    form.replaceChildren(
-      copyBox,
-      el("div", { class: "row", style: "margin-bottom:12px" }, el("span", { class: "small muted" }, "Presets:"),
-        Object.entries(TRACE_PRESETS).map(([key, p]) => el("button", { class: "btn", title: p.hint, onclick: () => {
-          Object.assign(tc, p.fill); save(); render(); toast(p.hint, "info"); } }, p.label)),
-        el("button", { class: "btn primary", title: "Take the full Java command of an application that is running now",
-          onclick: () => showCopy() }, "Copy from a running app…")),
-      el("div", { class: "split" },
-        el("div", { class: "card" }, el("h3", {}, "Record"), sources),
-        el("div", { class: "card" },
-          el("div", { class: "form-grid" }, field("Name", text("name", "my-trace"), "Traces with the same name form a history (Before/after)")),
-          field("Start command", text("command", "the command you normally use, e.g. ./start-server.sh --port 8080", true),
-            "Exactly as you would type it; the toolkit adds TornadoVM's settings through JAVA_TOOL_OPTIONS without changing it."),
-          el("label", { class: "check" }, shell, el("div", { class: "small" }, "Run through the shell (pipes, &&, environment assignments)")),
-          field("Working directory", pathInput(tc.working_dir, "folder", (v) => { tc.working_dir = v; save(); })),
-          el("div", { class: "form-grid" },
-            field("Ready when", select("ready", [["none", "right away"], ["url", "a URL answers"], ["port", "a port opens"], ["log", "a line appears in the output"]], render)),
-            tc.ready !== "none" ? field(tc.ready === "url" ? "URL" : tc.ready === "port" ? "Port ([host:]port)" : "Text or regex", text("ready_value",
-              tc.ready === "url" ? "http://127.0.0.1:8080/" : tc.ready === "port" ? "8080" : "Started|listening")) : null),
-          field("Workload (optional)", text("workload", "e.g. curl requests in a loop, a load-test script, a client", true),
-            "Runs through the shell once the application is ready."),
-          el("div", { class: "form-grid" },
-            field("Stop", select("stop", [["exit", "when the application exits"], ["after-workload", "after the workload"],
-              ["after-time", "after a time"], ["manual", "when I press Stop & collect"]], render)),
-            tc.stop === "after-time" ? field("Seconds after ready", num("stop_after_s")) : null),
-          el("div", { class: "row" }, el("button", { class: "btn primary", onclick: async () => {
-            const r = await call("start_trace", tc); watchRun(r.session, status); } }, "Start trace")))));
-  };
-  render();
-
-  // --- collect variant ---
-  const how = el("div");
-  const collectSources = new Set(["tornado-profiler", "jfr"]);
-  const collectName = el("input", { type: "text", value: "ide-run" });
-  const collectCard = el("details", { class: "card", style: "margin-top:16px" },
-    el("summary", {}, el("strong", {}, "Start the application yourself"), el("span", { class: "small muted" },
-      " — from IntelliJ, a container or your own terminal; the toolkit collects afterwards")),
-    el("div", { style: "margin-top:10px" },
-      el("div", { class: "form-grid" }, field("Name", collectName),
-        field("Record", el("div", {}, TRACE_SOURCES.map(([id, label]) => {
-          const cb = el("input", { type: "checkbox", checked: collectSources.has(id) });
-          cb.addEventListener("change", () => { cb.checked ? collectSources.add(id) : collectSources.delete(id); });
-          return el("label", { class: "check" }, cb, el("span", {}, label)); })))),
-      el("button", { class: "btn", onclick: async () => {
-        const r = await call("prepare_collect", collectName.value || "ide-run", [...collectSources]);
-        const i = r.instructions;
-        const block = (title, value) => el("div", { style: "margin-top:10px" }, el("div", { class: "row", style: "justify-content:space-between" },
-          el("strong", { class: "small" }, title), el("button", { class: "btn", onclick: () => navigator.clipboard && navigator.clipboard.writeText(value).then(() => toast("Copied", "info")) }, "Copy")),
-          el("pre", { class: "mono", style: "white-space:pre-wrap;background:var(--panel-2);padding:8px;border-radius:6px;margin:4px 0" }, value));
-        how.replaceChildren(el("div", { class: "hint" }, "Start your application with one of these, let it run, stop it (so files are written), then press Collect."),
-          block("IntelliJ / Eclipse: VM options", i.jvm_options),
-          block("macOS / Linux terminal", i.posix_shell),
-          block("Windows PowerShell", i.powershell),
-          block("Docker run options", i.docker),
-          i.needs_output ? block("Send the application's output to this file (bytecode log / kernels)", i.output_file) : null,
-          el("div", { class: "row", style: "margin-top:10px" }, el("button", { class: "btn primary", onclick: async () => {
-            const f = await call("finish_collect", r.session);
-            toast(f.status === "completed" ? "Collected." : f.message, f.status === "completed" ? "info" : "error");
-            go("sessions", f.session); } }, "Collect")));
-      } }, "Prepare settings"), how));
-
-  const res = await call("list_sessions");
-  const traces = res.sessions.filter((x) => x.kind === "trace" && !x.parent).slice(0, 8);
-  main().replaceChildren(el("h1", {}, "Trace"),
-    el("p", { class: "sub" }, "Profile your application however you start it — a script, java -jar, the tornado launcher, Maven/Gradle, tests or a server. "
-      + "The toolkit runs your command with TornadoVM's profiler switched on, optionally waits until it is ready and runs a workload, "
-      + "stops it cleanly, and collects TornadoPulse, TornadoViz and JFR data into one session."),
-    form, el("h2", {}, "Progress"), status, collectCard,
-    traces.length ? el("div", {}, el("h2", {}, "Recent traces"), table(traces, [{ key: "name", label: "Trace" },
-      { key: "status", label: "Status", render: (x) => badge(x.status) }, { key: "target", label: "Device" }, { key: "created", label: "Created" }],
-      { onRow: (x) => go("sessions", x.id) })) : null);
-  if (typeof arg === "string") watchRun(arg, status);
-}
-
-// ---------- Attach --------------------------------------------------------------------------
-
-async function viewAttach() {
-  const sys = await system();
-  const status = el("div");
-  const card = attachCard(sys, status, true);
-  main().replaceChildren(el("h1", {}, "Attach to a running JVM"),
-    el("p", { class: "sub" }, "For servers, long jobs and LLM inference that are already running: record the JVM with JFR "
-      + "and/or async-profiler for a while, then see hot methods, GC and JIT in a session. "
-      + "TornadoVM's own profiler cannot be switched on in a running JVM; for that, start the app from Run."),
-    card, el("h2", {}, "Progress"), status);
-  const find = card.querySelector("button");
-  if (find) find.click();  // list the JVMs right away
+  tick();
+  state.polling = setInterval(tick, 2000);
 }
 
 // ---------- Sweeps ----------------------------------------------------------------------------
@@ -724,7 +782,7 @@ async function viewSweeps(selected) {
         { key: "speedup", label: "vs Java", render: (o) => (o.speedup ? `${fmt(o.speedup)}x` : "–") }])));
   };
   main().replaceChildren(el("h1", {}, "Sweeps"),
-    el("p", { class: "sub" }, "Input-size sweeps show from which size each device pays off; parameter sweeps find the best value. Start one on the Run page (“Sweep a parameter”)."),
+    el("p", { class: "sub" }, "Input-size sweeps show from which size each device pays off; parameter sweeps find the best value. Start one with New profile (“Sweep a parameter”)."),
     el("div", { class: "split" },
       el("div", { class: "card", style: "padding:0" }, sweeps.length ? sweeps.map((s) => el("div", { class: "list-item", onclick: () => pick(s.id) },
         el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, s.created)), badge(s.status)))
@@ -743,10 +801,20 @@ async function viewSessions(arg) {
   const res = await call("list_sessions");
   const detail = el("div");
   const items = res.sessions.filter((s) => !s.parent && (!projectFilter || s.project === projectFilter));
-  const listBox = el("div", { class: "card", style: "padding:0" }, items.length ? items.map((s) =>
-    el("div", { class: "list-item", onclick: () => showSession(s.id, detail) },
-      el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, `${s.created} · ${s.kind}`)),
-      badge(s.status))) : el("div", { class: "empty" }, "No sessions yet. Start one on the Run page or import a file."));
+  const projects = Object.fromEntries(((await call("list_projects")).projects || []).map((x) => [x.id, x.name]));
+  // grouped like a history: per project, per traced application, then the rest
+  const groupOf = (s) => (s.project ? `Project · ${projects[s.project] || s.project}`
+    : s.kind === "trace" ? `Application · ${s.name}` : s.kind === "attach" ? "Running JVMs"
+      : s.kind === "import" ? "Imported" : s.kind === "comparison" || s.kind === "sweep" ? "Comparisons and sweeps" : "Java code");
+  const groups = new Map();
+  items.forEach((s) => { const g = groupOf(s); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); });
+  const listBox = el("div", { class: "card", style: "padding:0" }, items.length ? [...groups.entries()].map(([g, list]) =>
+    el("details", { class: "session-group", open: true }, el("summary", {}, g, el("span", { class: "small muted" }, ` ${list.length}`)),
+      list.map((s) => el("div", { class: "list-item", "data-id": s.id, onclick: () => showSession(s.id, detail) },
+        el("div", {}, el("div", {}, s.name, s.is_baseline ? el("span", { class: "badge b-ready baseline-mark", title: "Later runs are compared with this one" }, "baseline") : null),
+          el("div", { class: "small muted" }, `${fmtDate(s.created)} · ${s.kind}${s.target ? " · " + s.target : ""}`)),
+        badge(s.status)))))
+    : el("div", { class: "empty" }, "No sessions yet. Start one with New profile or import a file."));
   main().replaceChildren(
     el("div", { class: "row", style: "justify-content:space-between" },
       el("div", {}, el("h1", {}, projectFilter ? "Project history" : "Sessions"),
@@ -864,16 +932,23 @@ async function showSession(id, container) {
       call("advise", id).then((a) => box.replaceWith(renderAdvice(a, id))).catch(() => box.remove());
       return box; } });
     sections.splice(2, 0, { label: "Before/after", render: () => {
-      const box = el("div", { class: "loading" }, "Comparing with the previous run…");
+      const box = el("div", { class: "loading" }, "Comparing with the baseline or the previous run…");
       call("get_diff", id).then((d) => box.replaceWith(renderDiff(d))).catch(() => box.remove());
       return box; } });
   }
   const notes = Object.entries(sum).flatMap(([t, v]) => (v.notes || []).map((n) => `${t}: ${n}`));
   const rerunBtn = s.kind === "run" || (s.kind === "trace" && s.config.command) ? el("button", { class: "btn primary", onclick: async () => {
     const r = await call("rerun", id); go(s.kind === "trace" ? "trace" : "run", r.session); } }, "Re-run") : null;
+  const listed = (await call("list_sessions")).sessions.find((x) => x.id === id);
+  const isBase = listed && listed.is_baseline;
+  const baselineBtn = (s.kind === "run" || s.kind === "trace") && s.status === "completed" ? el("button", { class: "btn",
+    title: isBase ? "Stop comparing later runs with this one" : "Compare every later run of this project/application on this device with this one",
+    onclick: async () => { await call(isBase ? "clear_baseline" : "set_baseline", id);
+      toast(isBase ? "Baseline cleared" : "Set as baseline: later runs show the change against it", "info"); go("sessions", id); } },
+    isBase ? "Clear baseline" : "Set as baseline") : null;
   container.replaceChildren(el("div", { class: "card" },
     el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, s.name),
-      el("div", { class: "row" }, badge(s.status), rerunBtn)),
+      el("div", { class: "row" }, isBase ? el("span", { class: "badge b-ready" }, "baseline") : null, badge(s.status), baselineBtn, rerunBtn)),
     notes.length ? el("ul", { class: "small muted" }, notes.map((n) => el("li", {}, n))) : null,
     tabs(sections)));
 }
@@ -900,12 +975,15 @@ async function remoteDialog(container) {
 }
 
 function renderDiff(d) {
-  if (!d.diff) return el("p", { class: "muted" }, "No earlier run of this project on this device yet. Re-run after a change to see before/after.");
+  if (!d.diff) return el("p", { class: "muted" }, "No earlier run of this project on this device yet. Re-run after a change to see before/after; "
+    + "“Set as baseline” pins a run that every later run is compared with.");
   const x = d.diff;
+  const label = d.against === "baseline" ? "Against the baseline" : d.against === "chosen" ? "Against the chosen run" : "Since the previous run";
   const cell = (r, k) => (r[k] === null || r[k] === undefined ? "–" : r.unit === "ns" ? fmtNs(r[k]) : `${fmt(r[k], 3)} ${r.unit}`);
   return el("div", {},
-    el("p", {}, el("strong", {}, x.summary), el("span", { class: "small muted" }, ` (before: ${d.before.created})`),
-      " ", el("button", { class: "btn", onclick: () => go("sessions", d.before.id) }, "Open previous run")),
+    el("h3", {}, label),
+    el("p", {}, el("strong", {}, x.summary), el("span", { class: "small muted" }, ` (before: ${fmtDate(d.before.created)})`),
+      " ", el("button", { class: "btn", onclick: () => go("sessions", d.before.id) }, d.against === "baseline" ? "Open baseline" : "Open previous run")),
     table(x.rows, [{ key: "metric", label: "Metric" }, { key: "b", label: "Before", render: (r) => cell(r, "before") },
       { key: "a", label: "After", render: (r) => cell(r, "after") },
       { key: "c", label: "Change", render: (r) => (r.change === null ? "–" : `${r.change > 0 ? "+" : ""}${fmt(100 * r.change, 1)} %`) },
@@ -920,17 +998,14 @@ async function tryIt(sessionId, kind) {
   if (kind === "repetitions") { const r = await call("rerun", sessionId, { repetitions: 5, warmup_runs: 1 }); return go("run", r.session); }
   if (kind === "warmup") { const r = await call("rerun", sessionId, { warmup_runs: 2, repetitions: 3 }); return go("run", r.session); }
   if (kind === "compare-devices") {
-    const res = await call("get_session", sessionId, theme());
-    return go("run", { project: res.session.project || "", targets: "all" });
+    return go("profile", { kind: "code", from: sessionId, goal: "devices", targets: "all" });
   }
   if (kind === "size-sweep") {
-    const res = await call("get_session", sessionId, theme());
-    return go("run", { project: res.session.project || "", targets: "all",
-                       sweep: { on: true, parameter: "size", values: "128..4096x2", where: "arg" } });
+    return go("profile", { kind: "code", from: sessionId, goal: "size", targets: "all",
+                           sweep: { parameter: "size", values: "128..4096x2", where: "arg" } });
   }
   if (kind === "parameter-sweep") {
-    const res = await call("get_session", sessionId, theme());
-    return go("run", { project: res.session.project || "", sweep: { on: true, parameter: "wg", values: "8, 16, 32, 64, 128, 256", where: "arg" } });
+    return go("profile", { kind: "code", from: sessionId, goal: "size", sweep: { parameter: "wg", values: "8, 16, 32, 64, 128, 256", where: "arg" } });
   }
   toast("This experiment is not available yet.", "info");
 }
@@ -961,6 +1036,8 @@ function renderAdvice(advice, sessionId) {
         f.tasks && f.tasks.length ? el("div", { class: "small muted" }, "Affects: ",
           [...new Set(f.tasks.map((t) => t.method || t.task))].join(", ")) : null,
         el("div", { class: "row" },
+          f.next ? el("button", { class: "btn primary", title: "Opens New profile with the same target and this goal",
+            onclick: () => go("profile", { from: r.session, goal: f.next.goal }) }, `Run next: ${f.next.label}`) : null,
           f.try_it ? el("button", { class: "btn", onclick: () => tryIt(r.session, f.try_it.kind) }, `Try it: ${f.try_it.description}`) : null,
           el("button", { class: "btn", title: "Structured description for TornadoInsight's LLM-assisted code transformation",
             onclick: () => copy(f.prompt_context) }, "Copy for TornadoInsight"),
@@ -1141,8 +1218,7 @@ function boot() {
   document.getElementById("foot").textContent = "Apache-2.0 · runs locally, no server";
   // Deep link from the command line (e.g. TornadoInsight): index.html#sessions=<id>
   const m = /^#(sessions|compare)=([\w.-]+)$/.exec(location.hash);
-  let seen = false; try { seen = localStorage.getItem("seenStart") === "1"; } catch (e) { /* ignore */ }
-  if (m) go(m[1], m[2]); else go(seen ? "system" : "start");
+  if (m) go(m[1], m[2]); else go("home");
 }
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener("pywebviewready", boot, { once: true });

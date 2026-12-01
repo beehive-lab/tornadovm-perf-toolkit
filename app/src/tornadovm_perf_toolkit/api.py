@@ -22,7 +22,7 @@ import plotly.graph_objects as go
 from tornado_perf_core.adapters import ADAPTERS, Artifact
 from tornado_perf_core.advisor import advise_session
 from tornado_perf_core.comparison import compare, diff
-from tornado_perf_core.projects import Project, ProjectStore, detect, previous_run
+from tornado_perf_core.projects import Project, ProjectStore, detect
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
@@ -86,6 +86,7 @@ class Api:
         self._window = None  # set by main.py; used for native file dialogs
         self._profiles: dict[str, ProfileData] = {}
         self._viz: dict[str, object] = {}
+        self._jobs: dict[str, dict] = {}  # GPU server runs started from New profile
 
     def _attach(self, window) -> None:
         self._window = window
@@ -254,6 +255,82 @@ class Api:
         session = run_attach(self._runner, self._environment(), int(pid), main, tools, float(duration_s))
         return {"session": session.id, "kind": session.kind}
 
+    # -- goals, commands, GPU servers -------------------------------------------------------------
+
+    @safe
+    def get_goals(self) -> dict:
+        from tornado_perf_core.goals import GOALS
+        return {"goals": [g.to_dict() for g in GOALS]}
+
+    @safe
+    def goal_tools(self, goal_id: str, kind: str, target_keys: list[str] | None = None) -> dict:
+        from tornado_perf_core.goals import goal_tools
+        env = self._environment()
+        targets = [t for t in (env.target(k) for k in target_keys or []) if t is not None]
+        return {"tools": goal_tools(goal_id, kind, env, targets)}
+
+    @safe
+    def profile_command(self, kind: str, payload: dict) -> dict:
+        """The tornado-perf command for a New profile form: shown by "Copy as command" and used
+        to start the same profile on a GPU server."""
+        from tornado_perf_core.commands import app_args, code_args, command_line, jvm_args
+        host = payload.get("host") or ""
+        goal = payload.get("goal") or ""
+        if kind == "code":
+            cfg = dict(payload.get("cfg") or {})
+            if host and cfg.get("project"):
+                cfg["project"] = ""  # projects live on this machine: send the application itself
+            args = code_args(payload.get("mode") or "run", cfg, payload.get("targets") or [], goal,
+                             payload.get("tools"), payload.get("sweep"))
+        elif kind == "app":
+            args = app_args(payload.get("trace") or {}, goal, payload.get("sources"))
+        elif kind == "jvm":
+            args = jvm_args(int(payload["pid"]), goal, payload.get("tools"), float(payload.get("duration") or 30))
+        else:
+            raise ValueError(f"Unknown target kind {kind!r}")
+        return {"args": args, "command": command_line(args, host)}
+
+    @safe
+    def start_remote(self, host: str, args: list[str]) -> dict:
+        """Run ``tornado-perf ARGS`` on a GPU server in the background; the session is copied here."""
+        from tornado_perf_core.remote import remote_session
+        if host not in (self._settings.remote_hosts or []):
+            raise ValueError(f"{host} is not one of the GPU servers in Settings.")
+        job = f"job-{len(self._jobs) + 1}"
+        self._jobs[job] = {"running": True, "session": "", "error": ""}
+
+        def work():
+            try:
+                session, _ = remote_session(host, list(args), self._store, self._settings.remote_command or "tornado-perf")
+                self._jobs[job].update(session=session.id)
+            except Exception as exc:  # noqa: BLE001 - shown in the UI
+                self._jobs[job].update(error=str(exc))
+            finally:
+                self._jobs[job]["running"] = False
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"job": job}
+
+    @safe
+    def job_status(self, job: str) -> dict:
+        if job not in self._jobs:
+            raise ValueError("Unknown job")
+        return dict(self._jobs[job])
+
+    # -- baselines -------------------------------------------------------------------------------
+
+    @safe
+    def set_baseline(self, session_id: str) -> dict:
+        from tornado_perf_core.baselines import set_baseline
+        set_baseline(self._store, session_id)
+        return {"ok": True}
+
+    @safe
+    def clear_baseline(self, session_id: str) -> dict:
+        from tornado_perf_core.baselines import clear_baseline
+        clear_baseline(self._store, session_id)
+        return {"ok": True}
+
     @safe
     def remote_list(self, host: str) -> dict:
         from tornado_perf_core.remote import list_remote
@@ -379,20 +456,25 @@ class Api:
 
     @safe
     def get_diff(self, session_id: str, before_id: str = "") -> dict:
+        from tornado_perf_core.baselines import reference_for
         after = self._store.get(session_id)
-        before = self._store.get(before_id) if before_id else previous_run(self._store, after)
+        if before_id:
+            before, against = self._store.get(before_id), "chosen"
+        else:
+            before, against = reference_for(self._store, after)
         if before is None:
             return {"diff": None}
-        return {"diff": diff(before, after), "before": {"id": before.id, "created": before.created,
-                                                        "name": before.name}}
+        return {"diff": diff(before, after), "against": against,
+                "before": {"id": before.id, "created": before.created, "name": before.name}}
 
     # -- sessions --------------------------------------------------------------------------------
 
     @safe
     def list_sessions(self) -> dict:
+        from tornado_perf_core.baselines import is_baseline
         return {"sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "created": s.created,
                               "target": s.target.get("label", ""), "tools": s.tools, "parent": s.parent,
-                              "project": s.project,
+                              "project": s.project, "is_baseline": is_baseline(self._store, s),
                               "wall_time_s": s.wall_time_s} for s in self._store.list()],
                 "folder": str(self._store.root)}
 
