@@ -39,8 +39,8 @@ def code_args(mode: str, cfg: dict, targets: list[str], goal: str = "", tools: l
         args += ["--warmup", str(cfg["warmup_runs"])]
     if cfg.get("args_style") == "positional":
         args.append("--positional")
-    if cfg.get("launcher") == "java":
-        args += ["--launcher", "java"]
+    if cfg.get("launcher") in ("java", "plain"):
+        args += ["--launcher", cfg["launcher"]]
     if cfg.get("combine_passes"):
         args.append("--combine")
     for arg in cfg.get("baseline_args") or []:

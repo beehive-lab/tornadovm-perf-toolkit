@@ -178,3 +178,14 @@ pre.command { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kind-go { margin-top: auto; padding-top: 8px; color: var(--link); font-weight: 600; }
 .hint.warn { white-space: pre-wrap; overflow-wrap: anywhere; }
 .log, pre, .mono, .kv dd, td { user-select: text; -webkit-user-select: text; }
+
+/* ---- the development cycle: 1 Java profiling, 2 TornadoVM profiling ---- */
+.stage-n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%;
+           background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; vertical-align: 2px; }
+h1 .stage-n { width: 28px; height: 28px; font-size: 15px; vertical-align: 3px; }
+nav button.active .stage-n { background: var(--accent-text); color: var(--accent); }
+.stages { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.stage-card { display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.stage-card ul { margin: 4px 0; padding-left: 18px; }
+.stage-card:hover, .stage-card:focus-visible { border-color: var(--accent); outline: none; }
+.recording-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }

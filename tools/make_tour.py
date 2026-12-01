@@ -141,8 +141,29 @@ def main() -> int:
         api.save_app_values("jitllm", llm_values)
         llm = api.record_app("jitllm", "overview", llm_values)["session"]
         wait_done(api, llm)
-        go("home", wait_text="What do you want to profile?")
-        shot("Home · My apps", "Start from your app: jitLLM (more apps follow), or Java code, an application, a running JVM, a recording.")
+        # 1-4: the cycle; 1 · Java profiling of a plain Java program (no TornadoVM)
+        go("home", wait_text="Profile, accelerate, profile again")
+        shot("Home · the development cycle", "1 · Java profiling finds what to accelerate; 2 · TornadoVM profiling analyzes the accelerated code.")
+        go("java", {"kind": "code"}, wait_text="Runs on the JVM")
+        shot("1 · Java profiling", "Your plain Java program with JFR and async-profiler: no TornadoVM, no GPU needed.")
+        classes = tmp / "java-classes"
+        if shutil.which("javac"):
+            import subprocess
+            subprocess.run(["javac", "-d", str(classes), str(DATA / "Busy.java")], check=True)
+            jcfg = {"name": "image-filter", "mode": "classpath", "classpath": str(classes), "main_class": "Busy",
+                    "app_args": ["4000"], "launcher": "plain", "repetitions": 1}
+            jrun = api.start_run(jcfg, ["java"], ["jfr"])["session"]
+            wait_done(api, jrun, timeout=120)
+            go("sessions", jrun, wait_text="Hot spots", settle=1.5)
+            shot("Hot spots", "Where the plain Java program spends its time: your code's methods, native code, GC, JIT.")
+            page.get_by_role("button", name="Findings").click()
+            page.locator(".finding").first.wait_for()
+            time.sleep(0.8)
+            shot("Candidate for TornadoVM", "The hot method to port, a TaskGraph sketch, 'Copy for TornadoInsight', and Run next → TornadoVM profiling.")
+
+        # 5-9: 2 · TornadoVM profiling: My apps -> jitLLM
+        go("tornado", wait_text="My apps")
+        shot("2 · TornadoVM profiling", "My apps (jitLLM, ...) recorded the way each one needs, or your TornadoVM program with a goal.")
         go("app", "jitllm", wait_text="Recordings")
         shot("jitLLM", "Settings found for you (jitLLM folder, model in ~/models), a depth, and Record. Uses jitLLM's own switches.")
         go("sessions", llm, wait_text="Phases (TornadoVM device time)", settle=2.0)
@@ -158,10 +179,12 @@ def main() -> int:
         time.sleep(1.5)
         shot("Detailed → TornadoViz", "Depth 'Detailed' adds the bytecode log: every allocation, transfer and launch, in TornadoViz.")
 
-        # 6-7: everything else: New profile, System
+        # your TornadoVM program: goals, System
         project = api.create_example_project()["project"]
-        go("profile", {"kind": "code", "project": project["id"], "goal": "devices"}, wait_text="Start comparison")
-        shot("New profile", "Anything else: what → where (this machine or a GPU server) → goal → details. 'Copy as command' too.")
+        go("tornado", {"kind": "code", "project": project["id"], "goal": "devices"}, wait_text="Start comparison")
+        page.evaluate("document.querySelector('.goal.active').scrollIntoView({block: 'center'})")
+        time.sleep(0.6)
+        shot("Your TornadoVM program", "What → where (this machine or a GPU server) → goal → details. 'Copy as command' too.")
         go("system", wait_text="Execution targets")
         shot("System", "TornadoVM backends and devices on this machine, and which profiler works with which device.")
 
@@ -235,7 +258,7 @@ def main() -> int:
         go("sessions", rerun, wait_text="Overview")
         shot("Results", "Sessions grouped by project and by traced application; findings, before/after and re-run on each.")
         go("profile", {"kind": "jvm"}, wait_text="Find running JVMs", settle=2.0)
-        shot("A running JVM", "Record a JVM that is already running with JFR and async-profiler: hot methods, GC, GPU waits.")
+        shot("1 · Java profiling · a running JVM", "Attach JFR and async-profiler to a JVM that is already running: hot methods, GC, threads.")
 
         # 13-14: analyzers with the bundled sample data
         ex = api.examples()
