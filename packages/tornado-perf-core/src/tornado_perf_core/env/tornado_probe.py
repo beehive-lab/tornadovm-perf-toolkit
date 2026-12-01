@@ -42,7 +42,7 @@ def find_launcher(sdk: str | None = None) -> tuple[str, list[str]]:
             candidates.append(Path(root))
     for root in candidates:
         for name in LAUNCHER_NAMES:
-            path = which(name, [root / "bin"])
+            path = which(name, [root / "bin"], search_path=False)  # the chosen SDK, not the one on PATH
             if path:
                 return str(root), _command_for(path)
     path = which("tornado")

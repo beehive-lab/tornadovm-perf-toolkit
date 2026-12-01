@@ -21,7 +21,7 @@ import plotly.graph_objects as go
 
 from tornado_perf_core.adapters import ADAPTERS, Artifact
 from tornado_perf_core.advisor import advise_session
-from tornado_perf_core.comparison import compare, diff
+from tornado_perf_core.comparison import compare, diff, drop_covered
 from tornado_perf_core.projects import Project, ProjectStore, detect
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
@@ -636,6 +636,7 @@ class Api:
         result["figures"] = {"breakdown": _fig(fig, theme), "wall": _fig(wall, theme)}
         if len(session_ids) == 1:
             result["advice"] = advise_session(self._store, session_ids[0])
+            result["hints"] = drop_covered(result["hints"], result["advice"])
         return result
 
     # -- TornadoPulse / TornadoViz views ------------------------------------------------------

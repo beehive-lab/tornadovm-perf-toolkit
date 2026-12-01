@@ -43,6 +43,9 @@ def test_goals_by_target_kind(env):
     assert goal_tools("quick", "code", env, [env.target("ptx:2:0")]) == ["tornado-profiler", "jfr"]
     assert goal_tools("breakdown", "app") == ["tornado-profiler", "tornado-bytecodes"]
     # no vendor profiler installed: the kernel goal keeps what is available
+    for tool in env.tools.values():  # whatever this machine has installed (e.g. nsys in /usr/local/cuda)
+        if tool.id not in ("tornado-profiler", "tornado-bytecodes", "tornado-kernels", "jfr"):
+            tool.installed = False
     assert goal_tools("kernels", "code", env, [env.target("ptx:2:0")]) == ["tornado-profiler", "tornado-kernels"]
     env.tools["nsight-systems"].installed = True
     env.hardware.os = "linux"

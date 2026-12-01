@@ -69,3 +69,14 @@ def test_energy_in_comparison(env, tmp_path):
     ids = [f["id"] for run in advise_session(store, parent.id)["runs"] for f in run["findings"]]
     # the fast PTX device draws 250 W, the slow SPIR-V device 40 W: the slow one uses less energy
     assert ids.count("energy") == 1
+
+
+def test_cuda_c_kernels_are_recognised(tmp_path):
+    """TornadoVM's CUDA backend prints CUDA C (extern "C" __global__ void ...), not PTX."""
+    from tornado_perf_core.adapters.tornado_native import TornadoKernelsAdapter
+    from tornado_perf_core.adapters.base import Artifact
+    (tmp_path / "stdout.log").write_text('extern "C" __global__ void MatMul_matrixMultiplication(long long *ctx, '
+                                         "double *a) {\n  double x = a[0];\n}\nMatMul size=1024\n")
+    summary = TornadoKernelsAdapter().summarize(tmp_path, [Artifact("tornado-kernels", "kernels", "stdout.log",
+                                                                    "Generated kernel code")])
+    assert summary["metrics"]["kernels"] == 1 and summary["fp64"] is True

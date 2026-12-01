@@ -49,13 +49,34 @@ def compare(sessions: list[Session]) -> dict:
     return {"rows": rows, "baseline": baseline["session"] if baseline else None, "hints": hints(rows)}
 
 
+ENERGY_BASIS = "TornadoVM's power reading x device time (kernels, transfers, dispatch; one-time compilation excluded)"
+
+
 def _energy_hint(rows: list[dict]) -> list[dict]:
     rated = [r for r in rows if r.get("energy_j")]
-    if len(rated) < 2:
+    unrated = [r["label"] for r in rows if r["status"] == "completed" and not r.get("energy_j")]
+    if not rated:
         return []
+    why = (f" No power reading for {', '.join(unrated)}: TornadoVM reports power only for NVIDIA GPUs (NVML) and "
+           "Intel GPUs (Level Zero), not for plain Java or CPUs, so their energy cannot be compared." if unrated else "")
+    if len(rated) == 1:
+        r = rated[0]
+        return [{"level": "info", "target": r["label"],
+                 "text": f"Energy: {r['energy_j']:.3f} J at {r['power_mw'] / 1000:.1f} W (estimate: {ENERGY_BASIS})."
+                         + why}]
     best = min(rated, key=lambda r: r["energy_j"])
+    others = ", ".join(f"{r['label']} {r['energy_j']:.3f} J" for r in rated if r is not best)
     return [{"level": "info", "target": best["label"],
-             "text": f"Most energy-efficient: {best['label']} ({best['energy_j']:.2f} J, estimated from reported power)."}]
+             "text": f"Most energy-efficient: {best['label']} ({best['energy_j']:.3f} J; {others}; estimate: "
+                     f"{ENERGY_BASIS})." + why}]
+
+
+def drop_covered(hints: list[dict], advice: dict | None) -> list[dict]:
+    """Hints that repeat a finding shown next to them (e.g. the first-run cost) are left out."""
+    if not advice:
+        return hints
+    found = {f["id"] for run in advice.get("runs", []) for f in run.get("findings", [])}
+    return [h for h in hints if h.get("finding") not in found]
 
 
 def _share(row: dict, *components: str) -> float:
@@ -103,7 +124,8 @@ def hints(rows: list[dict]) -> list[dict]:
                         "small kernels. Merge tasks or increase the work per kernel."})
         ftw = r.get("first_to_warm")
         if ftw and not math.isnan(ftw) and ftw > 5:
-            out.append({"level": "info", "target": r["label"], "text": f"The first execution is {ftw:.0f}x slower "
+            out.append({"level": "info", "target": r["label"], "finding": "first-run-cost",
+                        "text": f"The first execution is {ftw:.0f}x slower "
                         "than warm executions (JIT compilation and first transfers). Compare steady-state numbers "
                         "or warm up before measuring."})
         gc = r.get("gc_time_ms")

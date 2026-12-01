@@ -121,11 +121,22 @@ def _gpus(os_name: str) -> list[GPUInfo]:
         gpus = parse_system_profiler(run(["system_profiler", "-json", "SPDisplaysDataType"], timeout=30).stdout)
     if which("nvidia-smi"):
         res = run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"])
-        known = {g.name.lower() for g in gpus}
-        for name in res.stdout.splitlines():
-            if name.strip() and not any(name.strip().lower() in k or k in name.strip().lower() for k in known):
-                gpus.append(GPUInfo(name=name.strip(), vendor="nvidia", source="nvidia-smi"))
+        # only when it works: with no driver loaded it prints an error message, not GPU names
+        smi = [GPUInfo(name=n.strip(), vendor="nvidia", source="nvidia-smi") for n in res.stdout.splitlines()
+               if n.strip()] if res.ok else []
+        gpus = merge_nvidia_smi(gpus, smi)
     return gpus
+
+
+def merge_nvidia_smi(gpus: list[GPUInfo], smi: list[GPUInfo]) -> list[GPUInfo]:
+    """nvidia-smi lists every NVIDIA GPU under the name the driver (and TornadoVM) uses; lspci/WMI name the same
+    cards differently ("GB203M [GeForce RTX 5080 Max-Q / Mobile]" vs "NVIDIA GeForce RTX 5080 Laptop GPU"),
+    so their NVIDIA entries are replaced, in place, rather than matched by name."""
+    if not smi:
+        return gpus
+    first = next((i for i, g in enumerate(gpus) if g.vendor == "nvidia"), len(gpus))
+    others = [g for g in gpus if g.vendor != "nvidia"]
+    return others[:first] + smi + others[first:]
 
 
 def detect_hardware() -> Hardware:

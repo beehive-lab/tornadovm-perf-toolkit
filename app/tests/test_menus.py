@@ -156,3 +156,34 @@ def test_file_stays_first_when_the_menu_bar_is_rebuilt():
         titles = [i.title() for i in BrowserView()._recreate_menus(user_menu).items]
         assert titles == ["App", "File", "Edit", "View", "Go", "Help"]
     assert BrowserView.builds == 2
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32", "darwin"])
+def test_labels_make_valid_gtk_action_names(platform):
+    """pywebview's GTK backend turns each label into a Gio action name ("app._<Menu>_<Label>", spaces
+    become "_"). GLib rejects ":" and "(...)" in it (read as an action target) and aborts the whole app on start."""
+    from webview.menu import Menu, MenuAction
+
+    def names(items, prefix=""):
+        for item in items:
+            if isinstance(item, Menu):
+                yield from names(item.items, f"{prefix}_{item.title}")
+            elif isinstance(item, MenuAction):
+                yield item.title, f"app.{prefix}_{item.title}".replace(" ", "_")
+
+    try:  # GLib's own parser when PyGObject is there; else the characters it is known to reject
+        from gi.repository import Gio, GLib
+
+        def valid(name):
+            try:
+                Gio.Action.parse_detailed_name(name)
+                return True
+            except GLib.Error:
+                return False
+    except ImportError:
+        def valid(name):
+            return not any(c in name for c in ":()")
+
+    bad = [t for t, n in names(build_menu(MenuActions(FakeApi(), lambda: None), platform=platform))
+           if not valid(n) or any(c in t for c in ":()")]
+    assert bad == []
