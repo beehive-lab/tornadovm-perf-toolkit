@@ -127,12 +127,41 @@ def main() -> int:
             frames.append(caption(path, title, text))
             print(f"frame {len(frames)}: {title}")
 
-        # 1-3: home, new profile, system
+        # 1-5: My apps -> jitLLM (a stand-in launcher with jitLLM's arguments, graphs and metrics)
+        llm_home = tmp / "repositories" / "jitLLM"
+        llm_home.mkdir(parents=True)
+        launcher = llm_home / "jitllm"
+        launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(DATA / 'fake_jitllm.py'))} \"$@\"\n")
+        launcher.chmod(0o755)
+        (tmp / "models").mkdir()
+        model = tmp / "models" / "Llama-3.2-1B-Instruct-Q8_0.gguf"
+        model.write_bytes(b"GGUF")
+        llm_values = {"home": str(llm_home), "model": str(model), "max_new_tokens": "48",
+                      "prompt": "Explain in three sentences how a GPU runs a matrix multiplication."}
+        api.save_app_values("jitllm", llm_values)
+        llm = api.record_app("jitllm", "overview", llm_values)["session"]
+        wait_done(api, llm)
         go("home", wait_text="What do you want to profile?")
-        shot("Home", "What do you want to profile? Java code, an application, a running JVM or a recording.")
+        shot("Home · My apps", "Start from your app: jitLLM (more apps follow), or Java code, an application, a running JVM, a recording.")
+        go("app", "jitllm", wait_text="Recordings")
+        shot("jitLLM", "Settings found for you (jitLLM folder, model in ~/models), a depth, and Record. Uses jitLLM's own switches.")
+        go("sessions", llm, wait_text="Phases (TornadoVM device time)", settle=2.0)
+        shot("Inside the run", "jitLLM's own numbers (prefill/decode tok/s, JIT, weights upload) and device time per phase.")
+        page.evaluate("document.querySelector('.plot').scrollIntoView({block: 'start'})")
+        page.evaluate("document.getElementById('main').scrollBy(0, -20)")
+        time.sleep(0.8)
+        shot("Inside the run · per token", "Device time per token (the first one compiles the kernels), then the task graphs: layer_*, logits ...")
+        detailed = api.record_app("jitllm", "detailed", llm_values)["session"]
+        wait_done(api, detailed)
+        go("viz", {"session": detailed}, wait_text="Memory timeline", settle=1.0)
+        page.get_by_role("button", name="Memory usage").click()
+        time.sleep(1.5)
+        shot("Detailed → TornadoViz", "Depth 'Detailed' adds the bytecode log: every allocation, transfer and launch, in TornadoViz.")
+
+        # 6-7: everything else: New profile, System
         project = api.create_example_project()["project"]
         go("profile", {"kind": "code", "project": project["id"], "goal": "devices"}, wait_text="Start comparison")
-        shot("New profile", "What → where (this machine or a GPU server) → goal → details. The goal decides what is recorded.")
+        shot("New profile", "Anything else: what → where (this machine or a GPU server) → goal → details. 'Copy as command' too.")
         go("system", wait_text="Execution targets")
         shot("System", "TornadoVM backends and devices on this machine, and which profiler works with which device.")
 
@@ -217,9 +246,9 @@ def main() -> int:
         shot("TornadoPulse", "TornadoVM profiler logs: time per task graph and component, first vs. warm, transfers.")
         page.evaluate("(p) => { state.viz = { path: p }; }", ex["bytecodes"])
         go("viz", wait_text="Memory timeline", settle=1.0)
-        page.get_by_role("button", name="Memory timeline").click()
+        page.get_by_role("button", name="Task graphs").click()
         time.sleep(1.5)
-        shot("TornadoViz", "TornadoVM bytecodes: task-graph dependencies, allocations and transfers over time.")
+        shot("TornadoViz", "Any bytecode log: task-graph dependencies, memory over time, object flow.")
 
         # 15: light theme
         page.locator("#theme-switch button[data-theme='light']").click()
