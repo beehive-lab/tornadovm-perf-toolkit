@@ -137,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     # icon: used by the GTK/Qt backends (Linux); macOS and Windows are handled in set_app_identity.
     from .menus import MenuActions, build_menu, order_mac_menu
     menu = build_menu(MenuActions(api, lambda: window))  # File, View/Go, Help (macOS: the system menu bar)
-    webview.start(order_mac_menu, debug=args.debug, http_server=False, private_mode=True, icon=str(icon), menu=menu)
+    order_mac_menu()  # macOS: File right after the app menu, also when pywebview rebuilds the menu bar
+    webview.start(debug=args.debug, http_server=False, private_mode=True, icon=str(icon), menu=menu)
     return 0
 
 

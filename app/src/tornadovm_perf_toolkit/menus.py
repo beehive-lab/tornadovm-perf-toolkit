@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import sys
-import time
 import webbrowser
 from typing import Callable
 
@@ -166,19 +165,32 @@ def put_file_first(main_menu) -> bool:
     return True
 
 
-def order_mac_menu(tries: int = 20, delay: float = 0.25) -> None:
-    """Run in a thread after webview.start: waits until the menu bar exists, then reorders it on
-    the main thread. Cosmetic: any problem leaves the menu as it is."""
+def keep_file_first(browser_view_cls) -> None:
+    """macOS: pywebview rebuilds the menu bar (at start and when a window becomes key) with its own
+    Edit and View menus first and ours appended. Wrap that step so "File" always comes right
+    after the application menu: App, File, Edit, View, Go, Help."""
+    original = browser_view_cls._recreate_menus
+    if getattr(original, "_file_first", False):
+        return
+
+    def recreate_menus(self, user_menu):
+        menu = original(self, user_menu)
+        try:
+            put_file_first(menu)
+        except Exception:  # cosmetic: never break the window over menu order
+            pass
+        return menu
+
+    recreate_menus._file_first = True
+    browser_view_cls._recreate_menus = recreate_menus
+
+
+def order_mac_menu() -> None:
+    """Call before webview.start on macOS (a no-op elsewhere or with another pywebview)."""
     if sys.platform != "darwin":
         return
     try:
-        from AppKit import NSApplication
-        from PyObjCTools import AppHelper
-    except ImportError:
-        return
-    for _ in range(tries):
-        time.sleep(delay)
-        menu = NSApplication.sharedApplication().mainMenu()
-        if menu is not None and "File" in [str(i.title()) for i in menu.itemArray()]:
-            AppHelper.callAfter(lambda: put_file_first(NSApplication.sharedApplication().mainMenu()))
-            return
+        from webview.platforms import cocoa
+        keep_file_first(cocoa.BrowserView)
+    except Exception:
+        pass
