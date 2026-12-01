@@ -124,6 +124,15 @@ UI tests drive the real UI in Chromium. They need `pip install playwright`, plus
 Dependencies must be permissively licensed (MIT, BSD, Apache, PSF). `python tools/check_licenses.py`
 enforces this, and CI runs it. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+CI runs only when asked, since GitHub Actions minutes are limited (macOS counts 10x, Windows 2x).
+Pushing starts nothing.
+- **Tests and the license check:** add the label `ci` to a pull request, or remove it and add it
+  again for another run. After merging, use **Actions → CI → Run workflow**. CI tests Linux with
+  Python 3.11 and 3.13, and macOS and Windows with 3.13.
+- **Installers** (`.dmg`, `.exe`, Linux bundle, built and self-tested): add the label `installers`
+  to a pull request, or use **Actions → Release → Run workflow**.
+- **Release:** a version tag (`v1.2.3`) builds the installers and creates a draft GitHub release.
+
 ## Status
 
 The compatibility matrix (`packages/tornado-perf-core/src/tornado_perf_core/compat/matrix.toml`)

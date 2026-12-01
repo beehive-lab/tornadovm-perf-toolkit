@@ -1,16 +1,24 @@
 name: CI
 
+# Runs only when asked (Actions minutes of a private repository are limited; macOS counts 10x,
+# Windows 2x): "Run workflow" on the Actions page, or the label "ci" on a pull request
+# (remove and add it again to run once more). Pushing alone starts nothing.
 on:
-  push:
+  workflow_dispatch:
   pull_request:
+    types: [labeled]
 
 jobs:
   test:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.13"]
+        include:  # both Python versions on Linux, the newest on macOS and Windows
+          - {os: ubuntu-latest, python-version: "3.11"}
+          - {os: ubuntu-latest, python-version: "3.13"}
+          - {os: macos-latest, python-version: "3.13"}
+          - {os: windows-latest, python-version: "3.13"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -33,6 +41,7 @@ jobs:
         run: python -m pytest -q -rs --timeout 300 --timeout-method thread
 
   licenses:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
