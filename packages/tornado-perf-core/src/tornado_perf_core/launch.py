@@ -171,6 +171,35 @@ def class_name_of(class_file, env=None) -> str:
     return match.group(1)
 
 
+def java_major(java: str) -> int:
+    """Feature version of a java/javac executable (``openjdk version "25.0.1"``, ``javac 27`` -> 25, 27);
+    0 when unknown."""
+    import re
+    if not java or not os.path.exists(java):
+        return 0
+    res = run([java, "-version"], timeout=60)
+    match = re.search(r'(?:version\s+"|javac\s+)(\d+)(?:\.(\d+))?', res.output)
+    if not match:
+        return 0
+    major = int(match.group(1))
+    return int(match.group(2) or 0) if major == 1 else major  # "1.8.0" -> 8
+
+
+def runtime_java(config, env) -> str:
+    """The java executable that will run the program: the JDK of the toolkit for plain java and
+    'java + TornadoVM flags', the one the tornado launcher starts otherwise."""
+    if config.launcher in ("plain", "java") or env is None or not env.tornado.launcher:
+        return getattr(env.jdk, "java", "") if env is not None else ""
+    sdk_env = dict(os.environ)
+    if env.tornado.sdk:
+        sdk_env.setdefault("TORNADO_SDK", env.tornado.sdk)
+    res = run([*env.tornado.launcher, "--printJavaFlags"], timeout=60, env=sdk_env)
+    lines = [ln.strip() for ln in res.output.splitlines() if " -" in ln or ln.strip().startswith("-")]
+    tokens = shlex.split(lines[-1], posix=not IS_WINDOWS) if lines else []
+    first = tokens[0] if tokens else ""
+    return first if os.path.basename(first).lower() in ("java", "java.exe") else ""
+
+
 def prepare_java_file(config, env):
     """Mode ``file``: a single ``.java`` (compiled here, with the other .java files of its folder)
     or ``.class`` file. Returns the configuration to launch: classpath + main class."""
@@ -215,19 +244,23 @@ def prepare_java_file(config, env):
             raise ValueError(f"{src.name} uses TornadoVM, but no TornadoVM SDK (with tornado-api*.jar) was found "
                              "to compile it: set the TornadoVM SDK in Settings.")
         compile_cp += [str(p) for p in api]
+    javac = _jdk_tool(env, "javac")
+    if not javac:
+        raise ValueError("javac (part of the JDK) was not found: set the JDK in Settings.")
+    # Compile for the Java that will run it: e.g. javac 27 (Settings) but the tornado launcher's JDK 25.
+    compiler, runtime = java_major(javac), java_major(runtime_java(config, env))
+    release = ["--release", str(runtime)] if runtime and compiler and runtime < compiler else []
     stamp = build / ".compiled"
+    # recompile when the sources, the classpath, the JDK (e.g. changed in Settings) or the target change
+    key = "\n".join([os.pathsep.join(compile_cp), javac, str(compiler), " ".join(release)])
     newest = max(p.stat().st_mtime for p in sources)
-    if not (stamp.is_file() and stamp.stat().st_mtime >= newest
-            and stamp.read_text(encoding="utf-8") == os.pathsep.join(compile_cp)):
-        javac = _jdk_tool(env, "javac")
-        if not javac:
-            raise ValueError("javac (part of the JDK) was not found: set the JDK in Settings.")
+    if not (stamp.is_file() and stamp.stat().st_mtime >= newest and stamp.read_text(encoding="utf-8") == key):
         build.mkdir(parents=True, exist_ok=True)
-        cmd = [javac, "-d", str(build), *(["-cp", os.pathsep.join(compile_cp)] if compile_cp else []),
+        cmd = [javac, *release, "-d", str(build), *(["-cp", os.pathsep.join(compile_cp)] if compile_cp else []),
                *map(str, sources)]
         res = run(cmd, timeout=600)
         if not res.ok:
             errors = "\n".join(ln for ln in res.output.splitlines() if not ln.startswith("Picked up "))
             raise ValueError(f"Compiling {src.name} failed: {errors.strip()[-1200:]}")
-        stamp.write_text(os.pathsep.join(compile_cp), encoding="utf-8")
+        stamp.write_text(key, encoding="utf-8")
     return replace(config, mode="classpath", main_class=main, classpath=os.pathsep.join([str(build), *extra]))

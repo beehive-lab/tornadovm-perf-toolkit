@@ -109,3 +109,32 @@ def test_tornadovm_source_in_java_profiling_is_explained(source, env):
         prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
     with pytest.raises(ValueError, match="no TornadoVM SDK"):
         prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="tornado"), env)
+
+
+def test_compiled_for_the_java_that_runs_it(source, env, tmp_path):
+    """javac from the toolkit's JDK, but the tornado launcher starts an older java: --release."""
+    import struct
+    import sys
+    if sys.platform.startswith("win"):
+        pytest.skip("POSIX scripts")
+    old_java = tmp_path / "jdk17" / "bin" / "java"
+    old_java.parent.mkdir(parents=True)
+    old_java.write_text('#!/bin/sh\necho \'openjdk version "17.0.9" 2023-10-17\' >&2\n')
+    old_java.chmod(0o755)
+    launcher = tmp_path / "tornado"
+    launcher.write_text(f"#!/bin/sh\necho '{old_java} -server --add-modules ALL-SYSTEM'\n")
+    launcher.chmod(0o755)
+    env.tornado.launcher = [str(launcher)]
+    cfg = prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="tornado"), env)
+    cls = next(p for p in __import__("pathlib").Path(cfg.classpath).rglob("MatrixMultiplication.class"))
+    major = struct.unpack(">H", cls.read_bytes()[6:8])[0]
+    assert major == 61  # Java 17
+
+
+def test_changing_the_jdk_recompiles(source, env, tmp_path):
+    first = prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
+    stamp = __import__("pathlib").Path(first.classpath.split(__import__("os").pathsep)[0]) / ".compiled"
+    stamp.write_text("an older JDK's key", encoding="utf-8")  # as if compiled by another javac
+    before = stamp.stat().st_mtime_ns
+    prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
+    assert stamp.read_text(encoding="utf-8") != "an older JDK's key" and stamp.stat().st_mtime_ns >= before
