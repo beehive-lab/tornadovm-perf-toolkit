@@ -5,16 +5,15 @@ name: Release
 #   macOS:   MACOS_CERTIFICATE_P12 (base64), MACOS_CERTIFICATE_PASSWORD, MACOS_SIGN_IDENTITY,
 #            APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
 #   Windows: WINDOWS_CERTIFICATE_PFX (base64), WINDOWS_CERTIFICATE_PASSWORD
+# Runs only when asked: a version tag (v1.2.3, makes a draft release), "Run workflow" on the
+# Actions page, or the label "installers" on a pull request (builds and self-tests the
+# installers, no release). macOS minutes count 10x: use it when the packaging changed.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-  # Pull requests that touch the packaging build the installers too (no release is made).
   pull_request:
-    paths:
-      - "packaging/**"
-      - ".github/workflows/release.yml"
-      - "app/src/tornadovm_perf_toolkit/main.py"
+    types: [labeled]
 
 permissions:
   contents: read
@@ -25,6 +24,7 @@ env:
 
 jobs:
   wheels-and-linux:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +62,7 @@ jobs:
             dist/*.tar.gz
 
   desktop:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
     strategy:
       fail-fast: false
       matrix:
