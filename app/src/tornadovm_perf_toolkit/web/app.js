@@ -167,7 +167,14 @@ const KINDS = [
   { id: "jvm", name: "A running JVM", line: "Already running and should not be restarted. Java side only (JFR, async-profiler).",
     example: "e.g. a server in production-like use" },
 ];
-const fmtDate = (iso) => (iso ? String(iso).replace("T", " ").slice(0, 19) : "");
+// Stored times are UTC (ISO 8601); show them in local time as "YYYY-MM-DD HH:MM:SS".
+const fmtDate = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).replace("T", " ").slice(0, 19);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
 
 async function viewHome() {
   const sys = await system();
@@ -802,7 +809,7 @@ async function viewSweeps(selected) {
     el("p", { class: "sub" }, "Input-size sweeps show from which size each device pays off; parameter sweeps find the best value. Start one with New profile (“Sweep a parameter”)."),
     el("div", { class: "split" },
       el("div", { class: "card", style: "padding:0" }, sweeps.length ? sweeps.map((s) => el("div", { class: "list-item", onclick: () => pick(s.id) },
-        el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, s.created)), badge(s.status)))
+        el("div", {}, el("div", {}, s.name), el("div", { class: "small muted" }, fmtDate(s.created))), badge(s.status)))
         : el("div", { class: "empty" }, "No sweeps yet.",
           el("div", { style: "margin-top:8px" }, el("button", { class: "btn", onclick: () => go("run", { sweep: { on: true, parameter: "size", where: "arg" } }) }, "Set up a size sweep")))),
       out));
@@ -1070,7 +1077,7 @@ async function viewCompare(selected) {
       const cb = el("input", { type: "checkbox", checked: state.compareSel.has(s.id) });
       cb.addEventListener("change", () => { cb.checked ? state.compareSel.add(s.id) : state.compareSel.delete(s.id); render(); });
       return el("label", { class: "check" }, cb, el("div", {}, s.name,
-        el("div", { class: "small muted" }, `${s.created} · ${s.kind}${s.parent ? " (part of a comparison)" : ""}`)));
+        el("div", { class: "small muted" }, `${fmtDate(s.created)} · ${s.kind}${s.parent ? " (part of a comparison)" : ""}`)));
     }) : el("p", { class: "muted" }, "Run the same application on several targets from the Run page first."));
   async function render() {
     if (!state.compareSel.size) { out.replaceChildren(el("div", { class: "empty" }, "Select a comparison or several runs.")); return; }

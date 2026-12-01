@@ -334,6 +334,8 @@ class Runner:
                     if warmup + measured > 1:
                         handle.log.append(f"--- launch {launch + 1}/{warmup + measured}"
                                           f"{' (warm-up)' if launch < warmup else ''} ---")
+                    if launch:
+                        _set_aside(run_dir, launch)
                     code, wall = self._launch(handle, command, run_dir, config, env, extra_env)
                     if code != 0:
                         break
@@ -476,3 +478,17 @@ def _needs_plain_java(config: RunConfig, target: Target, flags: list[str], jvm: 
     parts = [config.classpath, config.jar, config.module, config.main_class, *config.jvm_options, *jvm, *flags,
              *_args(config, target, target.backend == "java")]
     return any(any(c.isspace() for c in str(p)) for p in parts if p)
+
+
+# TornadoVM appends to these files after every task-graph execution, so with repetitions the
+# file would hold every launch while the wall time is per launch.
+APPENDED_OUTPUTS = ("profile.json", "bytecodes.log", "kernels.txt")
+
+
+def _set_aside(run_dir: Path, launch: int) -> None:
+    """Keep the output of the previous launch as ``<name>.launch-N<ext>``; the session summarizes
+    the last measured launch, the same launch kind the wall time describes."""
+    for name in APPENDED_OUTPUTS:
+        path = run_dir / name
+        if path.is_file():
+            path.replace(run_dir / f"{path.stem}.launch-{launch}{path.suffix}")
