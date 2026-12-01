@@ -25,7 +25,7 @@ def iso_duration_ms(value) -> float:
 
 def frame_name(frame: dict) -> str:
     method = frame.get("method", {})
-    owner = method.get("type", {}).get("name", "")
+    owner = method.get("type", {}).get("name", "").replace("/", ".")  # JFR: com/example/A -> com.example.A
     return f"{owner}.{method.get('name', '?')}" if owner else method.get("name", "?")
 
 
