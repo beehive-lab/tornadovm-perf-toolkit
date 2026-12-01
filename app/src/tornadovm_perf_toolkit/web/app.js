@@ -300,6 +300,7 @@ function copyCommandBlock(getCommand) {
       const r = await getCommand();
       out.replaceChildren(el("pre", { class: "mono command" }, r.command));
       if (navigator.clipboard) navigator.clipboard.writeText(r.command).then(() => toast("Command copied", "info"), () => {});
+      // the command is always shown below the button, also when the window blocks the clipboard
     } }, "Copy as command");
   return { btn, out };
 }
@@ -685,7 +686,10 @@ async function buildJvm(root, ctx) {
           watchRun(res.session, status); status.scrollIntoView({ behavior: "smooth" }); } }, "Attach"),
         el("button", { class: "btn", title: "tornado-perf command", onclick: async () => {
           const c = await call("profile_command", "jvm", { pid: j.pid, goal: goal.id, tools: await tools(), duration: parseFloat(dur.value) || 30 });
-          if (navigator.clipboard) navigator.clipboard.writeText(c.command).then(() => toast(`Copied: ${c.command}`, "info")); } }, "Copy as command")) })),
+          box.prepend(el("pre", { class: "mono command" }, c.command));
+          const ok = () => toast(`Copied: ${c.command}`, "info");
+          const shown = () => toast("Shown above the list; copy it from there.", "info");
+          if (navigator.clipboard) navigator.clipboard.writeText(c.command).then(ok, shown); else shown(); } }, "Copy as command")) })),
         [{ key: "pid", label: "PID" }, { key: "main", label: "Main class / JAR" },
          { key: "tornado", label: "", render: (j) => (j.tornado ? badge("ready", "TornadoVM") : "") }, { key: "act", label: "" }])
         : el("p", { class: "muted" }, "No running JVMs found."));
