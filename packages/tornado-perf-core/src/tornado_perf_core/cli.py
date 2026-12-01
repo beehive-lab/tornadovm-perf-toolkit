@@ -16,6 +16,8 @@
     tornado-perf gate --target ptx:0:0 [--baseline baseline.zip] [--threshold 0.05] [--save-baseline new.zip]
                       [--report report.html] [--project ID | -- APP]            # CI regression check
     tornado-perf remote HOST run|compare|sweep ...   /   remote HOST list   /   remote HOST fetch SESSION
+    tornado-perf baseline set|clear|show SESSION                # pin the reference for before/after and gate
+    tornado-perf goals                                          # list goals (--goal for run/compare/sweep/trace/attach)
     tornado-perf rerun SESSION
     tornado-perf advise SESSION
     tornado-perf diff BEFORE AFTER                           # before/after of two runs (AFTER may be "latest")
@@ -34,6 +36,8 @@ import sys
 from pathlib import Path
 
 from .advisor import advise_session
+from .baselines import baseline_for, clear_baseline, is_baseline, reference_for, set_baseline
+from .goals import GOALS, get_goal, goal_tools
 from .comparison import compare, diff
 from .discovery import availability, discover
 from .projects import ProjectStore, detect, previous_run
@@ -100,6 +104,23 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
     if getattr(args, "baseline_arg", None):
         cfg.baseline_args = args.baseline_arg
     return cfg
+
+
+def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
+    """--tool wins; otherwise the --goal decides; otherwise the TornadoVM profiler."""
+    if getattr(args, "tool", None):
+        return args.tool
+    goal_id = getattr(args, "goal", None)
+    if not goal_id:
+        return ["tornado-profiler"] if kind == "code" else ["jfr"]
+    goal = get_goal(goal_id)
+    if kind == "code" and goal.mode != mode:
+        command = {"run": "run", "compare": "compare", "sweep": "sweep"}[goal.mode]
+        raise ValueError(f"The goal '{goal.name}' needs `tornado-perf {command}`.")
+    tools = goal_tools(goal_id, kind, env, targets)
+    if not tools:
+        raise ValueError(f"None of the data sources of '{goal.name}' are available here.")
+    return tools
 
 
 def _target(env, key):
@@ -177,9 +198,10 @@ def _session_result(ctx: Ctx, session) -> dict:
     elif session.kind == "sweep":
         data["sweep"] = sweep_result(session, [ctx.sessions.get(c) for c in session.children])
     else:
-        prev = previous_run(ctx.sessions, session)
-        if prev:
-            data["diff"] = diff(prev, session)
+        reference, kind = reference_for(ctx.sessions, session)
+        if reference:
+            data["diff"] = {**diff(reference, session), "against": kind}
+        data["is_baseline"] = is_baseline(ctx.sessions, session)
     return data
 
 
@@ -194,8 +216,9 @@ def _print_findings(advice: dict) -> None:
 
 def cmd_run(ctx: Ctx) -> int:
     env = discover(ctx.settings)
-    session = Runner(ctx.sessions).start(env, _app_config(ctx.args, "cli", ctx), _target(env, ctx.args.target),
-                                         ctx.args.tool or ["tornado-profiler"], wait=True)
+    target = _target(env, ctx.args.target)
+    session = Runner(ctx.sessions).start(env, _app_config(ctx.args, "cli", ctx), target,
+                                         _tools(ctx.args, "code", env, [target]), wait=True)
     _learn(ctx, [session.id])
     data = _session_result(ctx, session)
     if not ctx.json:
@@ -213,9 +236,9 @@ def cmd_run(ctx: Ctx) -> int:
 
 def cmd_compare(ctx: Ctx) -> int:
     env = discover(ctx.settings)
-    parent = Runner(ctx.sessions).start_comparison(env, _app_config(ctx.args, "cli", ctx),
-                                                   [_target(env, k) for k in ctx.args.target],
-                                                   ctx.args.tool or ["tornado-profiler"], wait=True)
+    targets = [_target(env, k) for k in ctx.args.target]
+    parent = Runner(ctx.sessions).start_comparison(env, _app_config(ctx.args, "cli", ctx), targets,
+                                                   _tools(ctx.args, "code", env, targets, "compare"), wait=True)
     _learn(ctx, parent.children)
     data = _session_result(ctx, parent)
     if ctx.json:
@@ -235,8 +258,9 @@ def cmd_sweep(ctx: Ctx) -> int:
     a = ctx.args
     env = discover(ctx.settings)
     spec = SweepSpec(a.param, parse_values(a.values), where=a.where, template=a.template or "")
-    parent = Runner(ctx.sessions).start_sweep(env, _app_config(a, "cli", ctx), [_target(env, k) for k in a.target],
-                                              a.tool or ["tornado-profiler"], spec, wait=True)
+    targets = [_target(env, k) for k in a.target]
+    parent = Runner(ctx.sessions).start_sweep(env, _app_config(a, "cli", ctx), targets,
+                                              _tools(a, "code", env, targets, "sweep"), spec, wait=True)
     _learn(ctx, parent.children)
     data = _session_result(ctx, parent)
     if ctx.json:
@@ -269,7 +293,8 @@ def cmd_trace(ctx: Ctx) -> int:
         if getattr(a, f"ready_{kind}"):
             ready, value = kind, getattr(a, f"ready_{kind}")
     cfg = TraceConfig(name=a.name or "trace", command=command, shell=a.shell, working_dir=a.cwd or "",
-                      sources=a.source or ["tornado-profiler", "jfr"], ready=ready, ready_value=str(value),
+                      sources=a.source or (goal_tools(a.goal, "app") if a.goal else ["tornado-profiler", "jfr"]),
+                      ready=ready, ready_value=str(value),
                       workload=a.workload or "", stop=a.stop, stop_after_s=a.duration, project=a.group or "")
     session = start_trace(Runner(ctx.sessions), discover(ctx.settings), cfg, wait=True)
     data = _session_result(ctx, session)
@@ -286,7 +311,8 @@ def cmd_collect(ctx: Ctx) -> int:
     runner = Runner(ctx.sessions)
     env = discover(ctx.settings)
     if a.action == "prepare":
-        session, how = prepare_collect(runner, env, a.target or "collect", a.source or ["tornado-profiler", "jfr"])
+        sources = a.source or (goal_tools(a.goal, "app") if a.goal else ["tornado-profiler", "jfr"])
+        session, how = prepare_collect(runner, env, a.target or "collect", sources)
         text = (f"Session {session.id} is waiting. Start your application with these JVM settings:\n\n"
                 f"  {how['posix_shell']}\n\n(PowerShell: {how['powershell']})\n(IDE VM options: {how['jvm_options']})\n")
         if how["needs_output"]:
@@ -321,7 +347,7 @@ def cmd_attach(ctx: Ctx) -> int:
     main = next((p.main for p in list_jvms(env) if p.pid == ctx.args.pid), "")
     if not main:
         raise ValueError(f"No JVM with pid {ctx.args.pid} (see `tornado-perf jvms`).")
-    session = run_attach(Runner(ctx.sessions), env, ctx.args.pid, main, ctx.args.tool or ["jfr"],
+    session = run_attach(Runner(ctx.sessions), env, ctx.args.pid, main, _tools(ctx.args, "jvm", env, []),
                          ctx.args.duration, wait=True)
     data = _session_result(ctx, session)
     ctx.out(data, f"{session.status}: session {session.id}" + (f"\n  {session.message}" if session.message else ""))
@@ -353,7 +379,10 @@ def cmd_gate(ctx: Ctx) -> int:
     cfg = _app_config(a, "gate", ctx)
     if cfg.repetitions < 3 and not a.repeat:
         cfg.repetitions = 3  # a gate needs a median and the noise
-    session = Runner(ctx.sessions).start(env, cfg, _target(env, a.target), a.tool or ["tornado-profiler"], wait=True)
+    target = _target(env, a.target)
+    session = Runner(ctx.sessions).start(env, cfg, target, _tools(a, "code", env, [target]), wait=True)
+    if baseline is None:
+        baseline = baseline_for(ctx.sessions, session)  # the pinned baseline of this project and device
     result = {"session": session.to_dict(), "baseline": baseline.id if baseline else None, "regression": False}
     code = 0 if session.status == "completed" else 1
     if baseline and code == 0:
@@ -404,6 +433,29 @@ def cmd_remote(ctx: Ctx) -> int:
     if not ctx.json:
         _print_findings(data["advice"])
     return 0 if session.status == "completed" else 1
+
+
+def cmd_baseline(ctx: Ctx) -> int:
+    a = ctx.args
+    session = ctx.sessions.get(a.session)
+    if a.action == "set":
+        set_baseline(ctx.sessions, a.session)
+        ctx.out({"baseline": a.session}, f"{a.session} is now the baseline for {session.project or session.name} "
+                                         f"on {session.target.get('label', '?')}")
+    elif a.action == "clear":
+        clear_baseline(ctx.sessions, a.session)
+        ctx.out({"baseline": None}, "Baseline cleared.")
+    else:
+        base = baseline_for(ctx.sessions, session)
+        current = a.session if is_baseline(ctx.sessions, session) else (base.id if base else None)
+        ctx.out({"baseline": current}, current or "No baseline for this project and device.")
+    return 0
+
+
+def cmd_goals(ctx: Ctx) -> int:
+    ctx.out({"goals": [g.to_dict() for g in GOALS]},
+            "\n".join(f"{g.id:<10} {g.name:<26} [{', '.join(g.targets)}]  {g.question}" for g in GOALS))
+    return 0
 
 
 def cmd_rerun(ctx: Ctx) -> int:
@@ -498,7 +550,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def app_args(p):
         p.add_argument("--project", help="use the application setup of this project")
-        p.add_argument("--tool", action="append", help="tool id (repeatable), default tornado-profiler")
+        p.add_argument("--goal", help="what to find out (see `tornado-perf goals`); decides the tools")
+        p.add_argument("--tool", action="append", help="tool id (repeatable); overrides --goal")
         p.add_argument("--task", action="append", help="graph.task to place on the target device (repeatable)")
         p.add_argument("--jvm", action="append", help="extra JVM option (repeatable)")
         p.add_argument("--repeat", type=int, help="measured launches (median wall time)")
@@ -536,8 +589,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--command", help="the start command as one string (or give it after --)")
     p.add_argument("--shell", action="store_true", help="run the command through the shell (pipes, &&)")
     p.add_argument("--cwd", help="working directory")
+    p.add_argument("--goal", help="what to find out (see `tornado-perf goals`); decides the sources")
     p.add_argument("--source", action="append", choices=["tornado-profiler", "tornado-bytecodes", "tornado-kernels",
-                                                         "jfr"], help="what to record (default: profiler + JFR)")
+                                                         "jfr"], help="what to record (overrides --goal; default: "
+                                                                      "profiler + JFR)")
     p.add_argument("--ready-url", help="ready when this URL answers")
     p.add_argument("--ready-port", help="ready when this port accepts connections ([host:]port)")
     p.add_argument("--ready-log", help="ready when this text/regex appears in the output")
@@ -551,6 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("collect", help="for apps started elsewhere: prepare settings, then collect the files")
     p.add_argument("action", choices=["prepare", "finish"])
     p.add_argument("target", nargs="?", help="prepare: a name; finish: the session id")
+    p.add_argument("--goal", help="what to find out (see `tornado-perf goals`)")
     p.add_argument("--source", action="append", choices=["tornado-profiler", "tornado-bytecodes", "tornado-kernels",
                                                          "jfr"])
     p.set_defaults(func=cmd_collect)
@@ -562,6 +618,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("attach", help="record a running JVM with JFR and/or async-profiler")
     p.add_argument("--pid", type=int, required=True)
+    p.add_argument("--goal", help="quick or java (see `tornado-perf goals`)")
     p.add_argument("--tool", action="append", choices=["jfr", "async-profiler"])
     p.add_argument("--duration", type=float, default=30.0, help="seconds to record")
     p.set_defaults(func=cmd_attach)
@@ -585,6 +642,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", help="run | compare | sweep | attach | validate | list | fetch")
     p.add_argument("rest", nargs=argparse.REMAINDER, help="arguments for the remote tornado-perf command")
     p.set_defaults(func=cmd_remote)
+
+    p = sub.add_parser("baseline", help="pin a session as the reference for its project/trace and device")
+    p.add_argument("action", choices=["set", "clear", "show"])
+    p.add_argument("session")
+    p.set_defaults(func=cmd_baseline)
+
+    p = sub.add_parser("goals", help="list the goals (what to find out) and where they apply")
+    p.set_defaults(func=cmd_goals)
 
     p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
     p.add_argument("session")
