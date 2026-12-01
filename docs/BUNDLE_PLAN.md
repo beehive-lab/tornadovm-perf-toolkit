@@ -369,6 +369,33 @@ An **"Analyze"** button (and `tornado-perf advise`) turns measurements into a ra
 
 All thresholds are configurable and every finding links to its evidence, so users can see why it fired.
 
+### 12.3 Decision (December 2026): the two tools stay decoupled for now
+
+The toolkit and TornadoInsight are developed and released independently. Nothing in the toolkit
+depends on TornadoInsight, and TornadoInsight needs no change for the toolkit to work. The only
+link today is manual: **Copy for TornadoInsight** puts a finding's `prompt_context` on the clipboard.
+
+Note for later, when the integration is picked up. TornadoInsight feeds measured context into its
+LLM-assisted transformation and verifies the result:
+
+1. **Profile from the IDE:** `tornado-perf --json collect prepare` (VM options for the run
+   configuration), run, `collect finish`; or `run --goal …` directly.
+2. **Findings in the editor:** each finding names its Java methods (`tasks[].method`). Mark them in
+   the gutter, e.g. "Candidate for TornadoVM: 97% of the time" (1 · Java profiling) or "Data
+   transfers dominate: 62%" (2 · TornadoVM profiling).
+3. **Transform with context:** when the user asks TornadoInsight to port or optimize a method, the
+   prompt includes the finding: measurements, evidence, device, suggested change and example.
+   - Java profiling → port, e.g. "matrixMultiplication takes 97%: a TaskGraph with @Parallel loops".
+   - TornadoVM profiling → tune, e.g. "inputs copied every execution: FIRST_EXECUTION".
+4. **Verify:** after the user accepts the change, `tornado-perf --json rerun SESSION`; `diff.against`
+   says whether time changed beyond the noise (against the baseline when one is pinned). New
+   findings feed the next round. Changes are always shown as diffs for the user to accept.
+
+Toolkit side, when needed: a richer context than one paragraph, e.g. `tornado-perf --json context
+SESSION --finding ID`, with the device and its weak points (e.g. slow FP64), numbers per task, the
+generated kernel code of the task (goal "Why is this kernel slow?") and the Java method's source.
+TornadoInsight side: calling the command line, gutter marks, the prompt, the verification step.
+
 ## 14. Feature backlog
 
 **P1: next iteration** (Option A). Toolkit side implemented: items 1–6, 8 and 9. Item 7 belongs in the TornadoInsight repository and will use the JSON contract.
@@ -400,3 +427,6 @@ All thresholds are configurable and every finding links to its evidence, so user
 19. IDE quick-fixes for code-level advice (as diffs, applied by the developer).
 20. Session reports as PDF and a "share with the TornadoVM team" bundle for bug reports.
 21. VS Code integration through the same command-line contract.
+22. TornadoInsight integration as in §12.3 (on hold: the tools stay decoupled for now): toolkit
+    `tornado-perf context SESSION --finding ID`; TornadoInsight profiling, gutter marks, context in
+    the LLM prompt, verification with `rerun`.
