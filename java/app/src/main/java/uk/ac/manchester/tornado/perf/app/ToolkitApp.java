@@ -86,8 +86,8 @@ public final class ToolkitApp extends Application {
             }
         });
         Path web = WebAssets.prepare();
-        System.err.println("[tornado-perf] UI from " + web + " · JavaFX " + System.getProperty("javafx.runtime.version")
-                + " · Java " + System.getProperty("java.version") + " · " + System.getProperty("os.name") + " "
+        System.err.println("[tornado-perf] UI from " + web + " | JavaFX " + System.getProperty("javafx.runtime.version")
+                + " | Java " + System.getProperty("java.version") + " | " + System.getProperty("os.name") + " "
                 + System.getProperty("os.arch"));
         engine.load(web.resolve("index.html").toUri().toString());
 
