@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 
 from .models import Target
 from .sessions import RunConfig, Session

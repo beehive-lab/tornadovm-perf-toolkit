@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .env.command import IS_WINDOWS, run, which
+from .names import check_id, slug
 from .sessions import RunConfig, Session, SessionStore
 
 SEP = os.pathsep
@@ -197,14 +198,11 @@ class ProjectStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _path(self, project_id: str) -> Path:
-        if not re.fullmatch(r"[\w.-]+", project_id):
-            raise ValueError(f"invalid project id: {project_id!r}")
-        return self.root / f"{project_id}.json"
+        return self.root / f"{check_id(project_id, 'project id')}.json"
 
     def save(self, project: Project) -> Project:
         if not project.id:
-            slug = re.sub(r"[^a-zA-Z0-9]+", "-", project.name).strip("-").lower()[:30] or "project"
-            project.id = f"{slug}-{uuid.uuid4().hex[:6]}"
+            project.id = f"{slug(project.name, 'project', 30)}-{uuid.uuid4().hex[:6]}"
             project.created = datetime.now(timezone.utc).isoformat(timespec="seconds")
         cfg = dict(project.config)
         cfg["project"] = project.id

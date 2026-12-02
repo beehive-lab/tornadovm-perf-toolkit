@@ -72,6 +72,18 @@ async function copyText(value, done = "Copied") {
   return ok;
 }
 
+// Re-run a session. One recorded elsewhere (imported zip, fetched from a server) carries someone
+// else's command: show it and ask before running it. Returns null when the user says no.
+async function rerunSession(id, overrides) {
+  let r = await call("rerun", id, overrides || {});
+  if (r.confirm) {
+    const c = r.confirm;
+    if (!confirm(`This session was recorded elsewhere (${c.origin}). Re-running it runs this on your machine:\n\n${c.text}\n\nRun it?`)) return null;
+    r = await call("rerun", id, overrides || {}, true);
+  }
+  return r;
+}
+
 async function call(name, ...args) {
   const res = await window.pywebview.api[name](...args);
   if (res && res.error) { toast(res.error); throw new Error(res.error); }
@@ -1006,7 +1018,7 @@ async function viewSweeps(selected) {
     out.replaceChildren(el("div", { class: "card" },
       el("div", { class: "row", style: "justify-content:space-between" }, el("h3", {}, r.session.name),
         el("div", { class: "row" }, badge(r.session.status),
-          el("button", { class: "btn", onclick: async () => { const x = await call("rerun", id); go("run", x.session); } }, "Re-run"))),
+          el("button", { class: "btn", onclick: async () => { const x = await rerunSession(id); if (x) go("run", x.session); } }, "Re-run"))),
       r.summary.length ? el("div", {}, r.summary.map((line) => el("div", { class: "hint" }, line))) : null,
       plot(r.figure, 420),
       table(r.rows.map((row) => {
@@ -1153,7 +1165,7 @@ async function showSession(id, container) {
         el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "file");
           if (p.path) { await call("import_into_session", p.path, "", id); showSession(id, container); } } }, "Import artifact…"),
         el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "save");
-          if (p.path) { const r = await call("export_session", id, p.path); toast(`Exported to ${r.path}`, "info"); } } }, "Export…"),
+          if (p.path) { const r = await call("export_session", id, p.path); toast(`Exported to ${r.path}. Environment variable values were left out.${(r.notes || []).length ? " " + r.notes.join(" ") : ""}`, "info"); } } }, "Export…"),
         el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "save");
           if (p.path) { const r = await call("save_report", id, p.path); toast(`Report saved to ${r.path}`, "info"); } } }, "Save HTML report…"),
         el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this session and its files?")) {
@@ -1233,7 +1245,8 @@ async function showSession(id, container) {
   }
   const notes = Object.entries(sum).flatMap(([t, v]) => (v.notes || []).map((n) => `${t}: ${n}`));
   const rerunBtn = s.kind === "run" || (s.kind === "trace" && s.config.command) ? el("button", { class: "btn primary", onclick: async () => {
-    const r = await call("rerun", id);
+    const r = await rerunSession(id);
+    if (!r) return;
     go(javaProfiling ? "java" : "tornado", { kind: s.kind === "trace" ? "app" : "code", watch: r.session }); } }, "Re-run") : null;
   const listed = (await call("list_sessions")).sessions.find((x) => x.id === id);
   const isBase = listed && listed.is_baseline;
@@ -1292,8 +1305,8 @@ function renderDiff(d) {
 }
 
 async function tryIt(sessionId, kind) {
-  if (kind === "repetitions") { const r = await call("rerun", sessionId, { repetitions: 5, warmup_runs: 1 }); return go("run", r.session); }
-  if (kind === "warmup") { const r = await call("rerun", sessionId, { warmup_runs: 2, repetitions: 3 }); return go("run", r.session); }
+  if (kind === "repetitions") { const r = await rerunSession(sessionId, { repetitions: 5, warmup_runs: 1 }); return r && go("run", r.session); }
+  if (kind === "warmup") { const r = await rerunSession(sessionId, { warmup_runs: 2, repetitions: 3 }); return r && go("run", r.session); }
   if (kind === "compare-devices") {
     return go("profile", { kind: "code", from: sessionId, goal: "devices", targets: "all" });
   }

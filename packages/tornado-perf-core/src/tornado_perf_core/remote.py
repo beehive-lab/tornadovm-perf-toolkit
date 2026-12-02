@@ -46,12 +46,24 @@ def fetch(host: str, remote_folder: str, store: SessionStore) -> Session:
     parent, name = folder.rsplit("/", 1)
     _fetch_one(host, parent, name, store)
     session = store.get(name)
+    session.children = store.valid_ids(session.children)
     for child in session.children:
         if not store.path(child).exists():
             _fetch_one(host, parent, child, store)
+            _mark_remote(store, child, host)
     session.environment = {**session.environment, "remote_host": host}
+    session.origin = f"remote:{host}"  # recorded elsewhere: re-runs show the command first
     store.save(session)
     return session
+
+
+def _mark_remote(store: SessionStore, session_id: str, host: str) -> None:
+    try:
+        child = store.get(session_id)
+    except (OSError, ValueError):
+        return
+    child.origin = f"remote:{host}"
+    store.save(child)
 
 
 def _fetch_one(host: str, parent: str, name: str, store: SessionStore) -> None:
