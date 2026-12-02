@@ -41,7 +41,7 @@ from .baselines import baseline_for, clear_baseline, is_baseline, reference_for,
 from .goals import GOALS, get_goal, goal_tools
 from .comparison import compare, diff, drop_covered
 from .discovery import availability, discover
-from .projects import ProjectStore, detect, previous_run
+from .projects import ProjectStore, detect
 from .runner import Runner
 from .sessions import RunConfig, SessionStore
 from .settings import Settings

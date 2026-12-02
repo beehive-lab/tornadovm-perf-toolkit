@@ -1,16 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reading TornadoVM profiler logs (JSON objects, one per task-graph execution) and their statistics."""
 import json
-import math
 import numpy as np
 import sys
 from collections import defaultdict
-
-def parse_json_file(file_path):
-    """
-    Parse a file containing multiple JSON objects separated by newlines.
-    Returns a list of parsed JSON objects.
-    """
-    with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
-        return parse_json_text(f.read())
 
 
 def parse_json_text(content):
@@ -155,8 +148,7 @@ def calculate_statistics(values):
             "max": max_val,
             "cv": cv
         }
-    except Exception as e:
-        print(f"Error calculating statistics: {e}")
+    except Exception:
         return {
             "count": len(values) if isinstance(values, list) else 0,
             "mean": float('nan'),
@@ -218,145 +210,8 @@ def analyze_metrics(metrics_by_type):
 
     return results
 
-def format_time_unit(nanoseconds):
-    """Convert nanoseconds to appropriate time unit for display"""
-    if nanoseconds < 1000:
-        return f"{nanoseconds:.2f} ns"
-    elif nanoseconds < 1000000:
-        return f"{nanoseconds/1000:.2f} µs"
-    elif nanoseconds < 1000000000:
-        return f"{nanoseconds/1000000:.2f} ms"
-    else:
-        return f"{nanoseconds/1000000000:.2f} s"
-
-def format_number(number):
-    """Format numbers with appropriate units (K, M, G, etc.)"""
-    if number is None or math.isnan(number):
-        return "N/A"
-
-    if abs(number) >= 1e9:
-        return f"{number/1e9:.2f} G"
-    elif abs(number) >= 1e6:
-        return f"{number/1e6:.2f} M"
-    elif abs(number) >= 1e3:
-        return f"{number/1e3:.2f} K"
-    else:
-        return f"{number:.2f}"
-
-def print_report(results):
-    """
-    Print a formatted report of the analysis results.
-    """
-    # Calculate total number of instances across all task graph types
-    total_instances = 0
-    for graph_type, graph_results in results.items():
-        # Get count from the first metric in overall stats
-        for metric, stats in graph_results["overall"].items():
-            total_instances += stats["count"]
-            break
-
-    print(f"\nAnalyzed a total of {total_instances} task graph instances")
-
-    for graph_type, graph_results in results.items():
-        # Get count from the first metric in overall stats
-        instances_count = 0
-        for metric, stats in graph_results["overall"].items():
-            instances_count = stats["count"]
-            break
-
-        print(f"\n{'='*80}")
-        print(f"TASK GRAPH: {graph_type} ({instances_count} instances)")
-        print(f"{'='*80}")
-
-        # Print overall metrics
-        print("\nOVERALL METRICS:")
-        print(f"{'Metric':<30} {'Mean':<15} {'GeoMean':<15} {'Median':<15} {'CV(%)':<10} {'Min':<15} {'Max':<15}")
-        print(f"{'-'*100}")
-
-        for metric, stats in graph_results["overall"].items():
-            try:
-                if "TIME" in metric or "time" in metric.lower():
-                    mean = format_time_unit(stats["mean"])
-                    geomean = format_time_unit(stats["geomean"])
-                    median = format_time_unit(stats["median"])
-                    min_val = format_time_unit(stats["min"])
-                    max_val = format_time_unit(stats["max"])
-                else:
-                    mean = format_number(stats["mean"])
-                    geomean = format_number(stats["geomean"])
-                    median = format_number(stats["median"])
-                    min_val = format_number(stats["min"])
-                    max_val = format_number(stats["max"])
-
-                print(f"{metric:<30} {mean:<15} {geomean:<15} {median:<15} {stats['cv']:.2f}% {min_val:<15} {max_val:<15}")
-            except Exception as e:
-                print(f"{metric:<30} Error calculating statistics: {e}")
-
-        # Check if there are any tasks
-        if not graph_results["tasks"]:
-            print("\nNo task-specific metrics found.")
-            continue
-
-        # Print tasks ordered by average kernel time
-        print("\nTASK METRICS (Ordered by Mean TASK_KERNEL_TIME):")
-
-        try:
-            # Sort tasks by mean TASK_KERNEL_TIME (descending)
-            sorted_tasks = []
-            for task_name, task_metrics in graph_results["tasks"].items():
-                mean_time = 0
-                if "TASK_KERNEL_TIME" in task_metrics and isinstance(task_metrics["TASK_KERNEL_TIME"], dict):
-                    mean_time = task_metrics["TASK_KERNEL_TIME"].get("mean", 0)
-                sorted_tasks.append((task_name, task_metrics, mean_time))
-
-            sorted_tasks.sort(key=lambda x: x[2], reverse=True)
-
-            for task_name, task_metrics, _ in sorted_tasks:
-                method = task_metrics.get("METHOD", "Unknown")
-                device = task_metrics.get("DEVICE", "Unknown")
-
-                print(f"\n{task_name} - {method}")
-                print(f"Device: {device}")
-                print(f"{'Metric':<30} {'Mean':<15} {'GeoMean':<15} {'Median':<15} {'CV(%)':<10} {'Min':<15} {'Max':<15}")
-                print(f"{'-'*100}")
-
-                for metric, stats in task_metrics.items():
-                    if isinstance(stats, dict) and "mean" in stats:
-                        try:
-                            if "TIME" in metric or "time" in metric.lower():
-                                mean = format_time_unit(stats["mean"])
-                                geomean = format_time_unit(stats["geomean"])
-                                median = format_time_unit(stats["median"])
-                                min_val = format_time_unit(stats["min"])
-                                max_val = format_time_unit(stats["max"])
-                            else:
-                                mean = format_number(stats["mean"])
-                                geomean = format_number(stats["geomean"])
-                                median = format_number(stats["median"])
-                                min_val = format_number(stats["min"])
-                                max_val = format_number(stats["max"])
-
-                            print(f"{metric:<30} {mean:<15} {geomean:<15} {median:<15} {stats['cv']:.2f}% {min_val:<15} {max_val:<15}")
-                        except Exception as e:
-                            print(f"{metric:<30} Error formatting statistics: {e}")
-        except Exception as e:
-            print(f"Error generating task metrics: {e}")
 
 CSV_COLUMNS = ['Task Graph', 'Task', 'Metric', 'Count', 'Mean', 'GeoMean', 'Median', 'CV(%)', 'Min', 'Max']
-
-
-def export_to_csv(results, output_file):
-    """
-    Export results to a CSV file.
-    """
-    import csv
-
-    with open(output_file, 'w', newline='', encoding='utf-8') as csvfile:
-        writer = csv.writer(csvfile)
-
-        # Write header
-        writer.writerow(CSV_COLUMNS)
-        writer.writerows(result_rows(results))
 
 
 def result_rows(results):
@@ -396,39 +251,4 @@ def result_rows(results):
                         stats["max"]
                     ])
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: python performance_analyzer.py <log_file> [output_csv]")
-        sys.exit(1)
 
-    file_path = sys.argv[1]
-    output_csv = sys.argv[2] if len(sys.argv) > 2 else None
-
-    print(f"Analyzing performance data from: {file_path}")
-
-    try:
-        # Parse the JSON data
-        data_objects = parse_json_file(file_path)
-
-        # Extract and organize metrics
-        metrics_by_type = extract_metrics(data_objects)
-
-        # Calculate statistics
-        results = analyze_metrics(metrics_by_type)
-
-        # Print the report
-        print_report(results)
-
-        # Export to CSV if specified
-        if output_csv:
-            export_to_csv(results, output_csv)
-            print(f"\nResults exported to: {output_csv}")
-
-    except Exception as e:
-        print(f"Error during analysis: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
-
-if __name__ == "__main__":
-    main()

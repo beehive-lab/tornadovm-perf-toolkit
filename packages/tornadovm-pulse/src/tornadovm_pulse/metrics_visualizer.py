@@ -1,5 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
 import plotly.graph_objects as go
-import plotly.express as px
 import pandas as pd
 from typing import Dict, Union
 

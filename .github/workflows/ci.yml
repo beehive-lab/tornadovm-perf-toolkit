@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 name: CI
 
 # Runs only when asked: "Run workflow" on the Actions page, or the label "ci" on a pull request

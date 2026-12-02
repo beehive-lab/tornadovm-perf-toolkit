@@ -55,3 +55,30 @@ def _candidates(directory: Path, name: str):
     if IS_WINDOWS:
         for ext in (".exe", ".cmd", ".bat"):
             yield directory / f"{name}{ext}"
+
+
+def stop_tree(proc: subprocess.Popen, wait_s: float = 10.0) -> None:
+    """Stop a process and its children: SIGTERM to the process group (JVM shutdown hooks run, JFR
+    and TornadoVM write their files), then a hard kill if it does not exit within ``wait_s``. On
+    Windows there is no SIGTERM for console programs: taskkill asks the tree to end, then forces it."""
+    import signal
+    if proc.poll() is not None:
+        return
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        if IS_WINDOWS:
+            subprocess.run(["taskkill", "/T", "/PID", str(proc.pid)], capture_output=True, creationflags=no_window)
+            try:
+                proc.wait(timeout=wait_s)
+                return
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
+                               creationflags=no_window)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=wait_s)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass

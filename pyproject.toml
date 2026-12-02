@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Workspace-level tool configuration. Each installable package has its own pyproject.toml.
 [tool.pytest.ini_options]
 testpaths = ["packages/tornadovm-pulse/tests", "packages/tornadoviz/tests", "packages/tornado-perf-core/tests", "app/tests"]

@@ -39,7 +39,9 @@ def flags_to_properties(flags: list[str]) -> list[str]:
 
 
 @lru_cache(maxsize=8)
-def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
+def _printed_command(launcher: tuple[str, ...], sdk: str, java_home: str) -> tuple[str, ...]:
+    """The java command line ``tornado --printJavaFlags`` prints (java executable first, when it
+    prints one). ``java_home`` is part of the cache key: the launcher starts $JAVA_HOME/bin/java."""
     env = dict(os.environ)
     if sdk:
         env.setdefault("TORNADO_SDK", sdk)
@@ -47,13 +49,17 @@ def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
     from .env.tornado_probe import strip_ansi
     lines = [ln.strip() for ln in strip_ansi(res.output).splitlines() if ln.strip()]
     line = next((ln for ln in reversed(lines) if " -" in ln or ln.startswith("-")), "")
-    tokens = shlex.split(line, posix=not IS_WINDOWS)
-    if tokens:
-        exe = os.path.basename(tokens[0]).lower()
-        if exe.endswith(".exe"):
-            exe = exe[:-4]
-        if exe == "java":
-            tokens = tokens[1:]
+    return tuple(shlex.split(line, posix=not IS_WINDOWS))
+
+
+def _is_java(token: str) -> bool:
+    return os.path.basename(token).lower() in ("java", "java.exe")
+
+
+def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
+    tokens = _printed_command(launcher, sdk, os.environ.get("JAVA_HOME", ""))
+    if tokens and _is_java(tokens[0]):
+        tokens = tokens[1:]
     if not tokens:
         raise ValueError("`tornado --printJavaFlags` printed no JVM flags; use the tornado launcher instead.")
     return tuple(tokens)
@@ -190,14 +196,8 @@ def runtime_java(config, env) -> str:
     'java + TornadoVM flags', the one the tornado launcher starts otherwise."""
     if config.launcher in ("plain", "java") or env is None or not env.tornado.launcher:
         return getattr(env.jdk, "java", "") if env is not None else ""
-    sdk_env = dict(os.environ)
-    if env.tornado.sdk:
-        sdk_env.setdefault("TORNADO_SDK", env.tornado.sdk)
-    res = run([*env.tornado.launcher, "--printJavaFlags"], timeout=60, env=sdk_env)
-    lines = [ln.strip() for ln in res.output.splitlines() if " -" in ln or ln.strip().startswith("-")]
-    tokens = shlex.split(lines[-1], posix=not IS_WINDOWS) if lines else []
-    first = tokens[0] if tokens else ""
-    return first if os.path.basename(first).lower() in ("java", "java.exe") else ""
+    tokens = _printed_command(tuple(env.tornado.launcher), env.tornado.sdk or "", os.environ.get("JAVA_HOME", ""))
+    return tokens[0] if tokens and _is_java(tokens[0]) else ""
 
 
 def prepare_java_file(config, env):

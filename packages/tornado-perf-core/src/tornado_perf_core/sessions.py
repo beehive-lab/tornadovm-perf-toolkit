@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import uuid
 import zipfile
@@ -18,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapters import ADAPTERS, Artifact
+from .names import SAFE_ID, slug
 
 MAX_ZIP_FILES = 20_000
 MAX_ZIP_BYTES = 8 * 2**30  # unpacked
@@ -148,11 +148,7 @@ def _checked(session: "Session") -> "Session":
     return session
 
 
-SESSION_ID = re.compile(r"\w[\w.-]{0,199}")  # starts with a letter or digit: no '.', '..', '.hidden'
-
-
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()[:40] or "session"
+SESSION_ID = SAFE_ID  # starts with a letter or digit: no '.', '..', '.hidden'
 
 
 class SessionStore:
@@ -191,7 +187,7 @@ class SessionStore:
 
     def create(self, name: str, kind: str = "run", **fields) -> Session:
         stamp = datetime.now(timezone.utc)
-        session_id = f"{stamp:%Y%m%d-%H%M%S}-{_slug(name)}-{uuid.uuid4().hex[:4]}"
+        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, "session")}-{uuid.uuid4().hex[:4]}"
         session = Session(id=session_id, name=name, kind=kind, created=stamp.isoformat(timespec="microseconds"), **fields)
         self.path(session_id).mkdir(parents=True)
         self.save(session)
