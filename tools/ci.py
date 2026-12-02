@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["packages/tornadovm-pulse", "packages/tornadoviz", "packages/tornado-perf-core", "app"]
 STAGES = ["env", "licenses", "tests", "bundle", "java", "gpu"]
 IS_WIN = sys.platform.startswith("win")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 class Stage:
@@ -108,7 +110,7 @@ def stage_env(st: Stage, work: Path, facts: dict) -> None:
     facts["tornadovm"] = launcher or "not found"
     if launcher:
         devices = sh([launcher, "--devices"], st, timeout=180, check=False)
-        facts["tornado_devices"] = [ln.strip() for ln in devices.splitlines() if "--" in ln and "Tornado" not in ln][:8]
+        facts["tornado_devices"] = [ANSI.sub("", ln).strip() for ln in devices.splitlines() if "--" in ln and "Tornado" not in ln][:8]
     if sys.version_info < (3, 11):
         raise Failed(f"Python {platform.python_version()}: the toolkit needs 3.11 or later")
     st.notes.append(", ".join(f"{k}: {v}" for k, v in facts.items() if k != "tornado_devices"))
@@ -141,6 +143,14 @@ def stage_tests(st: Stage, work: Path, facts: dict) -> None:
 
 def stage_bundle(st: Stage, work: Path, facts: dict) -> None:
     if sys.platform.startswith("linux"):
+        system_py = shutil.which("python3", path="/usr/bin:/bin") or "python3"
+        version = sh([system_py, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], st,
+                     check=False).strip().splitlines()[-1:] or ["?"]
+        if tuple(int(x) for x in version[0].split(".") if x.isdigit()) < (3, 11):
+            st.status = "SKIPPED"
+            st.notes.append(f"the Linux bundle installs into the system Python (for GTK), which is {version[0]} here; "
+                            "it needs 3.11+ (Ubuntu 23.04+, Debian 12+, Fedora 38+)")
+            return
         py = venv(work / "build-env", st)
         sh([py, "-m", "pip", "install", "--quiet", "build"], st)
         wheels = work / "bundle"
@@ -153,7 +163,7 @@ def stage_bundle(st: Stage, work: Path, facts: dict) -> None:
         home = Path(tempfile.mkdtemp(prefix="tpk-home-", dir=work))  # never the user's own install
         env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / ".local" / "share")}
         sh(["bash", wheels / "install.sh"], st, env=env, timeout=1800)
-        gtk = sh([sys.executable, "-c", "import gi; gi.require_version('WebKit2', '4.1')"], st, check=False)
+        gtk = sh([system_py, "-c", "import gi; gi.require_version('WebKit2', '4.1')"], st, check=False)
         st.notes.append("WebKitGTK 4.1: " + ("available (the window can open)" if "Error" not in gtk
                                               and "rror" not in gtk else "missing: only the command line works"))
         bin_dir = home / ".local" / "bin"
@@ -279,6 +289,11 @@ def main() -> int:
     results = []
     for name in [s for s in STAGES if s in wanted]:
         st = Stage(name)
+        if results and results[0].name == "env" and results[0].status == "FAILED":
+            st.status = "SKIPPED"
+            st.notes.append("the environment check failed")
+            results.append(st)
+            continue
         print(f"\n=== {name} ===", flush=True)
         start = time.time()
         try:
