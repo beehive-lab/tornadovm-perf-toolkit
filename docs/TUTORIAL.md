@@ -273,7 +273,7 @@ imports; comparisons and sweeps group their runs. A **baseline** tag marks pinne
 `.jfr`, `.nsys-rep`, `.rgp`, collapsed stacks, JMH JSON, session `.zip`) · **Fetch from server…**
 (list and copy sessions from a GPU server over SSH).
 
-**Clean up…** deletes several sessions at once: tick them, or tick **Failed and cancelled** or
+The **bin** next to a session deletes it (after a confirmation). The bin at the top (**Clean up…**) deletes several sessions at once: tick them, or tick **Failed and cancelled** or
 **Older than 30 days**, then **Delete selected**. The confirmation says how many sessions and how
 much disk space go. The quick picks leave pinned baselines, running sessions and runs inside a
 comparison or sweep you keep unticked; a session you tick yourself is deleted (a baseline is then
