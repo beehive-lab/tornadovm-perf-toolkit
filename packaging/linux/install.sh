@@ -15,6 +15,12 @@ PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/tornadovm-perf-toolkit"
 BIN="$HOME/.local/bin"
 PY="$(command -v python3)"
 
+if ! "$PY" -c "import sys; sys.exit(sys.version_info < (3, 11))"; then
+  echo "$PY is Python $("$PY" -c 'import platform; print(platform.python_version())'); the toolkit needs 3.11 or later" >&2
+  echo "(Ubuntu 23.04+, Debian 12+, Fedora 38+). On older systems use the command-line tools with pip in a newer Python." >&2
+  exit 1
+fi
+
 if ! "$PY" -c "import gi; gi.require_version('WebKit2', '4.1')" 2>/dev/null && \
    ! "$PY" -c "import gi; gi.require_version('WebKit2', '4.0')" 2>/dev/null; then
   echo "PyGObject with WebKit2GTK is missing; install it with your package manager (see the top of this script)." >&2
