@@ -15,7 +15,8 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
   Python edition, packaged as resources (one source of truth).
 - **Same numbers.** Tests compare the Java results with the Python ones on the same inputs:
   TornadoPulse statistics and analyses on two profiler logs, device parsing on three `tornado --devices`
-  outputs, and 660 compatibility-matrix answers.
+  outputs, and 660 compatibility-matrix answers. Runs are tested against the same stand-in TornadoVM
+  launcher as the Python edition's tests.
 
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `core` (discovery, settings,
 sessions, cleanup, baselines), `app` (JavaFX window, bridge API).
@@ -55,14 +56,21 @@ Ported (same method names and results as `api.py`):
 | System and settings | `get_system` (devices, JDK, tool cards with the compatibility matrix), `get_settings`, `save_settings`, `choose_path`, `open_path`, `examples` |
 | Sessions | `list_sessions`, `get_session`, `delete_session`, `delete_sessions`, `cleanup_plan`, `export_session` (environment values hidden, JFR scrubbed), `import_into_session` (profiler logs, session zips), `set_baseline`, `clear_baseline` |
 | TornadoPulse | `pulse_view` (all charts and tables), `pulse_csv` |
+| Runs | `start_run` (one device, or a comparison of several), `run_status`, `cancel_run`, `rerun` (sessions from elsewhere show their command first), `get_goals`, `goal_tools` |
 
-Answer with an empty list for now: `get_goals`, `list_apps`, `list_projects` (reads existing projects).
+Runs support every launch mode (classpath, `.java`/`.class` file compiled for the Java that runs it,
+JAR, module, own command, JMH), the three launchers (tornado, java + TornadoVM's flags, plain java),
+repetitions and warm-up, timeouts and cancel, and these data sources: TornadoVM profiler, bytecode
+log, generated kernels, JFR (with the hot-method summary). Vendor profilers and async-profiler are
+refused with "not in the Java edition yet".
+
+Answer with an empty list for now: `list_apps`, `list_projects` (reads existing projects).
 
 Not ported yet (the page shows "not in the Java edition yet"):
 
 | Area | Bridge methods |
 |---|---|
-| Runs | `start_run`, `run_status`, `cancel_run`, `rerun`, `profile_command`, `goal_tools` (and the adapters: TornadoVM flags, JFR, async-profiler, vendor tools) |
+| Runs | `profile_command` ("Copy as command"); the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; summaries of bytecode logs (needs TornadoViz) |
 | Traces and JVMs | `start_trace`, `stop_trace`, `prepare_collect`, `finish_collect`, `list_jvms`, `jvm_command`, `start_attach` |
 | Comparisons and sweeps | `get_comparison`, `get_diff`, `start_sweep`, `get_sweep` |
 | Findings and reports | `advise`, `save_report`, `open_artifact`, `launch_tool_gui` |
