@@ -260,7 +260,15 @@ def prepare_java_file(config, env):
     if not javac:
         raise ValueError("javac (part of the JDK) was not found: set the JDK in Settings.")
     # Compile for the Java that will run it: e.g. javac 27 (Settings) but the tornado launcher's JDK 25.
-    compiler, runtime = java_major(javac), java_major(runtime_java(config, env))
+    compiler = java_major(javac)
+    # The Java that will run the classes. Without the plain launcher it can be either TornadoVM's
+    # (the tornado launcher) or the JDK's (java + TornadoVM's flags, used when a path has a space,
+    # e.g. ~/Library/Application Support): compile for the older one, which both can load.
+    runtimes = {java_major(runtime_java(config, env))}
+    if config.launcher != "plain" and env is not None:
+        runtimes.add(java_major(getattr(env.jdk, "java", "")))
+    runtimes.discard(0)
+    runtime = min(runtimes) if runtimes else 0
     release = ["--release", str(runtime)] if runtime and compiler and runtime < compiler else []
     if compiler and not runtime:
         # Unknown runtime: compiling for the newest Java would fail to load on an older one.
