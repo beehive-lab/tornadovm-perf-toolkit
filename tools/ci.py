@@ -192,8 +192,10 @@ def stage_bundle(st: Stage, work: Path, facts: dict) -> None:
 def _cli(work: Path) -> tuple[Path, dict]:
     """tornado-perf from the test environment, with sessions in the work folder."""
     py = work / "test-env" / ("Scripts/python.exe" if IS_WIN else "bin/python")
-    if not py.exists():
-        raise Failed("needs the tests stage first (it creates the environment)")
+    if not py.exists():  # the tests stage did not run: make the environment here
+        stage = Stage("cli-env")
+        py = venv(work / "test-env", stage)
+        sh([py, "-m", "pip", "install", "--quiet", *[a for p in PACKAGES for a in ("-e", p)]], stage)
     settings = work / "settings.json"
     settings.write_text(json.dumps({"sessions_dir": str(work / "sessions")}), encoding="utf-8")
     return py, {"settings": settings}
