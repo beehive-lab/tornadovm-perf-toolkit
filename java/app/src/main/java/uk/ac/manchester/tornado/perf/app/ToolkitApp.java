@@ -65,6 +65,7 @@ public final class ToolkitApp extends Application {
         String settings = option("--settings");
         verbose = has("--verbose");
         Api api = new Api(settings == null ? null : Path.of(settings), new FxDesktop());
+        Path web = WebAssets.prepare();
         view = new WebView();
         WebEngine engine = view.getEngine();
         engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());  // localStorage (theme)
@@ -103,6 +104,13 @@ public final class ToolkitApp extends Application {
                 JSObject window = (JSObject) engine.executeScript("window");
                 window.setMember("javaBridge", bridge);
                 engine.executeScript(REPORT_ERRORS);
+                long t0 = System.nanoTime();
+                try {  // the charts library, not loaded by the page itself (see WebAssets.prepare)
+                    engine.executeScript(Files.readString(web.resolve("plotly.min.js")));
+                } catch (IOException | RuntimeException ex) {
+                    System.err.println("[tornado-perf] Charts library not loaded: " + ex);
+                }
+                if (verbose) System.err.printf("[tornado-perf] Charts library loaded in %.1f s%n", (System.nanoTime() - t0) / 1e9);
                 if (!"function".equals(engine.executeScript("typeof go"))) {
                     System.err.println("[tornado-perf] The UI script (app.js) did not load from " + engine.getLocation()
                             + ": the page stays empty. JavaFX " + System.getProperty("javafx.runtime.version") + ", WebKit "
@@ -119,7 +127,6 @@ public final class ToolkitApp extends Application {
                         + engine.getLoadWorker().getException());
             }
         });
-        Path web = WebAssets.prepare();
         System.err.println("[tornado-perf] UI from " + web + " | JavaFX " + System.getProperty("javafx.runtime.version")
                 + " | Java " + System.getProperty("java.version") + " | " + System.getProperty("os.name") + " "
                 + System.getProperty("os.arch"));
