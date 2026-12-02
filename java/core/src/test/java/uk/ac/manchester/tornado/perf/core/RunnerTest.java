@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.core;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** Runs against the stand-in TornadoVM launcher of the Python tests (tests/data/fake_tornado.py). */
+class RunnerTest {
+    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+
+    @TempDir
+    Path tmp;
+    Environment env;
+    Runner runner;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        assumeTrue(Command.which("python3").isPresent() || Command.which("python").isPresent(), "the fake launcher needs Python");
+        Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
+        for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(DATA.resolve(f), bin.resolve(f));
+        Files.copy(DATA.resolve("fake_tornado.py"), bin.resolve("tornado.py"));
+        Settings s = new Settings();
+        s.tornadoSdk = tmp.resolve("sdk").toString();
+        env = Environment.discover(s);
+        runner = new Runner(new SessionStore(tmp.resolve("sessions")));
+    }
+
+    RunConfig app(String... args) {
+        RunConfig c = new RunConfig();
+        c.name = "demo";
+        c.classpath = tmp.toString();
+        c.mainClass = "demo.Main";
+        c.appArgs = new ArrayList<>(List.of(args));
+        c.deviceTasks = List.of("compute.mxm");
+        return c;
+    }
+
+    @Test
+    void aRunWithRepetitionsCollectsTornadoVMData() throws Exception {
+        RunConfig c = app("1024");
+        c.repetitions = 2;
+        c.warmupRuns = 1;
+        Session s = runner.start(env, c, env.target("spirv:0:0"), List.of("tornado-profiler", "tornado-bytecodes", "tornado-kernels"), true);
+        assertEquals(Session.COMPLETED, s.status(), s.message());
+        JsonNode pass = s.passes().get(0);
+        assertEquals(2, pass.get("wall_times").size());
+        assertEquals(1, pass.get("warmup_runs").asInt());
+        assertTrue(Json.strings(pass.get("command")).contains("--params=1024"));
+        List<String> kinds = new ArrayList<>();
+        s.artifacts().forEach(a -> kinds.add(a.get("kind").asText()));
+        assertTrue(kinds.containsAll(List.of("profile", "bytecodes", "kernels", "log")), kinds.toString());
+        assertTrue(Files.exists(runner.store.path(s.id()).resolve("pass-1/profile.launch-1.json")));  // earlier launches set aside
+        assertEquals(false, s.summaries().get("tornado-kernels").get("fp64").asBoolean());
+    }
+
+    @Test
+    void aComparisonRunsEveryDevice() throws Exception {
+        Session parent = runner.startComparison(env, app("512"), List.of(env.target("opencl:1:0"), env.target("opencl:1:1")),
+                List.of("tornado-profiler"), true);
+        assertEquals(Session.COMPLETED, parent.status(), parent.message());
+        assertEquals(2, parent.children().size());
+        for (String c : parent.children()) assertEquals(parent.id(), runner.store.get(c).parent());
+    }
+
+    @Test
+    void aFailureSaysWhy() throws Exception {
+        Session s = runner.start(env, app("--fail"), env.target("spirv:0:0"), List.of("tornado-profiler"), true);
+        assertEquals(Session.FAILED, s.status());
+        assertTrue(s.message().startsWith("Pass 1 exited with code 3.") && s.message().contains("simulated failure"), s.message());
+    }
+
+    @Test
+    void toolsNotPortedYetAreRefused() {
+        Exception e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runner.start(env, app(), env.target("spirv:0:0"), List.of("nsight-systems"), true));
+        assertTrue(e.getMessage().contains("not in the Java edition yet"), e.getMessage());
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void cancelStopsTheProgram() throws Exception {
+        RunConfig c = new RunConfig();
+        c.name = "sleepy";
+        c.mode = "command";
+        c.command = "sleep 60";
+        Session s = runner.start(env, c, Target.JAVA_BASELINE, List.of(), false);
+        long until = System.currentTimeMillis() + 10_000;
+        while (runner.handles.get(s.id()).process == null && System.currentTimeMillis() < until) Thread.sleep(50);
+        long t0 = System.currentTimeMillis();
+        runner.cancel(s.id());
+        while (runner.handles.containsKey(s.id()) && System.currentTimeMillis() < until + 20_000) Thread.sleep(50);
+        assertTrue(System.currentTimeMillis() - t0 < 15_000);
+        assertEquals(Session.CANCELLED, runner.store.get(s.id()).status());
+    }
+
+    @Test
+    void reRunAndSessionsFromElsewhere() throws Exception {
+        Session first = runner.start(env, app("256"), env.target("spirv:0:0"), List.of("tornado-profiler"), true);
+        Session again = runner.rerun(env, first.id(), null, false);
+        Runner.join(runner.handles.get(again.id()) == null ? dummy() : runner.handles.get(again.id()));
+        assertEquals(Session.COMPLETED, runner.store.get(again.id()).status());
+        Session foreign = runner.store.get(first.id()).origin("zip:shared.zip");
+        foreign.config().putObject("env").put("LD_PRELOAD", "/tmp/x.so");
+        runner.store.save(foreign);
+        Runner.UntrustedRerun e = org.junit.jupiter.api.Assertions.assertThrows(Runner.UntrustedRerun.class,
+                () -> runner.rerun(env, first.id(), null, false));
+        assertTrue(e.preview.get("text").asText().contains("LD_PRELOAD"));
+    }
+
+    static Runner.Handle dummy() {
+        Runner.Handle h = new Runner.Handle("done");
+        h.thread = new Thread(() -> { });
+        h.thread.start();
+        return h;
+    }
+
+    @Test
+    void hintNamesTheTwoJavas() {
+        String hint = Runner.classVersionHint("UnsupportedClassVersionError: MatMul has been compiled by a more recent version of the Java "
+                + "Runtime (class file version 71.0), this version of the Java Runtime only recognizes class file versions up to 69.0");
+        assertTrue(hint.contains("Java 27") && hint.contains("Java 25") && hint.contains("--release 25"));
+    }
+}

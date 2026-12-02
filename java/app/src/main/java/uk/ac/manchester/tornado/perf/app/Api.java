@@ -7,6 +7,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import uk.ac.manchester.tornado.perf.core.Baselines;
 import uk.ac.manchester.tornado.perf.core.Cleanup;
 import uk.ac.manchester.tornado.perf.core.Environment;
+import uk.ac.manchester.tornado.perf.core.Goals;
+import uk.ac.manchester.tornado.perf.core.RunConfig;
+import uk.ac.manchester.tornado.perf.core.Runner;
+import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Json;
 import uk.ac.manchester.tornado.perf.core.Session;
 import uk.ac.manchester.tornado.perf.core.SessionStore;
@@ -49,13 +53,16 @@ public final class Api {
     private volatile Environment env;
     private final Desktop desktop;
     private final Map<String, Method> methods = new LinkedHashMap<>();
-    private final Set<String> running = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Runner runner;
+    private final Set<String> running;
 
     public Api(Path settingsFile, Desktop desktop) {
         this.settingsFile = settingsFile;
         this.settings = Settings.load(settingsFile);
         this.store = new SessionStore(settings.sessionsPath());
         this.desktop = desktop;
+        this.runner = new Runner(store);
+        this.running = runner.handles.keySet();  // one Runner for the app's lifetime: it knows the runs in progress
         Summaries.register();
         register();
     }
@@ -135,7 +142,10 @@ public final class Api {
                 throw new IllegalArgumentException("A run is in progress: change the sessions folder after it has finished.");
             }
             settings.save(settingsFile);
-            if (!settings.sessionsPath().equals(oldRoot)) store = new SessionStore(settings.sessionsPath());
+            if (!settings.sessionsPath().equals(oldRoot)) {
+                store = new SessionStore(settings.sessionsPath());
+                runner.store = store;
+            }
             return methods.get("get_system").call(Json.array().add(true));
         });
         methods.put("choose_path", a -> {
@@ -243,9 +253,69 @@ public final class Api {
             return o;
         });
         methods.put("get_goals", a -> {
+            Environment e = environment(false);
             ObjectNode o = Json.object();
-            o.putArray("goals");
+            ArrayNode goals = o.putArray("goals");
+            for (Goals.Goal g : Goals.GOALS) {
+                ObjectNode j = g.toJson();
+                j.setAll(Goals.availability(g.id(), e));
+                goals.add(j);
+            }
             return o;
+        });
+        methods.put("goal_tools", a -> {
+            Environment e = environment(false);
+            List<Target> targets = new ArrayList<>();
+            for (String k : list(a, 2)) { Target t = e.target(k); if (t != null) targets.add(t); }
+            ObjectNode o = Json.object();
+            o.set("tools", Json.toArray(Goals.tools(arg(a, 0, "quick"), arg(a, 1, "code"), e, targets, null)));
+            return o;
+        });
+
+        // -- runs ---------------------------------------------------------------------------------
+        methods.put("start_run", a -> {
+            Environment e = environment(false);
+            RunConfig cfg = RunConfig.fromJson(a.get(0));
+            List<Target> targets = new ArrayList<>();
+            for (String k : list(a, 1)) targets.add(e.target(k));
+            if (targets.isEmpty() || targets.contains(null)) throw new IllegalArgumentException("Choose at least one valid target.");
+            Session s = targets.size() == 1 ? runner.start(e, cfg, targets.get(0), list(a, 2), false)
+                    : runner.startComparison(e, cfg, targets, list(a, 2), false);
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("kind", s.kind());
+            return o;
+        });
+        methods.put("run_status", a -> {
+            String id = arg(a, 0, "");
+            Session s = store.get(id);
+            Runner.Handle h = runner.handles.get(id);
+            List<String> log = h == null ? List.of() : (h.child() != null ? h.child().tail(200) : h.tail(200));
+            ObjectNode o = Json.object();
+            o.set("session", s.json());
+            o.put("running", h != null);
+            ArrayNode lines = o.putArray("log");
+            log.forEach(l -> lines.add(uk.ac.manchester.tornado.perf.core.Devices.stripAnsi(l)));
+            ArrayNode children = o.putArray("children");
+            for (String c : store.validIds(s.children())) {
+                try { children.add(store.get(c).json()); } catch (IOException ignored) { /* removed meanwhile */ }
+            }
+            return o;
+        });
+        methods.put("cancel_run", a -> {
+            runner.cancel(arg(a, 0, ""));
+            return ok();
+        });
+        methods.put("rerun", a -> {
+            try {
+                Session s = runner.rerun(environment(false), arg(a, 0, ""), a.get(1), flag(a, 2));
+                ObjectNode o = Json.object();
+                o.put("session", s.id()).put("kind", s.kind());
+                return o;
+            } catch (Runner.UntrustedRerun e) {
+                ObjectNode o = Json.object();
+                o.set("confirm", e.preview);
+                return o;
+            }
         });
 
         // TornadoPulse
