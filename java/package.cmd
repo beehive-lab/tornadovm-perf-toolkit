@@ -16,7 +16,7 @@ set TYPE=app-image
 if "%1"=="installer" set TYPE=msi
 if exist target\dist rmdir /s /q target\dist
 set ICON=
-if exist ..\packaging\icons\icon.ico set ICON=--icon ..\packaging\icons\icon.ico
+if exist ..\packaging\windows\icon.ico set ICON=--icon ..\packaging\windows\icon.ico
 jpackage --type %TYPE% --name "TornadoVM Performance Toolkit" --app-version %VERSION% --vendor "Beehive Lab" ^
   --input target\jpackage\input --main-jar tornado-perf-app-%VERSION%.jar ^
   --main-class uk.ac.manchester.tornado.perf.app.Launcher --dest target\dist --java-options "-Xmx2g" ^
