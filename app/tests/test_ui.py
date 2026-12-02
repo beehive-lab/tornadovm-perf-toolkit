@@ -504,10 +504,11 @@ def test_clean_up_sessions(page, api):
     page.get_by_role("button", name="Failed and cancelled").click()
     page.get_by_text("2 selected").wait_for()
     assert page.locator(f".pick[data-id='{keep.id}']").is_checked() is False
-    page.once("dialog", lambda d: (setattr(page, "_dialog", d.message), d.accept()))
     page.get_by_role("button", name="Delete selected").click()
+    dialog = page.get_by_role("alertdialog")
+    assert "Delete 2 sessions" in dialog.inner_text()
+    dialog.get_by_role("button", name="Delete").click()
     page.get_by_text("Deleted 2 sessions").wait_for()
-    assert "Delete 2 sessions" in page._dialog
     assert [s.id for s in store.list()] == [keep.id]
     assert page.locator(".list-item", has_text="broken one").count() == 0
     assert not page.errors
@@ -521,16 +522,24 @@ def test_bin_next_to_each_session(page, api):
     page.evaluate("go('sessions')")
     page.locator(".list-item", has_text="drop me").wait_for()
     assert page.locator(".list-item .bin").count() == 2
-    with page.expect_event("dialog") as asked:  # changed my mind: nothing happens
-        page.get_by_role("button", name="Delete session drop me").click()
-    asked.value.dismiss()
-    page.wait_for_timeout(300)
-    assert store.path(drop.id).exists()
-    with page.expect_event("dialog") as asked:
-        page.get_by_role("button", name="Delete session drop me").click()
-    assert "Delete 1 session" in asked.value.message
-    asked.value.accept()
+    page.get_by_role("button", name="Delete session drop me").click()
+    dialog = page.get_by_role("alertdialog")
+    assert dialog.get_by_role("button", name="Cancel").evaluate("b => b === document.activeElement")
+    page.keyboard.press("Escape")  # changed my mind: nothing happens
+    assert dialog.count() == 0 and store.path(drop.id).exists()
+    page.get_by_role("button", name="Delete session drop me").click()
+    assert "Delete 1 session" in dialog.inner_text()
+    dialog.get_by_role("button", name="Delete").click()
     page.get_by_text("Deleted 1 session").wait_for()
     assert [s.id for s in store.list()] == [keep.id]
     assert page.locator(".list-item", has_text="drop me").count() == 0
     assert not page.errors
+
+
+
+def test_no_browser_dialogs():
+    """confirm()/alert() are drawn by the OS with the icon of the program running the page
+    (Python's when started from source): the UI uses its own dialog instead."""
+    import re
+    js = re.sub(r"//[^\n]*", "", (ROOT / "app/src/tornadovm_perf_toolkit/web/app.js").read_text())
+    assert not re.search(r"(?<![\w.])(confirm|alert|prompt)\(", js)
