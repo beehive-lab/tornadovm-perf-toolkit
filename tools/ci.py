@@ -241,6 +241,22 @@ def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
         raise Failed("goals without TornadoVM profiler data: " + ", ".join(failures))
 
 
+def _escape(text: str) -> str:
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def annotate(facts: dict, results: list[Stage]) -> None:
+    """GitHub Actions: one annotation per stage (and the machine facts), readable on the check run
+    without opening the log."""
+    print(f"::notice title=ci machine::{_escape(chr(10).join(f'{k}: {v}' for k, v in facts.items()))}")
+    for s in results:
+        text = f"{s.status} ({s.seconds:.0f} s) {' · '.join(s.notes)}"
+        if s.status == "FAILED":
+            print(f"::error title=ci {s.name}::{_escape(text + chr(10) + s.output[-3000:].strip())}")
+        else:
+            print(f"::notice title=ci {s.name}::{_escape(text)}")
+
+
 RUNNERS = {"env": stage_env, "licenses": stage_licenses, "tests": stage_tests, "bundle": stage_bundle,
            "java": stage_java, "gpu": stage_gpu}
 
@@ -288,6 +304,8 @@ def main() -> int:
     Path(f"{report}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     Path(f"{report}.json").write_text(json.dumps({"facts": facts, "stages": [s.to_dict() for s in results]},
                                                  indent=2), encoding="utf-8")
+    if os.environ.get("GITHUB_ACTIONS"):
+        annotate(facts, results)
     print(f"\nReport: {report}.md")
     print("\n".join(lines[: 6 + len(facts) + len(results)]))
     return 1 if any(s.status == "FAILED" for s in results) else 0
