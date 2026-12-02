@@ -192,7 +192,14 @@ def test_deep_link_opens_imported_session(page, api):
     assert not page.errors, page.errors
 
 
-def test_home_example_project_findings_baseline_and_rerun(page, api):
+def test_home_example_project_findings_baseline_and_rerun(page, api, monkeypatch):
+    # The example runs MatMul.java, compiled for the Java that runs it. The fake TornadoVM here has no
+    # tornado-api.jar to compile against (compiling is covered in test_java_file.py), so skip that step.
+    from dataclasses import replace
+    from tornado_perf_core import launch
+    monkeypatch.setattr(launch, "prepare_java_file", lambda cfg, env: replace(
+        cfg, mode="classpath", main_class="MatMul", classpath=str(Path(cfg.java_file).parent))
+        if getattr(cfg, "mode", "") == "file" else cfg)
     page.get_by_text(HOME).wait_for()
     assert page.locator(".stage-card").count() == 2  # 1 Java profiling, 2 TornadoVM profiling
     page.locator(".stage-card", has_text="TornadoVM profiling").click()
@@ -201,7 +208,7 @@ def test_home_example_project_findings_baseline_and_rerun(page, api):
     assert page.locator(".goal.active").inner_text().startswith("Quick check")
     page.get_by_role("button", name="MatMul example").click()
     page.get_by_text("manual project").first.wait_for()
-    assert page.locator("label.field:has-text('Main class') input").input_value() == "MatMul"
+    assert Path(page.locator("label.field:has-text('Program') input").first.input_value()).parts[-2:] == ("examples", "matmul")
     assert page.locator(".tag-list input").first.is_checked()  # s0.t0 preselected
     page.locator("label.check:has-text('PTX 2:0') input").check()
     for other in ("SPIRV 0:0", "OPENCL 1:0", "OPENCL 1:1", "OPENCL 1:2", "Plain Java"):
