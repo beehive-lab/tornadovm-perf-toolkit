@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -558,7 +559,44 @@ def cmd_import(ctx: Ctx) -> int:
     return 0
 
 
+def _days(text: str) -> float:
+    """30, 30d, 12h, 2w -> days."""
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([dhw]?)\s*", text or "")
+    if not m:
+        raise argparse.ArgumentTypeError(f"{text!r}: use e.g. 30d, 12h or 2w")
+    return float(m[1]) * {"": 1, "d": 1, "h": 1 / 24, "w": 7}[m[2]]
+
+
+def cmd_sessions_delete(ctx: Ctx) -> int:
+    from .cleanup import apply, human_bytes, plan
+    a = ctx.args
+    if not (a.ids or a.failed or a.older_than is not None):
+        raise ValueError("Say what to delete: session ids, --failed and/or --older-than (e.g. 30d).")
+    todo = plan(ctx.sessions, a.ids, failed=a.failed, older_than_days=a.older_than)
+    lines = [f"{d['id']:<48} {d['status']:<10} {human_bytes(d['bytes']):>9}  {d['reason']}" for d in todo.delete]
+    lines += [f"keep {k['id']:<43} {k['reason']}" for k in todo.keep]
+    summary = f"{len(todo.delete)} session(s), {human_bytes(todo.bytes)}"
+    if a.dry_run or not todo.delete:
+        ctx.out({"dry_run": True, **todo.to_dict()}, "\n".join(lines + [f"Would delete {summary}." if todo.delete
+                                                                         else "Nothing to delete."]))
+        return 0
+    if not a.yes:
+        if ctx.json or not sys.stdin.isatty():
+            raise ValueError("Add --yes to delete without asking (or --dry-run to see what would go).")
+        print("\n".join(lines))
+        if input(f"Delete {summary}? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Nothing deleted.")
+            return 1
+    done = apply(ctx.sessions, todo)
+    ctx.out({**todo.to_dict(), **done}, f"Deleted {summary}.")
+    return 0
+
+
 def cmd_sessions(ctx: Ctx) -> int:
+    if ctx.args.action == "delete":
+        return cmd_sessions_delete(ctx)
+    if ctx.args.ids:
+        raise ValueError("Session ids go with 'sessions delete'.")
     sessions = [s for s in ctx.sessions.list() if not ctx.args.project or s.project == ctx.args.project]
     ctx.out({"folder": str(ctx.sessions.root), "sessions": [{"id": s.id, "name": s.name, "kind": s.kind, "status": s.status, "project": s.project,
                            "target": s.target.get("label", ""), "wall_time_s": s.wall_time_s} for s in sessions]},
@@ -727,8 +765,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tool", help="tool that produced the file (auto-detected when omitted)")
     p.set_defaults(func=cmd_import)
 
-    p = sub.add_parser("sessions", help="list sessions")
+    p = sub.add_parser("sessions", help="list sessions, or delete them (sessions delete ...)",
+                       description="tornado-perf sessions [--project ID]  |  tornado-perf sessions delete "
+                                   "[ID ...] [--failed] [--older-than 30d] [--dry-run] [--yes]")
+    p.add_argument("action", nargs="?", choices=["list", "delete"], default="list")
+    p.add_argument("ids", nargs="*", metavar="ID", help="delete: these sessions (a comparison or sweep with its runs)")
     p.add_argument("--project")
+    p.add_argument("--failed", action="store_true", help="delete: failed and cancelled sessions")
+    p.add_argument("--older-than", type=_days, metavar="AGE", help="delete: sessions older than AGE (30d, 12h, 2w)")
+    p.add_argument("--dry-run", action="store_true", help="delete: show what would go, delete nothing")
+    p.add_argument("--yes", "-y", action="store_true", help="delete: do not ask")
     p.set_defaults(func=cmd_sessions)
 
     p = sub.add_parser("validate", help="Phase 0: check every tool/target combination on this machine")

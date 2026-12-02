@@ -590,15 +590,33 @@ class Api:
                 errors="replace")), theme)
         return data
 
+    def _running(self) -> set[str]:
+        return {sid for sid, h in self._runner.handles.items()
+                if getattr(h, "thread", None) is None or h.thread.is_alive()}
+
     @safe
     def delete_session(self, session_id: str) -> dict:
-        if session_id in self._runner.handles:
-            raise ValueError("Session is still running")
-        session = self._store.get(session_id)
-        for child in session.children:
-            self._store.delete(child)
-        self._store.delete(session_id)
-        return {"ok": True}
+        return self.delete_sessions([session_id])
+
+    @safe
+    def cleanup_plan(self, ids: list | None = None, failed: bool = False, older_than_days=None) -> dict:
+        """What deleting would remove (and what a rule keeps, with the reason); deletes nothing."""
+        from tornado_perf_core.cleanup import human_bytes, plan
+        days = float(older_than_days) if older_than_days not in (None, "") else None
+        result = plan(self._store, list(ids or []), failed=bool(failed), older_than_days=days,
+                      running=self._running()).to_dict()
+        result["size"] = human_bytes(result["bytes"])
+        return result
+
+    @safe
+    def delete_sessions(self, ids: list) -> dict:
+        """Delete these sessions (a comparison or sweep with its runs); clears their baselines."""
+        from tornado_perf_core.cleanup import apply, human_bytes, plan
+        if not ids:
+            raise ValueError("Nothing selected.")
+        todo = plan(self._store, list(ids), running=self._running())
+        done = apply(self._store, todo)
+        return {"ok": True, **done, "size": human_bytes(done["bytes"])}
 
     @safe
     def export_session(self, session_id: str, dest: str) -> dict:

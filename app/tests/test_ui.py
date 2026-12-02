@@ -490,3 +490,24 @@ def test_goals_not_available_here_are_hidden(page, api, monkeypatch):
     assert page.locator(".goal", has_text="Energy").count() == 0
     assert "Not on this machine: Energy (Needs power readings)" in page.locator(".goal-hidden").inner_text()
     assert not page.errors, page.errors
+
+
+def test_clean_up_sessions(page, api):
+    from tornado_perf_core.sessions import COMPLETED, FAILED
+    store = api._store
+    keep = store.create("keep me", status=COMPLETED)
+    bad1, bad2 = store.create("broken one", status=FAILED), store.create("broken two", status=FAILED)
+    page.get_by_text(HOME).wait_for()
+    page.evaluate("go('sessions')")
+    page.locator(".list-item", has_text="keep me").wait_for()
+    page.get_by_role("button", name="Clean up…").click()
+    page.get_by_role("button", name="Failed and cancelled").click()
+    page.get_by_text("2 selected").wait_for()
+    assert page.locator(f".pick[data-id='{keep.id}']").is_checked() is False
+    page.once("dialog", lambda d: (setattr(page, "_dialog", d.message), d.accept()))
+    page.get_by_role("button", name="Delete selected").click()
+    page.get_by_text("Deleted 2 sessions").wait_for()
+    assert "Delete 2 sessions" in page._dialog
+    assert [s.id for s in store.list()] == [keep.id]
+    assert page.locator(".list-item", has_text="broken one").count() == 0
+    assert not page.errors
