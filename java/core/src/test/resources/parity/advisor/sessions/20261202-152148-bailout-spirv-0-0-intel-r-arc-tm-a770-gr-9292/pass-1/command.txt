@@ -1,0 +1,1 @@
+/usr/local/bin/python3 /tmp/tmpt9ofsyf4/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpt9ofsyf4 demo.Main --params=--bailout

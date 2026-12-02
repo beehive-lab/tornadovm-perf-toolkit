@@ -1,0 +1,65 @@
+{
+  "id": "20261202-152150-java-03e7",
+  "name": "java",
+  "kind": "run",
+  "created": "2026-12-02T15:21:50.398524+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "java",
+    "key": "java",
+    "label": "Plain Java (baseline)",
+    "device_type": "jvm"
+  },
+  "tools": [
+    "jfr"
+  ],
+  "config": {},
+  "environment": {},
+  "passes": [
+    {
+      "index": 1,
+      "exit_code": 0,
+      "wall_time_s": 2.0,
+      "wall_times": [
+        2.0,
+        2.6,
+        1.7
+      ],
+      "dir": "pass-1"
+    }
+  ],
+  "artifacts": [],
+  "summaries": {
+    "jfr": {
+      "metrics": {
+        "gc_time_ms": 900.0,
+        "gc_count": 12,
+        "samples": 400
+      },
+      "hot_methods": [
+        {
+          "method": "demo.Main.loop",
+          "samples": 300,
+          "share": 0.75
+        }
+      ],
+      "app_methods": [
+        {
+          "method": "demo.Main.loop",
+          "samples": 300,
+          "share": 0.75
+        },
+        {
+          "method": "demo.Main.fill",
+          "samples": 60,
+          "share": 0.15
+        }
+      ]
+    }
+  },
+  "children": [],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}
