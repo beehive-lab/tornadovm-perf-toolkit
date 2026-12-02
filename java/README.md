@@ -1,0 +1,72 @@
+# TornadoVM Performance Toolkit, Java/JavaFX edition (work in progress)
+
+A port of the toolkit from Python to Java. The goal is the same app, built and run on macOS, Linux and
+Windows with only a JDK, so it no longer depends on a Python installation and its versions.
+
+## Design
+
+- **Same UI.** The window is a JavaFX `WebView` showing the same HTML/CSS/JS as the Python edition
+  (`app/src/tornadovm_perf_toolkit/web`, copied in at build time). The page talks to its backend only
+  through `window.pywebview.api`; a small shim gives it the same calls, backed by Java (`Bridge`, `Api`).
+  Every call runs on a worker thread and returns a Promise, so the window never blocks. No server, no network.
+- **Same files.** Settings, sessions, baselines and projects are read and written in the same folders
+  and format as the Python edition, so both see the same sessions while the port is in progress.
+- **Same data.** The compatibility matrix, install help and app recipes are the TOML files of the
+  Python edition, packaged as resources (one source of truth).
+- **Same numbers.** Tests compare the Java results with the Python ones on the same inputs:
+  TornadoPulse statistics and analyses on two profiler logs, device parsing on three `tornado --devices`
+  outputs, and 660 compatibility-matrix answers.
+
+Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `core` (discovery, settings,
+sessions, cleanup, baselines), `app` (JavaFX window, bridge API).
+
+Dependencies (runtime): OpenJFX 21 (GPLv2 with the Classpath Exception), Jackson, picocli
+(Apache-2.0), Plotly.js (MIT). Tests: JUnit 5 (EPL-2.0, not shipped).
+
+## Build, test, run
+
+Needs JDK 21 or later and Maven.
+
+```bash
+cd java
+mvn package                 # build and test (on Linux without a display: xvfb-run -a mvn package)
+./run.sh                    # start the app from the build
+./run.sh --self-test        # load the UI, call the bridge, print {"ok": true, ...}
+```
+
+## Package
+
+`jpackage` builds for the OS it runs on, with its own trimmed Java runtime (no JDK needed by users):
+
+```bash
+./package.sh                # macOS / Linux: app image in java/target/dist
+./package.sh installer      # macOS .dmg, Linux .deb (TYPE_LINUX=rpm for .rpm)
+package.cmd installer       # Windows .msi (needs the WiX Toolset)
+```
+
+The Linux app image is about 175 MB, most of it JavaFX's WebKit.
+
+## Status
+
+Ported (same method names and results as `api.py`):
+
+| Area | Bridge methods |
+|---|---|
+| System and settings | `get_system` (devices, JDK, tool cards with the compatibility matrix), `get_settings`, `save_settings`, `choose_path`, `open_path`, `examples` |
+| Sessions | `list_sessions`, `get_session`, `delete_session`, `delete_sessions`, `cleanup_plan`, `export_session` (environment values hidden, JFR scrubbed), `import_into_session` (profiler logs, session zips), `set_baseline`, `clear_baseline` |
+| TornadoPulse | `pulse_view` (all charts and tables), `pulse_csv` |
+
+Answer with an empty list for now: `get_goals`, `list_apps`, `list_projects` (reads existing projects).
+
+Not ported yet (the page shows "not in the Java edition yet"):
+
+| Area | Bridge methods |
+|---|---|
+| Runs | `start_run`, `run_status`, `cancel_run`, `rerun`, `profile_command`, `goal_tools` (and the adapters: TornadoVM flags, JFR, async-profiler, vendor tools) |
+| Traces and JVMs | `start_trace`, `stop_trace`, `prepare_collect`, `finish_collect`, `list_jvms`, `jvm_command`, `start_attach` |
+| Comparisons and sweeps | `get_comparison`, `get_diff`, `start_sweep`, `get_sweep` |
+| Findings and reports | `advise`, `save_report`, `open_artifact`, `launch_tool_gui` |
+| Projects and apps | `get_project`, `create_project`, `save_project`, `delete_project`, `create_example_project`, `save_app_values`, `record_app`, `app_view` |
+| GPU servers | `start_remote`, `job_status`, `remote_list`, `remote_fetch` |
+| TornadoViz | `viz_view` |
+| Command line | `tornado-perf` (picocli) |

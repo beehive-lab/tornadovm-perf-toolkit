@@ -1,0 +1,85 @@
+{
+ "devices_mixed": [
+  {
+   "backend": "spirv",
+   "vendor": "intel",
+   "device_type": "gpu",
+   "name": "Intel(R) Arc(TM) A770 Graphics",
+   "device_id": "0:0",
+   "runtime": "LevelZero",
+   "is_default": true,
+   "key": "spirv:0:0",
+   "label": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics"
+  },
+  {
+   "backend": "opencl",
+   "vendor": "nvidia",
+   "device_type": "gpu",
+   "name": "NVIDIA GeForce RTX 3070",
+   "device_id": "1:0",
+   "runtime": "NVIDIA CUDA",
+   "is_default": false,
+   "key": "opencl:1:0",
+   "label": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070"
+  },
+  {
+   "backend": "opencl",
+   "vendor": "intel",
+   "device_type": "cpu",
+   "name": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+   "device_id": "1:1",
+   "runtime": "Intel(R) OpenCL",
+   "is_default": false,
+   "key": "opencl:1:1",
+   "label": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz"
+  },
+  {
+   "backend": "opencl",
+   "vendor": "amd",
+   "device_type": "gpu",
+   "name": "gfx1100",
+   "device_id": "1:2",
+   "runtime": "AMD Accelerated Parallel Processing",
+   "is_default": false,
+   "key": "opencl:1:2",
+   "label": "OPENCL 1:2 \u00b7 gfx1100"
+  },
+  {
+   "backend": "ptx",
+   "vendor": "nvidia",
+   "device_type": "gpu",
+   "name": "NVIDIA GeForce RTX 3070",
+   "device_id": "2:0",
+   "runtime": "PTX",
+   "is_default": false,
+   "key": "ptx:2:0",
+   "label": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070"
+  }
+ ],
+ "devices_pocl": [
+  {
+   "backend": "opencl",
+   "vendor": "amd",
+   "device_type": "cpu",
+   "name": "cpu-haswell-AMD Ryzen 9 7950X 16-Core Processor",
+   "device_id": "0:0",
+   "runtime": "Portable Computing Language",
+   "is_default": true,
+   "key": "opencl:0:0",
+   "label": "OPENCL 0:0 \u00b7 cpu-haswell-AMD Ryzen 9 7950X 16-Core Processor"
+  }
+ ],
+ "devices_cuda_rog": [
+  {
+   "backend": "cuda",
+   "vendor": "nvidia",
+   "device_type": "gpu",
+   "name": "NVIDIA GeForce RTX 5080 Laptop GPU",
+   "device_id": "0:0",
+   "runtime": "NVIDIA CUDA",
+   "is_default": true,
+   "key": "cuda:0:0",
+   "label": "CUDA 0:0 \u00b7 NVIDIA GeForce RTX 5080 Laptop GPU"
+  }
+ ]
+}

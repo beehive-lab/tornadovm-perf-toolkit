@@ -11,4 +11,43 @@
     <dependency><groupId>org.openjfx</groupId><artifactId>javafx-web</artifactId></dependency>
     <dependency><groupId>org.webjars.npm</groupId><artifactId>plotly.js-dist-min</artifactId></dependency>
   </dependencies>
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- The UI (HTML/CSS/JS) and the examples are shared with the Python edition. -->
+      <resource>
+        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/web</directory>
+        <targetPath>tornado-perf/web</targetPath>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/examples</directory>
+        <targetPath>tornado-perf/examples</targetPath>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive><manifest><mainClass>uk.ac.manchester.tornado.perf.app.Launcher</mainClass></manifest></archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <!-- target/lib: every runtime jar, for `java -cp` and for jpackage -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copy-libs</id>
+            <phase>package</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/lib</outputDirectory>
+              <includeScope>runtime</includeScope>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

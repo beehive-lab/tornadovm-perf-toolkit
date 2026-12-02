@@ -13,4 +13,21 @@
     <dependency><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-toml</artifactId></dependency>
     <dependency><groupId>info.picocli</groupId><artifactId>picocli</artifactId></dependency>
   </dependencies>
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- One source of truth: the compatibility matrix, install help and app recipes are data
+           files shared with the Python edition. -->
+      <resource>
+        <directory>${project.basedir}/../../packages/tornado-perf-core/src/tornado_perf_core/compat</directory>
+        <targetPath>tornado-perf/compat</targetPath>
+        <includes><include>*.toml</include></includes>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../../packages/tornado-perf-core/src/tornado_perf_core/recipes</directory>
+        <targetPath>tornado-perf/recipes</targetPath>
+        <includes><include>*.toml</include></includes>
+      </resource>
+    </resources>
+  </build>
 </project>
