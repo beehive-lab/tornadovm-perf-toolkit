@@ -14,4 +14,6 @@ OPTS=(--enable-native-access=ALL-UNNAMED)  # JavaFX loads its native libraries
 if [ "$(uname -s)" = Darwin ]; then  # the Dock shows the app's name and icon, not java's
   OPTS+=("-Xdock:name=TornadoVM Performance Toolkit" "-Xdock:icon=../packaging/macos/icon.icns")
 fi
-exec java "${OPTS[@]}" -cp "app/target/tornado-perf-app-0.1.0.jar:app/target/lib/*" uk.ac.manchester.tornado.perf.app.Launcher "$@"
+# extra JVM options, e.g. JAVA_OPTS="-Dprism.order=sw" ./run.sh (software rendering)
+read -r -a EXTRA <<< "${JAVA_OPTS:-}"
+exec java "${OPTS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -cp "app/target/tornado-perf-app-0.1.0.jar:app/target/lib/*" uk.ac.manchester.tornado.perf.app.Launcher "$@"
