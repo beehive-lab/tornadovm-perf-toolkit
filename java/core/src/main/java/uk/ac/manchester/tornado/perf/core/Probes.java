@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.core;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Discovery of the JDK, TornadoVM (backends and devices) and the host hardware. */
+public final class Probes {
+    private Probes() {}
+
+    // -- JDK -------------------------------------------------------------------------------------
+
+    public record JdkInfo(boolean found, String java, String home, String version, int feature, String vendor,
+                          String jfr, String jcmd) {
+        public boolean supportsJfr() { return feature >= 11 || !jfr.isEmpty(); }
+
+        public ObjectNode toJson() {
+            ObjectNode o = Json.object();
+            o.put("found", found).put("java", java).put("home", home).put("version", version).put("feature", feature)
+                    .put("vendor", vendor).put("jfr", jfr).put("jcmd", jcmd).put("supports_jfr", supportsJfr());
+            return o;
+        }
+    }
+
+    static final Pattern JAVA_VERSION = Pattern.compile("version \"([^\"]+)\"");
+
+    public static Object[] parseJavaVersion(String output) {
+        Matcher m = JAVA_VERSION.matcher(output);
+        String version = m.find() ? m.group(1) : "";
+        int feature = 0;
+        if (!version.isEmpty()) {
+            String[] head = version.split("\\.");
+            if (head[0].equals("1") && head.length > 1) feature = Integer.parseInt(head[1].replaceAll("\\D.*", ""));
+            else {
+                Matcher d = Pattern.compile("\\d+").matcher(head[0]);
+                feature = d.find() ? Integer.parseInt(d.group()) : 0;
+            }
+        }
+        String vendor = "";
+        for (String line : output.split("\\R")) {
+            if (line.contains("Runtime Environment")) {
+                vendor = line.split("Runtime Environment")[0].strip();
+                if (vendor.isEmpty()) vendor = line.strip();
+                break;
+            }
+        }
+        return new Object[]{version, feature, vendor};
+    }
+
+    public static JdkInfo detectJdk(String javaHome) {
+        String home = javaHome != null && !javaHome.isBlank() ? javaHome
+                : Optional.ofNullable(System.getenv("JAVA_HOME")).orElse("");
+        Optional<Path> java = Command.which("java", home.isEmpty() ? List.of() : List.of(Path.of(home, "bin")), true);
+        if (java.isEmpty()) return new JdkInfo(false, "", "", "", 0, "", "", "");
+        if (home.isEmpty()) {
+            try {
+                Path real = java.get().toRealPath();
+                home = real.getParent().getFileName().toString().equals("bin") ? real.getParent().getParent().toString() : "";
+            } catch (IOException e) {
+                home = "";
+            }
+        }
+        Object[] v = parseJavaVersion(Command.run(List.of(java.get().toString(), "-version")).output());
+        List<Path> bins = home.isEmpty() ? List.of() : List.of(Path.of(home, "bin"));
+        String jfr = Command.which("jfr", bins, true).map(Path::toString).orElse("");
+        String jcmd = Command.which("jcmd", bins, true).map(Path::toString).orElse("");
+        return new JdkInfo(true, java.get().toString(), home, (String) v[0], (int) v[1], (String) v[2], jfr, jcmd);
+    }
+
+    // -- TornadoVM -------------------------------------------------------------------------------
+
+    public static final class TornadoInstall {
+        public boolean found;
+        public String sdk = "", version = "", rawDevices = "";
+        public List<String> launcher = new ArrayList<>(), backends = new ArrayList<>(), errors = new ArrayList<>();
+        public List<Target> targets = new ArrayList<>();
+
+        public ObjectNode toJson() {
+            ObjectNode o = Json.object();
+            o.put("found", found).put("sdk", sdk);
+            o.set("launcher", Json.toArray(launcher));
+            o.put("version", version);
+            o.set("backends", Json.toArray(backends));
+            ArrayNode t = o.putArray("targets");
+            targets.forEach(x -> t.add(x.toJson()));
+            o.set("errors", Json.toArray(errors));
+            return o;
+        }
+    }
+
+    /** (sdk folder, launcher command); empty when not found. */
+    public static Map.Entry<String, List<String>> findLauncher(String sdk) {
+        List<Path> roots = new ArrayList<>();
+        for (String r : new String[]{sdk, System.getenv("TORNADO_SDK")}) if (r != null && !r.isBlank()) roots.add(Path.of(r));
+        for (Path root : roots) {
+            for (String name : List.of("tornado", "tornado.py")) {
+                Optional<Path> p = Command.which(name, List.of(root.resolve("bin")), false);
+                if (p.isPresent()) return Map.entry(root.toString(), commandFor(p.get()));
+            }
+        }
+        Optional<Path> p = Command.which("tornado");
+        if (p.isPresent()) {
+            try {
+                Path real = p.get().toRealPath();
+                Path sdkDir = real.getParent().getFileName().toString().equals("bin") ? real.getParent().getParent() : real.getParent();
+                return Map.entry(sdkDir.toString(), commandFor(p.get()));
+            } catch (IOException e) {
+                return Map.entry("", commandFor(p.get()));
+            }
+        }
+        return Map.entry("", List.of());
+    }
+
+    private static List<String> commandFor(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(".py")) {
+            for (String py : Command.IS_WINDOWS ? List.of("python", "py", "python3") : List.of("python3", "python")) {
+                Optional<Path> found = Command.which(py);
+                // skip the Microsoft Store "App Execution Alias" stubs, which only open the Store
+                if (found.isPresent() && !found.get().toString().toLowerCase(Locale.ROOT).contains("windowsapps")) {
+                    return List.of(found.get().toString(), path.toString());
+                }
+            }
+            return List.of(path.toString());
+        }
+        if (Command.IS_WINDOWS && (name.endsWith(".cmd") || name.endsWith(".bat"))) return List.of("cmd", "/c", path.toString());
+        return List.of(path.toString());
+    }
+
+    public static TornadoInstall detectTornado(String sdk) {
+        TornadoInstall t = new TornadoInstall();
+        Map.Entry<String, List<String>> found = findLauncher(sdk);
+        if (found.getValue().isEmpty()) {
+            t.errors.add("TornadoVM launcher not found: set TORNADO_SDK or add $TORNADO_SDK/bin to PATH, "
+                    + "or choose the SDK folder in Settings.");
+            return t;
+        }
+        t.found = true;
+        t.sdk = found.getKey();
+        t.launcher = new ArrayList<>(found.getValue());
+        Map<String, String> env = new HashMap<>(System.getenv());
+        TreeSet<String> backends = new TreeSet<>();
+        if (!t.sdk.isEmpty()) {
+            env.putIfAbsent("TORNADO_SDK", t.sdk);
+            Path file = Path.of(t.sdk, "etc", "tornado.backend");
+            try {
+                if (Files.isRegularFile(file)) backends.addAll(Devices.parseBackendFile(Files.readString(file, StandardCharsets.UTF_8)));
+            } catch (IOException ignored) {
+                // optional file
+            }
+        }
+        Duration timeout = Duration.ofSeconds(60);
+        List<String> cmd = new ArrayList<>(t.launcher);
+        cmd.add("--version");
+        t.version = Devices.parseVersion(Devices.stripAnsi(Command.run(cmd, timeout, env, null).output()));
+        cmd = new ArrayList<>(t.launcher);
+        cmd.add("--devices");
+        Command.Result devices = Command.run(cmd, timeout, env, null);
+        t.rawDevices = Devices.stripAnsi(devices.output());
+        if (devices.ok() || devices.output().contains("Tornado device")) t.targets = Devices.parseDevices(devices.output());
+        else t.errors.add("`tornado --devices` failed: " + devices.output().strip().substring(0, Math.min(500, devices.output().strip().length())));
+        t.targets.forEach(x -> backends.add(x.backend));
+        t.backends = new ArrayList<>(backends);
+        return t;
+    }
+
+    // -- hardware ----------------------------------------------------------------------------------
+
+    public record Gpu(String name, String vendor, String source) {}
+
+    public record Hardware(String os, String osRelease, String arch, String cpuModel, String cpuVendor,
+                           int coresLogical, Integer coresPhysical, List<Gpu> gpus) {
+        public ObjectNode toJson() {
+            ObjectNode o = Json.object();
+            o.put("os", os).put("os_release", osRelease).put("arch", arch).put("cpu_model", cpuModel)
+                    .put("cpu_vendor", cpuVendor).put("cores_logical", coresLogical);
+            if (coresPhysical == null) o.putNull("cores_physical"); else o.put("cores_physical", coresPhysical);
+            ArrayNode g = o.putArray("gpus");
+            gpus.forEach(x -> g.addObject().put("name", x.name).put("vendor", x.vendor).put("source", x.source));
+            o.putNull("numa_nodes");
+            return o;
+        }
+    }
+
+    public static Hardware detectHardware() {
+        String os = Command.os();
+        String cpu = cpuModel(os);
+        List<Gpu> gpus = new ArrayList<>();
+        if (os.equals("linux") && Command.which("lspci").isPresent()) {
+            for (String line : Command.run(List.of("lspci")).stdout().split("\\R")) {
+                if (line.matches(".*(VGA compatible controller|3D controller|Display controller).*")) {
+                    String[] parts = line.split(":", 3);
+                    String name = parts[parts.length - 1].strip();
+                    gpus.add(new Gpu(name, Devices.normalizeVendor(name), "lspci"));
+                }
+            }
+        } else if (os.equals("windows")) {
+            for (String n : Command.run(List.of("powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }")).stdout().split("\\R")) {
+                if (!n.isBlank()) gpus.add(new Gpu(n.strip(), Devices.normalizeVendor(n), "wmi"));
+            }
+        } else if (os.equals("macos")) {
+            Matcher m = Pattern.compile("\"sppci_model\"\\s*:\\s*\"([^\"]+)\"").matcher(
+                    Command.run(List.of("system_profiler", "-json", "SPDisplaysDataType"), Duration.ofSeconds(30), null, null).stdout());
+            while (m.find()) gpus.add(new Gpu(m.group(1), Devices.normalizeVendor(m.group(1)), "system_profiler"));
+        }
+        if (Command.which("nvidia-smi").isPresent()) {
+            Command.Result r = Command.run(List.of("nvidia-smi", "--query-gpu=name", "--format=csv,noheader"));
+            if (r.ok()) {
+                List<Gpu> smi = new ArrayList<>();
+                for (String n : r.stdout().split("\\R")) if (!n.isBlank()) smi.add(new Gpu(n.strip(), "nvidia", "nvidia-smi"));
+                if (!smi.isEmpty()) {  // the driver's names replace lspci/WMI's for NVIDIA cards, in place
+                    int first = 0;
+                    while (first < gpus.size() && !gpus.get(first).vendor().equals("nvidia")) first++;
+                    List<Gpu> others = gpus.stream().filter(g -> !g.vendor().equals("nvidia")).toList();
+                    List<Gpu> merged = new ArrayList<>(others.subList(0, Math.min(first, others.size())));
+                    merged.addAll(smi);
+                    merged.addAll(others.subList(Math.min(first, others.size()), others.size()));
+                    gpus = merged;
+                }
+            }
+        }
+        return new Hardware(os, System.getProperty("os.version", ""), System.getProperty("os.arch", ""), cpu,
+                Devices.normalizeVendor(cpu), Runtime.getRuntime().availableProcessors(), null,
+                new ArrayList<>(new LinkedHashSet<>(gpus)));
+    }
+
+    private static String cpuModel(String os) {
+        try {
+            if (os.equals("linux")) {
+                for (String line : Files.readAllLines(Path.of("/proc/cpuinfo"))) {
+                    String low = line.toLowerCase(Locale.ROOT);
+                    if (low.startsWith("model name") || low.startsWith("hardware") || low.startsWith("cpu model")) {
+                        return line.split(":", 2)[1].strip();
+                    }
+                }
+            } else if (os.equals("macos")) {
+                Command.Result r = Command.run(List.of("sysctl", "-n", "machdep.cpu.brand_string"));
+                if (r.ok() && !r.stdout().isBlank()) return r.stdout().strip();
+            } else {
+                Command.Result r = Command.run(List.of("powershell", "-NoProfile", "-Command",
+                        "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name"));
+                if (r.ok() && !r.stdout().isBlank()) return r.stdout().strip();
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // fall back below
+        }
+        return System.getProperty("os.arch", "");
+    }
+}
