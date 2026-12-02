@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tornadovm-perf-toolkit"
+version = "0.1.0"
+description = "Desktop application for performance analysis of TornadoVM applications on GPUs and multi-core CPUs"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "tornado-perf-core",   # Apache-2.0
+    "tornadovm-pulse",     # Apache-2.0
+    "tornadoviz",          # Apache-2.0
+    "plotly>=5.18",        # MIT (plotly.js is bundled from this package)
+    "pywebview>=5",        # BSD-3-Clause; uses the OS web view (no server)
+]
+
+[project.gui-scripts]
+tornadovm-perf-toolkit = "tornadovm_perf_toolkit.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tornadovm_perf_toolkit = ["web/*", "examples/*"]

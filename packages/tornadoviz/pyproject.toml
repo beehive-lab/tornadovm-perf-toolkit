@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tornadoviz"
+version = "0.2.0"
+description = "Analysis and visualization of TornadoVM bytecode execution logs"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.2",     # BSD-3-Clause
+    "plotly>=5.18",    # MIT
+    "networkx>=3.2",   # BSD-3-Clause
+]
+
+[project.scripts]
+tornadoviz = "tornadoviz.cli:main"
+
+[project.urls]
+Source = "https://github.com/beehive-lab/tornadovm-perf-toolkit"
+
+[tool.setuptools.packages.find]
+where = ["src"]

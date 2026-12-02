@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tornado-perf-core"
+version = "0.1.0"
+description = "Environment discovery, compatibility matrix, profiler adapters and sessions for the TornadoVM Performance Toolkit"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "tornadovm-pulse",          # Apache-2.0
+    "tornadoviz",               # Apache-2.0
+    "pandas>=2.2",              # BSD-3-Clause
+    "plotly>=5.18",             # MIT
+    "platformdirs>=4",          # MIT
+    "tomli>=2; python_version < '3.11'",  # MIT (tomllib before 3.11)
+]
+
+[project.scripts]
+tornado-perf = "tornado_perf_core.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tornado_perf_core = ["compat/*.toml", "recipes/*.toml"]
