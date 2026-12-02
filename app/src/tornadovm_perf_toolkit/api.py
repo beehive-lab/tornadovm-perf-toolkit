@@ -108,6 +108,12 @@ class Api:
             return self._env
 
     @safe
+    def install_check(self) -> dict:
+        """Started from a checkout: are all four packages loaded from it? (see install_check.py)"""
+        from .install_check import report
+        return report()
+
+    @safe
     def get_system(self, refresh: bool = False) -> dict:
         env = self._environment(refresh)
         return {"environment": env.to_dict(), "tools": [c.to_dict() for c in availability(env)],

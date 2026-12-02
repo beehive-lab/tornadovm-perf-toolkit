@@ -211,3 +211,7 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 button.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
 button.btn.danger-solid:hover { filter: brightness(1.08); }
+
+/* Mixed installation warning (checkInstall) */
+.install-warning { border-color: var(--bad); background: var(--bad-bg); color: var(--text); margin-bottom: 14px; }
+.install-warning .install-fix { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }

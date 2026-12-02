@@ -1588,6 +1588,23 @@ function boot() {
   // Deep link from the command line (e.g. TornadoInsight): index.html#sessions=<id>
   const m = /^#(sessions|compare)=([\w.-]+)$/.exec(location.hash);
   if (m) go(m[1], m[2]); else go("home");
+  checkInstall();
+}
+
+// Started from a source checkout with an old copy of one package installed: say so, with the fix.
+async function checkInstall() {
+  let r;
+  try { r = await window.pywebview.api.install_check(); } catch (e) { return; }
+  if (!r || r.ok !== false) return;
+  const fix = el("pre", { class: "mono install-fix" }, r.fix);
+  const box = el("div", { class: "card install-warning", role: "alert" },
+    el("strong", {}, "Mixed installation. "), r.message,
+    fix,
+    el("div", { class: "row" },
+      el("button", { class: "btn", onclick: () => copyText(r.fix) }, "Copy command"),
+      el("button", { class: "btn", onclick: () => box.remove() }, "Dismiss")),
+    el("details", {}, el("summary", { class: "small" }, "Details"), el("ul", { class: "small" }, r.problems.map((p) => el("li", {}, p)))));
+  document.querySelector("main").prepend(box);
 }
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener("pywebviewready", boot, { once: true });
