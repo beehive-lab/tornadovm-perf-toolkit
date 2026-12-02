@@ -12,3 +12,5 @@ htmlcov/
 
 # Java/Maven build output
 java/**/target/
+java/hs_err_pid*.log
+hs_err_pid*.log

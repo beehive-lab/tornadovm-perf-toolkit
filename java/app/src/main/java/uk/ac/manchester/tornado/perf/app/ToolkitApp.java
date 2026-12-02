@@ -68,7 +68,17 @@ public final class ToolkitApp extends Application {
         Path web = WebAssets.prepare();
         view = new WebView();
         WebEngine engine = view.getEngine();
-        engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());  // localStorage (theme)
+        // localStorage (only the theme choice). --webview-data temp: a fresh folder; none: JavaFX's default
+        String data = option("--webview-data");
+        if (data == null) engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());
+        else if (data.equals("temp")) {
+            try {
+                engine.setUserDataDirectory(Files.createTempDirectory("tornado-perf-webview-").toFile());
+            } catch (IOException e) {
+                System.err.println("[tornado-perf] No temporary WebView data folder: " + e);
+            }
+        } else if (!data.equals("none")) engine.setUserDataDirectory(Path.of(data).toFile());
+        if (verbose) System.err.println("[tornado-perf] WebView data folder: " + engine.getUserDataDirectory());
         engine.setOnAlert(e -> System.err.println(e.getData()));  // also script errors, see REPORT_ERRORS
         bridge = new Bridge(engine, api);
         engine.setOnError(e -> {
@@ -101,6 +111,10 @@ public final class ToolkitApp extends Application {
         engine.getLoadWorker().stateProperty().addListener((obs, old, state) -> {
             if (verbose) System.err.println("[tornado-perf] page: " + state + " " + engine.getLocation());
             if (state == Worker.State.SUCCEEDED) {
+                if (has("--test-page")) {
+                    System.err.println("[tornado-perf] Test page loaded: the WebView works.");
+                    return;
+                }
                 JSObject window = (JSObject) engine.executeScript("window");
                 window.setMember("javaBridge", bridge);
                 engine.executeScript(REPORT_ERRORS);
@@ -130,7 +144,13 @@ public final class ToolkitApp extends Application {
         System.err.println("[tornado-perf] UI from " + web + " | JavaFX " + System.getProperty("javafx.runtime.version")
                 + " | Java " + System.getProperty("java.version") + " | " + System.getProperty("os.name") + " "
                 + System.getProperty("os.arch"));
-        engine.load(web.resolve("index.html").toUri().toString());
+        if (has("--test-page")) {  // does the WebView work at all here? (no files, no scripts)
+            engine.loadContent("<html><body style='font:20px sans-serif;padding:40px'><h1>The WebView works</h1>"
+                    + "<p>JavaFX " + System.getProperty("javafx.runtime.version") + " on Java " + System.getProperty("java.version")
+                    + "</p></body></html>");
+        } else {
+            engine.load(web.resolve("index.html").toUri().toString());
+        }
 
         Scene scene = new Scene(view, 1400, 900);
         stage.setTitle("TornadoVM Performance Toolkit");
