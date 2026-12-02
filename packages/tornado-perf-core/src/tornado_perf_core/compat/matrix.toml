@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Compatibility matrix: which profiling tool works with which execution target.
+#
+# Rules are evaluated top to bottom; the FIRST rule whose filters all match wins.
+# Filters (omit a filter or use "*" to match anything):
+#   tool          tool id (see tool_probe.py / BUILTIN)
+#   os            linux | windows | macos
+#   backends      opencl | ptx | cuda | spirv | metal | java (java = plain-JVM baseline)
+#   vendors       device vendor: nvidia | intel | amd | apple | arm | other
+#   device_types  gpu | cpu | fpga | accelerator | jvm
+#   host_vendors  vendor of the host CPU (for host-side profiling of GPU or baseline runs)
+# Result:
+#   status        supported | partial | unsupported
+#   captures      what the tool records for this target (shown in the UI)
+#   reason        why it is partial/unsupported (shown in the UI)
+#   verified      false until confirmed on real hardware (Phase 0, see docs/VALIDATION.md)
+
+# --- Built-in TornadoVM data sources -------------------------------------------------------
+[[rule]]
+tool = "tornado-profiler"
+backends = ["java"]
+status = "unsupported"
+reason = "The plain-Java baseline runs without TornadoVM, so there is no TornadoVM profiler output."
+verified = true
+
+[[rule]]
+tool = "tornado-profiler"
+status = "supported"
+captures = "Per task graph and task: kernel, dispatch, copy-in/out, compilation time; bytes; power (NVML / Level Zero SYSMAN)."
+verified = true
+
+[[rule]]
+tool = "tornado-bytecodes"
+backends = ["java"]
+status = "unsupported"
+reason = "The plain-Java baseline runs without TornadoVM, so there are no TornadoVM bytecodes."
+verified = true
+
+[[rule]]
+tool = "tornado-bytecodes"
+status = "supported"
+captures = "TornadoVM bytecodes: allocations, transfers, launches, barriers and deallocations per task graph."
+verified = true
+
+[[rule]]
+tool = "tornado-kernels"
+backends = ["java"]
+status = "unsupported"
+reason = "The plain-Java baseline runs without TornadoVM, so no kernels are generated."
+verified = true
+
+[[rule]]
+tool = "tornado-kernels"
+status = "supported"
+captures = "The OpenCL C / PTX / SPIR-V code TornadoVM generates for each task (--printKernel)."
+verified = false
+
+# --- JVM-level tools -------------------------------------------------------------------------
+[[rule]]
+tool = "jmh"
+status = "supported"
+captures = "JMH benchmark scores; in JMH mode the benchmark JVMs get the TornadoVM flags."
+verified = false
+
+[[rule]]
+tool = "jfr"
+status = "supported"
+captures = "Java host side: hot methods, JIT compilation, GC, allocation, threads."
+verified = false
+
+[[rule]]
+tool = "async-profiler"
+os = ["linux", "macos"]
+status = "supported"
+captures = "Java host side: CPU / wall-clock / allocation flame graphs with Java and native frames."
+verified = false
+
+# --- NVIDIA Nsight Systems -------------------------------------------------------------------
+[[rule]]
+tool = "nsight-systems"
+os = ["macos"]
+status = "unsupported"
+reason = "Nsight Systems collects data on Linux and Windows only; on macOS it can only open reports."
+verified = true
+
+[[rule]]
+tool = "nsight-systems"
+backends = ["ptx", "cuda"]  # cuda: TornadoVM's newer CUDA backend (Driver: CUDADriver)
+vendors = ["nvidia"]
+status = "supported"
+captures = "CUDA kernel and memory-copy timeline, CUDA API calls, OS runtime, CPU sampling of the JVM."
+verified = false
+
+[[rule]]
+tool = "nsight-systems"
+backends = ["opencl"]
+vendors = ["nvidia"]
+status = "partial"
+captures = "CPU sampling and OS runtime of the JVM."
+reason = "OpenCL kernels on NVIDIA GPUs are not traced by Nsight Systems; use the PTX backend for kernel-level data."
+verified = false
+
+[[rule]]
+tool = "nsight-systems"
+device_types = ["gpu", "fpga", "accelerator"]
+status = "unsupported"
+reason = "Nsight Systems only traces NVIDIA GPUs."
+verified = true
+
+[[rule]]
+tool = "nsight-systems"
+status = "partial"
+captures = "CPU sampling and OS runtime of the JVM and of the CPU OpenCL runtime threads."
+reason = "No device-level data for CPU execution."
+verified = false
+
+# --- Intel VTune Profiler --------------------------------------------------------------------
+[[rule]]
+tool = "vtune"
+backends = ["spirv", "opencl"]
+vendors = ["intel"]
+device_types = ["gpu"]
+status = "supported"
+captures = "GPU Compute/Media Hotspots: kernel time, EU occupancy, memory bandwidth, host-device transfers."
+verified = false
+
+[[rule]]
+tool = "vtune"
+backends = ["spirv", "opencl"]
+vendors = ["intel"]
+device_types = ["cpu"]
+status = "supported"
+captures = "Hotspots and Threading for OpenCL CPU kernels and the JVM (hardware event-based sampling)."
+verified = false
+
+[[rule]]
+tool = "vtune"
+backends = ["spirv", "opencl"]
+vendors = ["amd"]
+device_types = ["cpu"]
+status = "partial"
+captures = "User-mode sampling hotspots for OpenCL CPU kernels and the JVM."
+reason = "Hardware event-based sampling is not available on AMD CPUs."
+verified = false
+
+[[rule]]
+tool = "vtune"
+backends = ["java"]
+host_vendors = ["intel"]
+status = "supported"
+captures = "Hotspots and Threading of the plain-Java run."
+verified = false
+
+[[rule]]
+tool = "vtune"
+status = "partial"
+captures = "Host-side hotspots of the JVM and the TornadoVM runtime."
+reason = "VTune has no device-level data for this device; only the host side is profiled."
+verified = false
+
+# --- AMD Radeon GPU Profiler and rocprofv3 ---------------------------------------------------
+[[rule]]
+tool = "rgp"
+backends = ["opencl"]
+vendors = ["amd"]
+device_types = ["gpu"]
+status = "partial"
+captures = "Wavefront occupancy, barriers and instruction timing of captured dispatches (RDNA GPUs)."
+reason = "Captures are triggered from the Radeon Developer Panel (no headless capture); compute/OpenCL support depends on the driver version."
+verified = false
+
+[[rule]]
+tool = "rgp"
+status = "unsupported"
+reason = "Radeon GPU Profiler only profiles AMD Radeon GPUs."
+verified = true
+
+[[rule]]
+tool = "rocprofv3"
+backends = ["opencl"]
+vendors = ["amd"]
+device_types = ["gpu"]
+os = ["linux"]
+status = "partial"
+captures = "Kernel dispatch trace and per-kernel statistics through the ROCm HSA runtime."
+reason = "Works when the AMD OpenCL runtime is ROCm-based; not with legacy OpenCL drivers."
+verified = false
+
+[[rule]]
+tool = "rocprofv3"
+status = "unsupported"
+reason = "rocprofv3 only profiles AMD GPUs through ROCm on Linux."
+verified = true
+
+# --- AMD uProf -------------------------------------------------------------------------------
+[[rule]]
+tool = "uprof"
+vendors = ["amd"]
+device_types = ["cpu"]
+status = "supported"
+captures = "Time-based and IBS sampling of OpenCL CPU kernels and the JVM; per-core and NUMA metrics."
+verified = false
+
+[[rule]]
+tool = "uprof"
+vendors = ["intel"]
+device_types = ["cpu"]
+status = "partial"
+captures = "Time-based sampling of OpenCL CPU kernels and the JVM."
+reason = "Only time-based sampling is available on Intel CPUs."
+verified = false
+
+[[rule]]
+tool = "uprof"
+backends = ["java"]
+host_vendors = ["amd"]
+status = "supported"
+captures = "Time-based and IBS sampling of the plain-Java run."
+verified = false
+
+[[rule]]
+tool = "uprof"
+status = "partial"
+captures = "Host-side time-based sampling of the JVM."
+reason = "uProf has no device-level data for this device."
+verified = false
+
+# --- Linux perf -------------------------------------------------------------------------------
+[[rule]]
+tool = "perf"
+device_types = ["cpu", "jvm"]
+status = "supported"
+captures = "CPU sampling with call stacks of OpenCL CPU kernels and the JVM (JIT frames via perf map)."
+verified = false
+
+[[rule]]
+tool = "perf"
+status = "partial"
+captures = "Host-side CPU sampling of the JVM."
+reason = "perf has no device-level data for GPUs."
+verified = false

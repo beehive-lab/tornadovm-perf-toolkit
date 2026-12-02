@@ -1,0 +1,37 @@
+Number of Tornado drivers: 3
+Driver: SPIR-V
+  Total number of SPIR-V devices  : 1
+  Tornado device=0:0  (DEFAULT)
+	SPIRV -- SPIRV LevelZero - Intel(R) Arc(TM) A770 Graphics
+		Global Memory Size: 15.9 GB
+		Local Memory Size: 64.0 KB
+		Workgroup Dimensions: 3
+		Total Number of Block Threads: [1024]
+		Max WorkGroup Configuration: [1024, 1024, 1024]
+		Device OpenCL C version:  (LEVEL ZERO) 1.3
+
+Driver: OpenCL
+  Total number of OpenCL devices  : 3
+  Tornado device=1:0
+	OPENCL --  [NVIDIA CUDA] -- NVIDIA GeForce RTX 3070
+		Global Memory Size: 7.8 GB
+		Local Memory Size: 48.0 KB
+		Workgroup Dimensions: 3
+		Device OpenCL C version: OpenCL C 1.2
+
+  Tornado device=1:1
+	OPENCL --  [Intel(R) OpenCL] -- 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+		Global Memory Size: 31.1 GB
+		Device OpenCL C version: OpenCL C 3.0
+
+  Tornado device=1:2
+	OPENCL --  [AMD Accelerated Parallel Processing] -- gfx1100
+		Global Memory Size: 24.0 GB
+
+Driver: PTX
+  Total number of PTX devices  : 1
+  Tornado device=2:0
+	PTX -- PTX -- NVIDIA GeForce RTX 3070
+		Global Memory Size: 7.8 GB
+		Max WorkGroup Configuration: [1024, 1024, 64]
+		Device Compute Capability: 8.6
