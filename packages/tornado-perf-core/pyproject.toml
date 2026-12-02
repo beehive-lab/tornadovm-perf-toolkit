@@ -8,13 +8,14 @@ version = "0.1.0"
 description = "Environment discovery, compatibility matrix, profiler adapters and sessions for the TornadoVM Performance Toolkit"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "tornadovm-pulse",          # Apache-2.0
     "tornadoviz",               # Apache-2.0
     "pandas>=2.2",              # BSD-3-Clause
     "plotly>=5.18",             # MIT
     "platformdirs>=4",          # MIT
+    "tomli>=2; python_version < '3.11'",  # MIT (tomllib before 3.11)
 ]
 
 [project.scripts]

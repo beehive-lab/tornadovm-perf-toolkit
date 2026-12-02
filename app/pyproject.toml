@@ -9,7 +9,7 @@ description = "Desktop application for performance analysis of TornadoVM applica
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "tornado-perf-core",   # Apache-2.0
     "tornadovm-pulse",     # Apache-2.0

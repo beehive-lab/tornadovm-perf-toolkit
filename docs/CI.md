@@ -96,7 +96,7 @@ python3 tools/ci.py
 - Work happens in `.ci/` (ignored by git); nothing is installed for the user.
 - The report is `.ci/report.md` (and `.json`); the exit code is 1 when a stage failed.
 
-Needs Python 3.11+, git, and Java for the `java` stage. For `gpu`: a TornadoVM SDK
+Needs Python 3.10+, git, and Java for the `java` stage. For `gpu`: a TornadoVM SDK
 (`TORNADOVM_HOME` or `tornado` on `PATH`). For the window check of the Linux bundle: WebKitGTK
 (`gir1.2-webkit2-4.1` on Debian/Ubuntu); without it, only the command line is checked. On a minimal
 Linux, Chromium may lack system libraries; the UI tests are then reported as skipped.

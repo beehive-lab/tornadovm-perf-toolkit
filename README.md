@@ -72,7 +72,7 @@ Release builds are attached to GitHub releases:
 - **Linux:** `tornadovm-perf-toolkit-<version>-linux.tar.gz`. Install the system web view first
   (for example `sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1`), then run `./install.sh`.
 
-From source (Python 3.11 or later):
+From source (Python 3.10 or later):
 
 ```bash
 pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core ./app
@@ -130,7 +130,7 @@ CI runs only when asked, since GitHub Actions minutes are limited (macOS counts 
 Pushing starts nothing.
 - **Tests and the license check:** add the label `ci` to a pull request, or remove it and add it
   again for another run. After merging, use **Actions → CI → Run workflow**. CI tests Linux with
-  Python 3.11 and 3.13, and macOS and Windows with 3.13.
+  Python 3.10 and 3.13, and macOS and Windows with 3.13.
 - **Installers** (`.dmg`, `.exe`, Linux bundle, built and self-tested): add the label `installers`
   to a pull request, or use **Actions → Release → Run workflow**.
 - **Release:** a version tag (`v1.2.3`) builds the installers and creates a draft GitHub release.
