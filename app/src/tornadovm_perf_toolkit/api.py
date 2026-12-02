@@ -121,11 +121,18 @@ class Api:
 
     @safe
     def save_settings(self, data: dict) -> dict:
-        self._settings.update({k: v for k, v in data.items() if k != "sessions_path"})
+        old_root, old_dir = self._settings.sessions_path, self._settings.sessions_dir
+        running = list(self._runner.handles)
+        self._settings.update(data)
+        if self._settings.sessions_path != old_root and running:
+            self._settings.update({"sessions_dir": old_dir})
+            raise ValueError("A run is in progress: change the sessions folder after it has finished.")
         self._settings.save(self._settings_file)
-        self._store = SessionStore(self._settings.sessions_path)
+        if self._settings.sessions_path != old_root:
+            # one Runner for the app's lifetime: it knows the runs in progress (cancel, status)
+            self._store = SessionStore(self._settings.sessions_path)
+            self._runner.store = self._store
         self._projects = ProjectStore(self._settings.projects_path)
-        self._runner = Runner(self._store)
         return self.get_system(refresh=True)
 
     # -- dialogs and OS integration -----------------------------------------------------------
@@ -469,8 +476,14 @@ class Api:
         return {"ok": True}
 
     @safe
-    def rerun(self, session_id: str, overrides: dict | None = None) -> dict:
-        session = self._runner.rerun(self._environment(), session_id, overrides or {})
+    def rerun(self, session_id: str, overrides: dict | None = None, trust: bool = False) -> dict:
+        """Re-run a session. One recorded elsewhere returns ``confirm`` (its command) unless
+        ``trust`` is set: the page shows the command and asks first."""
+        from tornado_perf_core.runner import UntrustedRerun
+        try:
+            session = self._runner.rerun(self._environment(), session_id, overrides or {}, trusted=bool(trust))
+        except UntrustedRerun as exc:
+            return {"confirm": exc.preview}
         return {"session": session.id, "kind": session.kind}
 
     # -- projects --------------------------------------------------------------------------------
@@ -595,14 +608,22 @@ class Api:
         if session_id in self._runner.handles:
             raise ValueError("Session is still running")
         session = self._store.get(session_id)
-        for child in session.children:
-            self._store.delete(child)
+        for child in self._store.valid_ids(session.children):
+            try:  # only real runs of this group (session.json lists children; it can be crafted)
+                if self._store.get(child).parent == session.id:
+                    self._store.delete(child)
+            except (OSError, ValueError):
+                continue
         self._store.delete(session_id)
         return {"ok": True}
 
     @safe
     def export_session(self, session_id: str, dest: str) -> dict:
-        return {"path": str(self._store.export_zip(session_id, Path(dest)))}
+        from tornado_perf_core.launch import _jdk_tool
+        notes: list[str] = []
+        path = self._store.export_zip(session_id, Path(dest), jfr_tool=_jdk_tool(self._environment(), "jfr"),
+                                      notes=notes)
+        return {"path": str(path), "notes": notes}
 
     @safe
     def import_into_session(self, path: str, tool: str = "", session_id: str = "") -> dict:

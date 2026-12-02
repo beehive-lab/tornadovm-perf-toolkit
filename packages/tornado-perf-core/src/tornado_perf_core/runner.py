@@ -120,6 +120,33 @@ def build_command(config: RunConfig, target: Target, launcher: list[str], tornad
     return command
 
 
+INJECTING_ENV = {"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",
+                 "JDK_JAVA_OPTIONS", "CLASSPATH", "PYTHONPATH", "PYTHONSTARTUP", "BASH_ENV", "ENV", "PATH"}
+# what a re-run executes, shown before re-running a session recorded elsewhere
+RUN_FIELDS = ("mode", "launcher", "command", "shell", "workload", "ready", "java_file", "jar", "classpath",
+              "main_class", "module", "app_args", "jvm_options", "baseline_args", "working_dir", "env", "jmh_args")
+
+
+class UntrustedRerun(ValueError):
+    """Re-running a session recorded elsewhere needs the user's confirmation."""
+
+    def __init__(self, preview: dict):
+        self.preview = preview
+        super().__init__(f"{preview['session']} was recorded elsewhere ({preview['origin']}). Its command:\n"
+                         + preview["text"] + "\nRe-run it only if you trust it (CLI: --trust).")
+
+
+def rerun_preview(session: "Session") -> dict:
+    """What re-running this session would execute, in words for a confirmation."""
+    cfg = session.config or {}
+    shown = {k: cfg[k] for k in RUN_FIELDS if cfg.get(k) not in (None, "", [], {})}
+    text = "\n".join(f"  {k}: {' '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in shown.items())
+    dropped = sorted(k for k in (cfg.get("env") or {}) if k.upper() in INJECTING_ENV or k.upper().startswith("DYLD_"))
+    if dropped:
+        text += f"\n  (not passed on: {', '.join(dropped)})"
+    return {"session": session.id, "origin": session.origin, "config": shown, "text": text or "  (none)"}
+
+
 @dataclass
 class RunHandle:
     session_id: str
@@ -261,9 +288,19 @@ class Runner:
             return self.store.get(parent.id)
         return parent
 
-    def rerun(self, env: Environment, session_id: str, overrides: dict | None = None, wait: bool = False) -> Session:
-        """Run a session again with the same application, target(s) and tools (optionally changed)."""
+    def rerun(self, env: Environment, session_id: str, overrides: dict | None = None, wait: bool = False,
+              trusted: bool = False) -> Session:
+        """Run a session again with the same application, target(s) and tools (optionally changed).
+
+        A session recorded elsewhere (imported zip, fetched from a server) carries someone
+        else's command line: it is re-run only with ``trusted`` (the user saw
+        :func:`rerun_preview`), and without environment variables that inject code."""
         old = self.store.get(session_id)
+        if old.origin and not trusted:
+            raise UntrustedRerun(rerun_preview(old))
+        if old.origin:
+            old.config = {**old.config, "env": {k: v for k, v in (old.config.get("env") or {}).items()
+                                                if k.upper() not in INJECTING_ENV and not k.upper().startswith("DYLD_")}}
         if old.kind == "trace":
             from .trace import TraceConfig, start_trace
             if old.config.get("collect") is not None and "command" not in old.config:

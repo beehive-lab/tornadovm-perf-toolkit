@@ -507,7 +507,7 @@ def cmd_goals(ctx: Ctx) -> int:
 
 def cmd_rerun(ctx: Ctx) -> int:
     env = discover(ctx.settings)
-    session = Runner(ctx.sessions).rerun(env, ctx.args.session, wait=True)
+    session = Runner(ctx.sessions).rerun(env, ctx.args.session, wait=True, trusted=ctx.args.trust)
     _learn(ctx, [session.id, *session.children])
     data = _session_result(ctx, session)
     ctx.out(data, f"{session.status}: session {session.id}"
@@ -709,6 +709,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("rerun", help="run a session again with the same setup and compare with it")
     p.add_argument("session")
+    p.add_argument("--trust", action="store_true",
+                   help="re-run a session recorded elsewhere (imported zip, fetched from a server); without it "
+                        "its command is shown and nothing runs")
     p.set_defaults(func=cmd_rerun)
 
     p = sub.add_parser("advise", help="optimization findings for a session")
