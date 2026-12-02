@@ -101,3 +101,30 @@ Needs Python 3.11+, git, and Java for the `java` stage. For `gpu`: a TornadoVM S
 (`gir1.2-webkit2-4.1` on Debian/Ubuntu); without it, only the command line is checked. On a minimal
 Linux, Chromium may lack system libraries; the UI tests are then reported as skipped.
 
+
+### The toolkit's own CI on a self-hosted runner
+
+`.github/workflows/ci.yml` runs `tools/ci.py` on a self-hosted Linux x86 runner (labels
+`self-hosted, linux, x64`; ours is called *thunder*), so it uses no Actions minutes. It starts
+only when asked: **Actions → CI → Run workflow**, or the label `ci` on a pull request. The report
+appears on the run's summary page. Ticking *hosted* (or the label `ci-hosted`) also runs the
+billed jobs on GitHub's macOS and Windows machines.
+
+Setting up a runner, in its folder after `config.sh`:
+
+```bash
+sudo ./svc.sh install $USER
+sudo ./svc.sh start
+```
+
+The service does not read your shell profile. For the GPU stage, put what TornadoVM needs in the
+runner folder's `.env` file (one `NAME=value` per line), then `sudo ./svc.sh stop && sudo ./svc.sh start`:
+
+```
+TORNADOVM_HOME=/path/to/tornadovm/bin/sdk
+JAVA_HOME=/path/to/jdk
+PATH=/path/to/tornadovm/bin/sdk/bin:/path/to/jdk/bin:/usr/local/bin:/usr/bin:/bin
+```
+
+The UI tests need Chromium's system libraries; if they fail with a missing `.so`, run once on the
+machine: `sudo npx playwright install-deps chromium` (or `python3 -m playwright install-deps chromium`).
