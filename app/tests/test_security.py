@@ -42,7 +42,7 @@ def test_a_crafted_child_cannot_delete_the_data_folder(store, tmp_path):
     from tornadovm_perf_toolkit.api import Api  # the app's delete
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps({"sessions_dir": str(store.root)}))
-    assert Api(settings).delete_session(s.id) == {"ok": True}
+    assert Api(settings).delete_session(s.id)["ok"] is True
     assert (store.root.parent / "projects.json").exists()
     assert store.path(keep.id).exists()  # listed as a child, but not one of its runs
     assert not store.path(s.id).exists()

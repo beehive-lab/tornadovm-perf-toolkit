@@ -1058,13 +1058,59 @@ async function viewSessions(arg) {
       : s.kind === "import" ? "Imported" : s.kind === "comparison" || s.kind === "sweep" ? "Comparisons and sweeps" : "Java code");
   const groups = new Map();
   items.forEach((s) => { const g = groupOf(s); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); });
+  // Clean up: tick sessions (or pick failed / old ones), then delete them together
+  const cleaning = state.cleaning === true;
+  const picked = state.cleanPicked || (state.cleanPicked = new Set());
+  [...picked].forEach((id) => { if (!items.some((s) => s.id === id)) picked.delete(id); });
+  const countLabel = el("span", { class: "small muted" });
+  const deleteBtn = el("button", { class: "btn danger", onclick: () => confirmDelete([...picked]) }, "Delete selected");
+  function updateBar() {
+    countLabel.textContent = picked.size ? `${picked.size} selected` : "Nothing selected";
+    deleteBtn.disabled = !picked.size;
+  }
+  async function pickBy(rule) {
+    const r = await call("cleanup_plan", [], rule === "failed", rule === "old" ? 30 : null);
+    const top = new Set(items.map((s) => s.id));
+    r.delete.filter((d) => top.has(d.id)).forEach((d) => picked.add(d.id));
+    if (r.keep.length) toast(`Not ticked: ${r.keep.map((k) => `${k.name} (${k.reason})`).join("; ")}`, "info");
+    rerender();
+  }
+  async function confirmDelete(ids) {
+    if (!ids.length) return;
+    const r = await call("cleanup_plan", ids);
+    const baselinesGoing = r.delete.filter((d) => d.baseline).length;
+    const extra = r.delete.length - ids.length;
+    const msg = `Delete ${r.delete.length} session${r.delete.length === 1 ? "" : "s"} (${r.size}) and their files?`
+      + (extra > 0 ? `\n${extra} of them are runs inside the comparisons or sweeps you chose.` : "")
+      + (baselinesGoing ? `\n${baselinesGoing} of them ${baselinesGoing === 1 ? "is a baseline" : "are baselines"}: later runs will be compared with the previous run instead.` : "")
+      + "\nThis cannot be undone.";
+    if (!confirm(msg)) return;
+    const done = await call("delete_sessions", ids);
+    picked.clear(); state.cleaning = false;
+    if (ids.includes(state.selectedSession)) state.selectedSession = null;
+    toast(`Deleted ${done.count} session${done.count === 1 ? "" : "s"} (${done.size}).`, "info");
+    go("sessions", projectFilter ? { project: projectFilter } : undefined);
+  }
+  function rerender() { viewSessions(arg); }
+  const cleanBar = cleaning ? el("div", { class: "card clean-bar row", style: "justify-content:space-between" },
+    el("div", { class: "row" }, el("strong", {}, "Clean up"),
+      el("span", { class: "small muted" }, "Tick:"),
+      el("button", { class: "btn small", onclick: () => pickBy("failed") }, "Failed and cancelled"),
+      el("button", { class: "btn small", onclick: () => pickBy("old") }, "Older than 30 days"),
+      el("button", { class: "btn small", onclick: () => { items.forEach((s) => picked.add(s.id)); rerender(); } }, "All"),
+      el("button", { class: "btn small", onclick: () => { picked.clear(); rerender(); } }, "None")),
+    el("div", { class: "row" }, countLabel, deleteBtn,
+      el("button", { class: "btn", onclick: () => { state.cleaning = false; picked.clear(); rerender(); } }, "Done"))) : null;
   const listBox = el("div", { class: "card", style: "padding:0" }, items.length ? [...groups.entries()].map(([g, list]) =>
     el("details", { class: "session-group", open: true }, el("summary", {}, g, el("span", { class: "small muted" }, ` ${list.length}`)),
       list.map((s) => el("div", { class: "list-item", "data-id": s.id, onclick: () => showSession(s.id, detail) },
-        el("div", {}, el("div", {}, s.name, s.is_baseline ? el("span", { class: "badge b-ready baseline-mark", title: "Later runs are compared with this one" }, "baseline") : null),
+        cleaning ? el("input", { type: "checkbox", class: "pick", "data-id": s.id, checked: picked.has(s.id),
+          onclick: (e) => { e.stopPropagation(); e.target.checked ? picked.add(s.id) : picked.delete(s.id); updateBar(); } }) : null,
+        el("div", { style: "flex:1" }, el("div", {}, s.name, s.is_baseline ? el("span", { class: "badge b-ready baseline-mark", title: "Later runs are compared with this one" }, "baseline") : null),
           el("div", { class: "small muted" }, `${fmtDate(s.created)} · ${s.kind}${s.target ? " · " + s.target : ""}`)),
         badge(s.status)))))
     : el("div", { class: "empty" }, "No sessions yet. Start one with New profile or import a file."));
+  updateBar();
   main().replaceChildren(
     el("div", { class: "row", style: "justify-content:space-between" },
       el("div", {}, el("h1", {}, projectFilter ? "Project history" : "Sessions"),
@@ -1075,7 +1121,10 @@ async function viewSessions(arg) {
           const p = await call("choose_path", "file");
           if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); }
         } }, "Import file…"),
-        el("button", { class: "btn", onclick: () => remoteDialog(detail) }, "Fetch from server…"))),
+        el("button", { class: "btn", onclick: () => remoteDialog(detail) }, "Fetch from server…"),
+        items.length && !cleaning ? el("button", { class: "btn", title: "Delete several sessions at once",
+          onclick: () => { state.cleaning = true; rerender(); } }, "Clean up…") : null)),
+    cleanBar,
     el("div", { class: "split" }, listBox, detail));
   const first = selected || state.selectedSession || (items[0] && items[0].id);
   if (first) showSession(first, detail);
