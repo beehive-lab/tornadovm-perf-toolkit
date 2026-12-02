@@ -44,6 +44,40 @@ function binIcon() {
   return svg;
 }
 
+// The app's own confirmation dialog. The browser's confirm() is drawn by the operating system with
+// the icon of the program running the page (Python's when started from source), outside the theme.
+// Resolves true (OK) or false (Cancel, Escape, a click outside). Cancel has the focus for a
+// destructive action, so Enter does not delete by accident.
+function askConfirm(message, { ok = "OK", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const before = document.activeElement;
+    const okBtn = el("button", { class: `btn ${danger ? "danger-solid" : "primary"}`, "data-answer": "ok" }, ok);
+    const cancelBtn = el("button", { class: "btn", "data-answer": "cancel" }, "Cancel");
+    const box = el("div", { class: "modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "modal-msg" },
+      el("p", { id: "modal-msg", class: "modal-msg" }, message), el("div", { class: "modal-actions" }, cancelBtn, okBtn));
+    const overlay = el("div", { class: "modal-overlay" }, box);
+    const finish = (answer) => {
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      if (before && before.focus) before.focus();
+      resolve(answer);
+    };
+    function onKey(e) {
+      if (e.key === "Escape") { e.preventDefault(); finish(false); }
+      else if (e.key === "Tab") {  // keep the focus inside the dialog
+        e.preventDefault();
+        (document.activeElement === okBtn ? cancelBtn : okBtn).focus();
+      }
+    }
+    okBtn.addEventListener("click", () => finish(true));
+    cancelBtn.addEventListener("click", () => finish(false));
+    overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) finish(false); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(overlay);
+    (danger ? cancelBtn : okBtn).focus();
+  });
+}
+
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -90,7 +124,7 @@ async function rerunSession(id, overrides) {
   let r = await call("rerun", id, overrides || {});
   if (r.confirm) {
     const c = r.confirm;
-    if (!confirm(`This session was recorded elsewhere (${c.origin}). Re-running it runs this on your machine:\n\n${c.text}\n\nRun it?`)) return null;
+    if (!(await askConfirm(`This session was recorded elsewhere (${c.origin}). Re-running it runs this on your machine:\n\n${c.text}\n\nRun it?`, { ok: "Run it" }))) return null;
     r = await call("rerun", id, overrides || {}, true);
   }
   return r;
@@ -619,7 +653,7 @@ async function buildCode(root, ctx) {
   void createFrom;
   const savedRow = el("div", { class: "with-btn" }, pick,
     project ? el("button", { class: "btn", onclick: () => go("sessions", { project: project.id }) }, "History") : null,
-    project ? el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this project? Its sessions are kept.")) {
+    project ? el("button", { class: "btn danger", onclick: async () => { if (await askConfirm("Delete this project? Its sessions are kept.", { ok: "Delete", danger: true })) {
       await call("delete_project", project.id); state.projectId = ""; state.runConfig = null; rerender(); } } }, "Delete") : null);
 
   // Program: the one required field. A .java/.class file, a JAR, or a folder (Maven/Gradle project
@@ -1096,7 +1130,7 @@ async function viewSessions(arg) {
       + (extra > 0 ? `\n${extra} of them are runs inside the comparisons or sweeps you chose.` : "")
       + (baselinesGoing ? `\n${baselinesGoing} of them ${baselinesGoing === 1 ? "is a baseline" : "are baselines"}: later runs will be compared with the previous run instead.` : "")
       + "\nThis cannot be undone.";
-    if (!confirm(msg)) return;
+    if (!(await askConfirm(msg, { ok: "Delete", danger: true }))) return;
     const done = await call("delete_sessions", ids);
     picked.clear(); state.cleaning = false;
     if (ids.includes(state.selectedSession)) state.selectedSession = null;
@@ -1182,7 +1216,7 @@ async function showSession(id, container) {
           if (p.path) { const r = await call("export_session", id, p.path); toast(`Exported to ${r.path}. Environment variable values were left out.${(r.notes || []).length ? " " + r.notes.join(" ") : ""}`, "info"); } } }, "Export…"),
         el("button", { class: "btn", onclick: async () => { const p = await call("choose_path", "save");
           if (p.path) { const r = await call("save_report", id, p.path); toast(`Report saved to ${r.path}`, "info"); } } }, "Save HTML report…"),
-        el("button", { class: "btn danger", onclick: async () => { if (confirm("Delete this session and its files?")) {
+        el("button", { class: "btn danger", onclick: async () => { if (await askConfirm("Delete this session and its files?\nThis cannot be undone.", { ok: "Delete", danger: true })) {
           await call("delete_session", id); state.selectedSession = null; go("sessions"); } } }, "Delete"))) },
   ];
   if (sum["tornado-profiler"] && sum["tornado-profiler"].metrics) sections.push({ label: "TornadoVM", render: () => el("div", {},
