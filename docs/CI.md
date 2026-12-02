@@ -73,3 +73,31 @@ session (with its child runs) into your local sessions folder. `remote HOST list
 server's sessions, and `remote HOST fetch SESSION` copies one. Set `remote_command` in the
 settings if `tornado-perf` is not on the server's PATH (for example
 `~/.local/bin/tornado-perf`).
+
+## Local CI on your own machines (`tools/ci.py`)
+
+GitHub Actions is optional. `tools/ci.py` runs the same checks on any machine, with a report,
+without any external service:
+
+```bash
+python3 tools/ci.py
+```
+
+| Stage | What it checks |
+|---|---|
+| `env` | OS, CPU, Python, Java, NVIDIA GPU (`nvidia-smi`), TornadoVM and its devices |
+| `licenses` | a clean environment with only the toolkit: everything bundled is permissively licensed |
+| `tests` | the full test suite, including the UI tests in Chromium (Playwright, installed without sudo) |
+| `bundle` | Linux: the bundle (wheels + `install.sh`) installed into a temporary HOME, then `tornado-perf system` and `--self-test`; macOS/Windows: the PyInstaller app and `--self-test` |
+| `java` | 1 · Java profiling of a plain Java program: expects *Candidate for TornadoVM* |
+| `gpu` | 2 · TornadoVM profiling on the machine's first TornadoVM device (MatMul example): goals quick, kernels and breakdown with profiler data, and an energy comparison; skipped without TornadoVM |
+
+- `--stages tests,gpu` runs only some stages; `env` always runs.
+- Work happens in `.ci/` (ignored by git); nothing is installed for the user.
+- The report is `.ci/report.md` (and `.json`); the exit code is 1 when a stage failed.
+
+Needs Python 3.11+, git, and Java for the `java` stage. For `gpu`: a TornadoVM SDK
+(`TORNADOVM_HOME` or `tornado` on `PATH`). For the window check of the Linux bundle: WebKitGTK
+(`gir1.2-webkit2-4.1` on Debian/Ubuntu); without it, only the command line is checked. On a minimal
+Linux, Chromium may lack system libraries; the UI tests are then reported as skipped.
+
