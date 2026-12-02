@@ -191,13 +191,25 @@ def java_major(java: str) -> int:
     return int(match.group(2) or 0) if major == 1 else major  # "1.8.0" -> 8
 
 
+MIN_TORNADO_JAVA = 21  # TornadoVM runs on JDK 21 and later
+
+
 def runtime_java(config, env) -> str:
     """The java executable that will run the program: the JDK of the toolkit for plain java and
     'java + TornadoVM flags', the one the tornado launcher starts otherwise."""
     if config.launcher in ("plain", "java") or env is None or not env.tornado.launcher:
         return getattr(env.jdk, "java", "") if env is not None else ""
-    tokens = _printed_command(tuple(env.tornado.launcher), env.tornado.sdk or "", os.environ.get("JAVA_HOME", ""))
-    return tokens[0] if tokens and _is_java(tokens[0]) else ""
+    java_home = os.environ.get("JAVA_HOME", "")
+    tokens = _printed_command(tuple(env.tornado.launcher), env.tornado.sdk or "", java_home)
+    printed = tokens[0] if tokens and _is_java(tokens[0]) else ""
+    # The launcher may print a bare "java" (or no java at all): it starts $JAVA_HOME/bin/java,
+    # else the java on PATH. Resolve it to a file, or the classes get compiled for the wrong Java.
+    candidates = [printed] if printed and os.path.isabs(printed) else []
+    if java_home:
+        candidates += [os.path.join(java_home, "bin", "java"), os.path.join(java_home, "bin", "java.exe")]
+    import shutil
+    candidates.append(shutil.which(printed or "java") or "")
+    return next((c for c in candidates if c and os.path.isfile(c)), "")
 
 
 def prepare_java_file(config, env):
@@ -250,9 +262,12 @@ def prepare_java_file(config, env):
     # Compile for the Java that will run it: e.g. javac 27 (Settings) but the tornado launcher's JDK 25.
     compiler, runtime = java_major(javac), java_major(runtime_java(config, env))
     release = ["--release", str(runtime)] if runtime and compiler and runtime < compiler else []
+    if compiler and not runtime:
+        # Unknown runtime: compiling for the newest Java would fail to load on an older one.
+        release = ["--release", str(min(compiler, MIN_TORNADO_JAVA if config.launcher != "plain" else compiler))]
     stamp = build / ".compiled"
     # recompile when the sources, the classpath, the JDK (e.g. changed in Settings) or the target change
-    key = "\n".join([os.pathsep.join(compile_cp), javac, str(compiler), " ".join(release)])
+    key = "\n".join([os.pathsep.join(compile_cp), javac, str(compiler), str(runtime), " ".join(release)])
     newest = max(p.stat().st_mtime for p in sources)
     if not (stamp.is_file() and stamp.stat().st_mtime >= newest and stamp.read_text(encoding="utf-8") == key):
         build.mkdir(parents=True, exist_ok=True)

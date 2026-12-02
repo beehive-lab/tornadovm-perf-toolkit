@@ -32,6 +32,18 @@ const main = () => document.getElementById("main");
 
 // ---------- helpers ---------------------------------------------------------------------------
 
+// A small bin (trash) icon, drawn with the text colour so it follows the theme.
+function binIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: "16", height: "16", fill: "none",
+    stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  for (const d of ["M3 6h18", "M8 6V4h8v2", "M6 6l1 14h10l1-14", "M10 11v6", "M14 11v6"]) {
+    const path = document.createElementNS(ns, "path"); path.setAttribute("d", d); svg.append(path);
+  }
+  return svg;
+}
+
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -1108,7 +1120,9 @@ async function viewSessions(arg) {
           onclick: (e) => { e.stopPropagation(); e.target.checked ? picked.add(s.id) : picked.delete(s.id); updateBar(); } }) : null,
         el("div", { style: "flex:1" }, el("div", {}, s.name, s.is_baseline ? el("span", { class: "badge b-ready baseline-mark", title: "Later runs are compared with this one" }, "baseline") : null),
           el("div", { class: "small muted" }, `${fmtDate(s.created)} · ${s.kind}${s.target ? " · " + s.target : ""}`)),
-        badge(s.status)))))
+        badge(s.status),
+        el("button", { class: "bin", title: `Delete ${s.name}`, "aria-label": `Delete session ${s.name}`, "data-id": s.id,
+          onclick: (e) => { e.stopPropagation(); confirmDelete([s.id]); } }, binIcon())))))
     : el("div", { class: "empty" }, "No sessions yet. Start one with New profile or import a file."));
   updateBar();
   main().replaceChildren(
@@ -1122,8 +1136,8 @@ async function viewSessions(arg) {
           if (p.path) { const r = await call("import_into_session", p.path); go("sessions", r.session); }
         } }, "Import file…"),
         el("button", { class: "btn", onclick: () => remoteDialog(detail) }, "Fetch from server…"),
-        items.length && !cleaning ? el("button", { class: "btn", title: "Delete several sessions at once",
-          onclick: () => { state.cleaning = true; rerender(); } }, "Clean up…") : null)),
+        items.length && !cleaning ? el("button", { class: "btn icon-btn", title: "Clean up: delete several sessions at once",
+          "aria-label": "Clean up…", onclick: () => { state.cleaning = true; rerender(); } }, binIcon()) : null)),
     cleanBar,
     el("div", { class: "split" }, listBox, detail));
   const first = selected || state.selectedSession || (items[0] && items[0].id);

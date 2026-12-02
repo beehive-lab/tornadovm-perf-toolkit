@@ -511,3 +511,26 @@ def test_clean_up_sessions(page, api):
     assert [s.id for s in store.list()] == [keep.id]
     assert page.locator(".list-item", has_text="broken one").count() == 0
     assert not page.errors
+
+
+def test_bin_next_to_each_session(page, api):
+    from tornado_perf_core.sessions import COMPLETED
+    store = api._store
+    keep, drop = store.create("keep me", status=COMPLETED), store.create("drop me", status=COMPLETED)
+    page.get_by_text(HOME).wait_for()
+    page.evaluate("go('sessions')")
+    page.locator(".list-item", has_text="drop me").wait_for()
+    assert page.locator(".list-item .bin").count() == 2
+    with page.expect_event("dialog") as asked:  # changed my mind: nothing happens
+        page.get_by_role("button", name="Delete session drop me").click()
+    asked.value.dismiss()
+    page.wait_for_timeout(300)
+    assert store.path(drop.id).exists()
+    with page.expect_event("dialog") as asked:
+        page.get_by_role("button", name="Delete session drop me").click()
+    assert "Delete 1 session" in asked.value.message
+    asked.value.accept()
+    page.get_by_text("Deleted 1 session").wait_for()
+    assert [s.id for s in store.list()] == [keep.id]
+    assert page.locator(".list-item", has_text="drop me").count() == 0
+    assert not page.errors
