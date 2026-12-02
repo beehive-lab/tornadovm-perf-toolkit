@@ -39,6 +39,7 @@ public final class ToolkitApp extends Application {
     private Bridge bridge;
     private WebView view;
     private Stage stage;
+    private boolean verbose;
 
     public static void main(String[] args) { launch(args); }
 
@@ -62,13 +63,42 @@ public final class ToolkitApp extends Application {
     public void start(Stage stage) {
         this.stage = stage;
         String settings = option("--settings");
+        verbose = has("--verbose");
         Api api = new Api(settings == null ? null : Path.of(settings), new FxDesktop());
         view = new WebView();
         WebEngine engine = view.getEngine();
         engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());  // localStorage (theme)
         engine.setOnAlert(e -> System.err.println(e.getData()));  // also script errors, see REPORT_ERRORS
         bridge = new Bridge(engine, api);
+        engine.setOnError(e -> {
+            System.err.println("[tornado-perf] WebView error: " + e.getEventType() + ": " + e.getMessage()
+                    + (e.getException() != null ? " (" + e.getException() + ")" : ""));
+            // the data folder (only the theme choice) is locked by another window, or not usable:
+            // use a fresh one for this window, so the page still loads
+            if (e.getEventType() != javafx.scene.web.WebErrorEvent.ANY) {
+                try {
+                    java.io.File fresh = java.nio.file.Files.createTempDirectory("tornado-perf-webview-").toFile();
+                    fresh.deleteOnExit();
+                    engine.setUserDataDirectory(fresh);
+                    System.err.println("[tornado-perf] Using " + fresh + " for this window's WebView data.");
+                } catch (IOException | RuntimeException ex) {
+                    System.err.println("[tornado-perf] No other WebView data folder: " + ex);
+                }
+            }
+        });
+        engine.getLoadWorker().exceptionProperty().addListener((obs, old, ex) -> {
+            if (ex != null) System.err.println("[tornado-perf] Loading failed: " + ex);
+        });
+        Timeline watchdog = new Timeline(new KeyFrame(Duration.seconds(15), e -> {
+            if (engine.getLoadWorker().getState() != Worker.State.SUCCEEDED) {
+                System.err.println("[tornado-perf] The page has not loaded after 15 s: state "
+                        + engine.getLoadWorker().getState() + ", " + engine.getLoadWorker().getWorkDone() + " of "
+                        + engine.getLoadWorker().getTotalWork() + ", location " + engine.getLocation());
+            }
+        }));
+        watchdog.play();
         engine.getLoadWorker().stateProperty().addListener((obs, old, state) -> {
+            if (verbose) System.err.println("[tornado-perf] page: " + state + " " + engine.getLocation());
             if (state == Worker.State.SUCCEEDED) {
                 JSObject window = (JSObject) engine.executeScript("window");
                 window.setMember("javaBridge", bridge);
@@ -79,6 +109,10 @@ public final class ToolkitApp extends Application {
                             + engine.getUserAgent());
                 }
                 engine.executeScript(Bridge.SHIM);
+                Object nav = engine.executeScript("document.querySelectorAll('#nav button').length");
+                System.err.println("[tornado-perf] Page loaded: " + nav + " navigation buttons, " + engine.executeScript(
+                        "document.body ? document.body.innerText.length : -1") + " characters of text, window "
+                        + (int) view.getWidth() + "x" + (int) view.getHeight());
                 afterLoad(engine);
             } else if (state == Worker.State.FAILED) {
                 System.err.println("[tornado-perf] The page did not load from " + engine.getLocation() + ": "
