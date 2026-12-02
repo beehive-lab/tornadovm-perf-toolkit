@@ -194,3 +194,20 @@ def test_runtime_java_when_the_launcher_prints_no_path(env, monkeypatch, tmp_pat
     assert java == str(fake)
     if sys.platform != "win32":
         assert launch.java_major(java) == 25
+
+
+def test_compiled_for_the_older_of_the_launcher_and_the_jdk(source, env, monkeypatch):
+    """With a space in a path the run switches from the tornado launcher to java + TornadoVM's
+    flags, so the classes must load on both Javas: e.g. JDK 27 in Settings, TornadoVM on 25."""
+    from tornado_perf_core import launch
+    javac = launch._jdk_tool(env, "javac")
+    real_major = launch.java_major(javac)
+    monkeypatch.setattr(launch, "runtime_java", lambda config, e: "/fake/tornado-java")
+    monkeypatch.setattr(launch, "java_major",
+                        lambda exe: {"/fake/tornado-java": real_major, javac: real_major}.get(exe, real_major - 1))
+    calls = []
+    real_run = launch.run
+    monkeypatch.setattr(launch, "run", lambda cmd, **kw: (calls.append(list(map(str, cmd))), real_run(cmd, **kw))[1])
+    prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="tornado"), env)
+    compile_cmd = next(c for c in calls if "-d" in c)
+    assert compile_cmd[1:3] == ["--release", str(real_major - 1)]
