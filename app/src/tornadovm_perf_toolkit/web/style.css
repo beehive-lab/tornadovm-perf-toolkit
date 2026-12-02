@@ -189,3 +189,8 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .stage-card ul { margin: 4px 0; padding-left: 18px; }
 .stage-card:hover, .stage-card:focus-visible { border-color: var(--accent); outline: none; }
 .recording-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Sessions: clean up */
+.clean-bar { margin: 0 0 12px; padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+.clean-bar .row { gap: 8px; flex-wrap: wrap; align-items: center; }
+.list-item .pick { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }

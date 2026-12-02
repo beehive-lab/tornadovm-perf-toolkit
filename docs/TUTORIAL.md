@@ -273,6 +273,12 @@ imports; comparisons and sweeps group their runs. A **baseline** tag marks pinne
 `.jfr`, `.nsys-rep`, `.rgp`, collapsed stacks, JMH JSON, session `.zip`) · **Fetch from server…**
 (list and copy sessions from a GPU server over SSH).
 
+**Clean up…** deletes several sessions at once: tick them, or tick **Failed and cancelled** or
+**Older than 30 days**, then **Delete selected**. The confirmation says how many sessions and how
+much disk space go. The quick picks leave pinned baselines, running sessions and runs inside a
+comparison or sweep you keep unticked; a session you tick yourself is deleted (a baseline is then
+cleared, and a comparison or sweep goes with its runs).
+
 Session tabs:
 
 | Tab | Content |
@@ -362,6 +368,7 @@ Global options: `--json` (one JSON document, see [CLI_CONTRACT.md](CLI_CONTRACT.
 | `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [run options] [-- APP]` | CI regression check; without `--baseline` it uses the pinned baseline |
 | `remote HOST run\|compare\|sweep\|attach\|trace … ` · `remote HOST list` · `remote HOST fetch SESSION` | capture on a GPU server over SSH |
 | `import FILE [--tool T]` · `sessions [--project ID]` | import, list |
+| `sessions delete [ID]… [--failed] [--older-than 30d\|12h\|2w] [--dry-run] [--yes]` | delete sessions (asks first; rules keep baselines and running sessions) |
 | `validate [--out DIR] [--include-unsupported] [run options] [-- APP]` | check every tool/target combination on this machine |
 
 **Run options** (run, compare, sweep, gate, validate):

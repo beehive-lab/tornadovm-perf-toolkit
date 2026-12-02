@@ -35,6 +35,7 @@ exit code 1.
 | `diff BEFORE AFTER\|latest [--fail-above F]` | `diff`; exit code 2 when wall time grew by more than `F` (a fraction) |
 | `import FILE [--tool T]` | `session`, `advice` |
 | `sessions [--project ID]` | `folder`, `sessions` |
+| `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |
 | `validate [--out DIR]` | `report`, `files` |
 
 `--goal` and `--tool`/`--source` are alternatives: tools win when both are given. A goal that needs
