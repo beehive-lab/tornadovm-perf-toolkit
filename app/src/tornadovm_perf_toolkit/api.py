@@ -528,30 +528,24 @@ class Api:
 
     @safe
     def create_example_project(self) -> dict:
-        """Copy MatMul.java to the user's data folder, try to compile it, and create a project for it."""
-        import shutil
+        """Copy MatMul.java to the user's data folder and create a project that runs it. The file is
+        compiled before each run for the Java that runs it (TornadoVM's JDK can be older than the
+        one in Settings) and recompiled only when something changed; it is tried once here."""
         from importlib import resources
+        from tornado_perf_core.launch import prepare_java_file
         env = self._environment()
         dest = self._settings.projects_path.parent / "examples" / "matmul"
-        (dest / "classes").mkdir(parents=True, exist_ok=True)
+        dest.mkdir(parents=True, exist_ok=True)
         src = dest / "MatMul.java"
         src.write_bytes(resources.files(__package__).joinpath("examples/MatMul.java").read_bytes())
-        notes = []
-        api_jars = []
-        if env.tornado.sdk:
-            api_jars = sorted(Path(env.tornado.sdk).rglob("tornado-api*.jar"))
-        javac = shutil.which("javac", path=str(Path(env.jdk.home) / "bin")) if env.jdk.home else shutil.which("javac")
-        compile_cmd = ["javac", "-cp", str(api_jars[0]) if api_jars else "<TornadoVM>/tornado-api.jar",
-                       "-d", str(dest / "classes"), str(src)]
-        if javac and api_jars:
-            from tornado_perf_core.env.command import run
-            res = run([javac, *compile_cmd[1:]], timeout=180)
-            notes.append("Compiled MatMul.java." if res.ok else "Compilation failed: " + res.output[-400:])
-        else:
-            notes.append("Compile it before running: " + " ".join(compile_cmd))
-        cfg = RunConfig(name="MatMul example", classpath=str(dest / "classes"), main_class="MatMul",
+        cfg = RunConfig(name="MatMul example", mode="file", java_file=str(src),
                         app_args=["1024", "20"], device_tasks=["s0.t0"], baseline_args=["--sequential"],
                         repetitions=3, warmup_runs=1, working_dir=str(dest))
+        try:
+            prepare_java_file(cfg, env)
+            notes = ["MatMul.java compiles; it is compiled for the Java that runs it before each run."]
+        except ValueError as exc:
+            notes = [f"MatMul.java does not compile yet: {exc}"]
         from dataclasses import asdict
         project = Project(id="", name="MatMul example", source="manual", folder=str(dest), config=asdict(cfg),
                           main_classes=["MatMul"], known_tasks=["s0.t0"], notes=notes)
