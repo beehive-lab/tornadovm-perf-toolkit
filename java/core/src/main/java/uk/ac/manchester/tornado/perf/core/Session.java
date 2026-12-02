@@ -73,6 +73,15 @@ public final class Session {
         return out;
     }
 
+    /** Coefficient of variation of the measured wall times (null for fewer than 2). */
+    public Double wallTimeCv() {
+        List<Double> t = wallTimes();
+        if (t.size() < 2) return null;
+        double mean = t.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        double var = t.stream().mapToDouble(x -> (x - mean) * (x - mean)).sum() / (t.size() - 1);
+        return mean > 0 ? Math.sqrt(var) / mean : null;
+    }
+
     /** Median wall time of the reference pass, or null. */
     public Double wallTime() {
         List<Double> t = new ArrayList<>(wallTimes());
