@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.app;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import uk.ac.manchester.tornado.perf.core.Baselines;
+import uk.ac.manchester.tornado.perf.core.Cleanup;
+import uk.ac.manchester.tornado.perf.core.Environment;
+import uk.ac.manchester.tornado.perf.core.Json;
+import uk.ac.manchester.tornado.perf.core.Session;
+import uk.ac.manchester.tornado.perf.core.SessionStore;
+import uk.ac.manchester.tornado.perf.core.Settings;
+import uk.ac.manchester.tornado.perf.core.Tools;
+
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * The bridge API: the same method names, arguments and JSON results as the Python edition's
+ * api.py, so app.js works with either. Methods not ported yet answer with an error the page
+ * shows as a message.
+ */
+public final class Api {
+    /** Native dialogs and opening files; JavaFX in the app, stand-ins in tests. */
+    public interface Desktop {
+        String choosePath(String kind, String title);
+
+        void open(Path path);
+    }
+
+    @FunctionalInterface
+    interface Method {
+        Object call(JsonNode args) throws Exception;
+    }
+
+    private final Path settingsFile;
+    private final Settings settings;
+    private volatile SessionStore store;
+    private volatile Environment env;
+    private final Desktop desktop;
+    private final Map<String, Method> methods = new LinkedHashMap<>();
+    private final Set<String> running = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public Api(Path settingsFile, Desktop desktop) {
+        this.settingsFile = settingsFile;
+        this.settings = Settings.load(settingsFile);
+        this.store = new SessionStore(settings.sessionsPath());
+        this.desktop = desktop;
+        Summaries.register();
+        register();
+    }
+
+    public SessionStore store() { return store; }
+
+    public Set<String> ported() { return methods.keySet(); }
+
+    /** Run a bridge method; errors become {"error": message}, as in the Python edition. */
+    public JsonNode invoke(String name, JsonNode args) {
+        Method m = methods.get(name);
+        if (m == null) return error("'" + name + "' is not in the Java edition yet.");
+        try {
+            Object out = m.call(args == null || !args.isArray() ? Json.array() : args);
+            return out instanceof JsonNode n ? n : Json.MAPPER.valueToTree(out);
+        } catch (Exception e) {
+            e.printStackTrace();
+            String msg = e.getMessage();
+            return error(msg == null || msg.isBlank() ? e.getClass().getSimpleName() : msg);
+        }
+    }
+
+    static ObjectNode error(String message) {
+        ObjectNode o = Json.object();
+        o.put("error", message);
+        return o;
+    }
+
+    static ObjectNode ok() {
+        ObjectNode o = Json.object();
+        o.put("ok", true);
+        return o;
+    }
+
+    private static String arg(JsonNode args, int i, String fallback) {
+        JsonNode n = args.get(i);
+        return n == null || n.isNull() ? fallback : n.asText(fallback);
+    }
+
+    private static boolean flag(JsonNode args, int i) {
+        JsonNode n = args.get(i);
+        return n != null && (n.asBoolean(false) || "true".equals(n.asText()));
+    }
+
+    private static List<String> list(JsonNode args, int i) { return Json.strings(args.get(i)); }
+
+    synchronized Environment environment(boolean refresh) {
+        if (env == null || refresh) env = Environment.discover(settings);
+        return env;
+    }
+
+    private void register() {
+        // -- system and settings ------------------------------------------------------------------
+        methods.put("get_system", a -> {
+            Environment e = environment(flag(a, 0));
+            ObjectNode o = Json.object();
+            o.set("environment", e.toJson());
+            o.set("tools", e.availability());
+            ObjectNode names = o.putObject("tool_names");
+            Tools.names().forEach(names::put);
+            o.putObject("manual");
+            return o;
+        });
+        methods.put("get_settings", a -> {
+            ObjectNode o = Json.object();
+            o.set("settings", settings.toJson());
+            ArrayNode tools = o.putArray("tools");
+            Tools.names().forEach((id, name) -> { if (!Tools.BUILTIN.containsKey(id)) tools.addObject().put("id", id).put("name", name); });
+            return o;
+        });
+        methods.put("save_settings", a -> {
+            Path oldRoot = settings.sessionsPath();
+            String oldDir = settings.sessionsDir;
+            settings.update(a.get(0));
+            if (!settings.sessionsPath().equals(oldRoot) && !running.isEmpty()) {
+                settings.sessionsDir = oldDir;
+                throw new IllegalArgumentException("A run is in progress: change the sessions folder after it has finished.");
+            }
+            settings.save(settingsFile);
+            if (!settings.sessionsPath().equals(oldRoot)) store = new SessionStore(settings.sessionsPath());
+            return methods.get("get_system").call(Json.array().add(true));
+        });
+        methods.put("choose_path", a -> {
+            ObjectNode o = Json.object();
+            o.put("path", desktop == null ? "" : desktop.choosePath(arg(a, 0, "file"), arg(a, 1, "")));
+            return o;
+        });
+        methods.put("open_path", a -> {
+            desktop.open(Path.of(arg(a, 0, "")));
+            return ok();
+        });
+        methods.put("examples", a -> {
+            Path ex = WebAssets.examples();
+            ObjectNode o = Json.object();
+            o.put("profile", ex.resolve("sample-profile.json").toString()).put("bytecodes", ex.resolve("sample-bytecodes.log").toString())
+                    .put("matmul", ex.resolve("MatMul.java").toString());
+            return o;
+        });
+
+        // -- sessions -----------------------------------------------------------------------------
+        methods.put("list_sessions", a -> {
+            ObjectNode o = Json.object();
+            ArrayNode out = o.putArray("sessions");
+            for (Session s : store.list()) {
+                ObjectNode r = out.addObject();
+                r.put("id", s.id()).put("name", s.name()).put("kind", s.kind()).put("status", s.status())
+                        .put("created", s.created()).put("target", Json.text(s.target(), "label"));
+                r.set("tools", Json.toArray(s.tools()));
+                r.put("parent", s.parent()).put("project", s.project()).put("is_baseline", Baselines.isBaseline(store, s));
+                Double w = s.wallTime();
+                if (w == null) r.putNull("wall_time_s"); else r.put("wall_time_s", w);
+            }
+            o.put("folder", store.root().toString());
+            return o;
+        });
+        methods.put("get_session", a -> {
+            String id = arg(a, 0, "");
+            Session s = store.get(id);
+            ObjectNode o = Json.object();
+            o.set("session", s.json());
+            o.put("folder", store.path(id).toString());
+            ObjectNode corr = o.putObject("correlation");
+            corr.put("has_tornado_data", false);
+            corr.putArray("rows");
+            corr.putArray("unmatched_device_kernels");
+            o.putObject("figures");
+            o.set("log_tail", Json.toArray(logTail(store.path(id).resolve("pass-1").resolve("stdout.log"))));
+            return o;
+        });
+        methods.put("delete_session", a -> deleteSessions(List.of(arg(a, 0, ""))));
+        methods.put("delete_sessions", a -> deleteSessions(list(a, 0)));
+        methods.put("cleanup_plan", a -> {
+            String days = arg(a, 2, "");
+            return Cleanup.plan(store, list(a, 0), flag(a, 1), days.isEmpty() || days.equals("null") ? null : Double.valueOf(days),
+                    running).toJson();
+        });
+        methods.put("export_session", a -> {
+            List<String> notes = new ArrayList<>();
+            Path dest = store.exportZip(arg(a, 0, ""), Path.of(arg(a, 1, "")), environment(false).jdk.jfr(), notes);
+            ObjectNode o = Json.object();
+            o.put("path", dest.toString());
+            o.set("notes", Json.toArray(notes));
+            return o;
+        });
+        methods.put("import_into_session", a -> {
+            Path path = Path.of(arg(a, 0, ""));
+            ObjectNode o = Json.object();
+            if (path.getFileName().toString().toLowerCase().endsWith(".zip")) {
+                o.put("session", store.importZip(path, false).id());
+            } else {
+                o.put("session", store.importFile(path, arg(a, 1, ""), arg(a, 2, "")).id());
+            }
+            return o;
+        });
+        methods.put("set_baseline", a -> {
+            Baselines.set(store, arg(a, 0, ""));
+            return ok();
+        });
+        methods.put("clear_baseline", a -> {
+            Baselines.clear(store, arg(a, 0, ""));
+            return ok();
+        });
+
+        // -- not ported yet, but the pages that list them must open ----------------------------------
+        methods.put("list_apps", a -> {
+            ObjectNode o = Json.object();
+            o.putArray("apps");
+            return o;
+        });
+        methods.put("list_projects", a -> {
+            ObjectNode o = Json.object();
+            ArrayNode out = o.putArray("projects");
+            Path dir = settings.projectsPath();
+            if (Files.isDirectory(dir)) {
+                try (Stream<Path> files = Files.list(dir)) {
+                    for (Path f : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                        try {
+                            out.add(Json.read(f));
+                        } catch (IOException | RuntimeException ignored) {
+                            // a broken project file
+                        }
+                    }
+                }
+            }
+            return o;
+        });
+        methods.put("get_goals", a -> {
+            ObjectNode o = Json.object();
+            o.putArray("goals");
+            return o;
+        });
+
+        // TornadoPulse
+        methods.put("pulse_view", a -> Pulse.view(this, a));
+        methods.put("pulse_csv", a -> Pulse.csv(this, a));
+    }
+
+    private ObjectNode deleteSessions(List<String> ids) throws IOException {
+        if (ids.isEmpty()) throw new IllegalArgumentException("Nothing selected.");
+        Cleanup.Plan plan = Cleanup.plan(store, ids, false, null, running);
+        ObjectNode done = Cleanup.apply(store, plan);
+        done.put("ok", true);
+        return done;
+    }
+
+    static List<String> logTail(Path log) {
+        if (!Files.isRegularFile(log)) return List.of();
+        try (RandomAccessFile f = new RandomAccessFile(log.toFile(), "r")) {
+            long start = Math.max(0, f.length() - 20_000);
+            f.seek(start);
+            byte[] data = new byte[(int) (f.length() - start)];
+            f.readFully(data);
+            String[] lines = uk.ac.manchester.tornado.perf.core.Devices.stripAnsi(new String(data, StandardCharsets.UTF_8)).split("\\R");
+            return List.of(lines).subList(Math.max(0, lines.length - 60), lines.length);
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+}

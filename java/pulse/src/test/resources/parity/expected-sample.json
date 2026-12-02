@@ -1,0 +1,1202 @@
+{
+ "task_graphs": [
+  "activationUpdate",
+  "layer_0",
+  "layer_1",
+  "layer_2",
+  "layer_3",
+  "layer_4",
+  "layer_5",
+  "layer_6",
+  "layer_7",
+  "layer_8",
+  "layer_9",
+  "layer_10",
+  "layer_11",
+  "layer_12",
+  "layer_13",
+  "layer_14",
+  "layer_15",
+  "logits"
+ ],
+ "devices": [
+  "NVIDIA GeForce RTX 3070"
+ ],
+ "backends": [
+  "OPENCL"
+ ],
+ "instances": 216,
+ "executions": 216,
+ "totals": {
+  "task_graph_time": 554586654.0,
+  "kernel_time": 85810176.0,
+  "dispatch_time": 9795936.0,
+  "copy_in_time": 163372320.0,
+  "copy_out_time": 302784.0,
+  "compile_time": 0.0,
+  "copy_in_bytes": 2472460648.0
+ },
+ "stats_head": [
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_TASK_GRAPH_TIME",
+   "Count": 12,
+   "Mean": 5416034.916666667,
+   "GeoMean": 169860.51462758402,
+   "Median": 94851.0,
+   "CV(%)": 325.4299167523259,
+   "Min": 84023.0,
+   "Max": 63872801.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 3776.0,
+   "GeoMean": 3586.7016775560514,
+   "Median": 3072.0,
+   "CV(%)": 38.63297739560708,
+   "Min": 2912.0,
+   "Max": 8192.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "COPY_IN_TIME",
+   "Count": 12,
+   "Mean": 1594.6666666666667,
+   "GeoMean": 1532.1253605956317,
+   "Median": 1808.0,
+   "CV(%)": 26.366311469568227,
+   "Min": 1024.0,
+   "Max": 2048.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_DISPATCH_DATA_TRANSFERS_TIME",
+   "Count": 12,
+   "Mean": 10722.666666666666,
+   "GeoMean": 10490.159224519215,
+   "Median": 9808.0,
+   "CV(%)": 24.581509090309893,
+   "Min": 9088.0,
+   "Max": 19168.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_DISPATCH_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 4106.666666666667,
+   "GeoMean": 4099.4690278702,
+   "Median": 4192.0,
+   "CV(%)": 5.8858541265582645,
+   "Min": 3776.0,
+   "Max": 4448.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 8216.0,
+   "GeoMean": 8215.99999999999,
+   "Median": 8216.0,
+   "CV(%)": 0.0,
+   "Min": 8216.0,
+   "Max": 8216.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "OVERALL",
+   "Metric": "ALLOCATION_BYTES",
+   "Count": 12,
+   "Mean": 8216.0,
+   "GeoMean": 8215.99999999999,
+   "Median": 8216.0,
+   "CV(%)": 0.0,
+   "Min": 8216.0,
+   "Max": 8216.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "activationUpdate.updateX",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "activationUpdate.updateX",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "activationUpdate.updateX",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 3776.0,
+   "GeoMean": 3586.7016775560514,
+   "Median": 3072.0,
+   "CV(%)": 38.63297739560708,
+   "Min": 2912.0,
+   "Max": 8192.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_TASK_GRAPH_TIME",
+   "Count": 12,
+   "Mean": 2674709.3333333335,
+   "GeoMean": 1450243.6403305833,
+   "Median": 1131400.5,
+   "CV(%)": 189.2414216580947,
+   "Min": 1078343.0,
+   "Max": 19459649.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 359829.3333333333,
+   "GeoMean": 359785.97462952376,
+   "Median": 358720.0,
+   "CV(%)": 1.566320143639773,
+   "Min": 353184.0,
+   "Max": 376064.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "COPY_IN_TIME",
+   "Count": 12,
+   "Mean": 640605.3333333334,
+   "GeoMean": 17562.89038355529,
+   "Median": 10352.0,
+   "CV(%)": 326.3429248291202,
+   "Min": 6784.0,
+   "Max": 7574240.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_DISPATCH_DATA_TRANSFERS_TIME",
+   "Count": 12,
+   "Mean": 118336.0,
+   "GeoMean": 81737.66754331146,
+   "Median": 67312.0,
+   "CV(%)": 142.6232001999478,
+   "Min": 65984.0,
+   "Max": 678080.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_DISPATCH_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 50464.0,
+   "GeoMean": 50451.217446351715,
+   "Median": 50592.0,
+   "CV(%)": 2.2615795180883964,
+   "Min": 48640.0,
+   "Max": 53216.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 10142552.666666666,
+   "GeoMean": 460.4510469811207,
+   "Median": 148.0,
+   "CV(%)": 331.65763942084834,
+   "Min": 148.0,
+   "Max": 121709004.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "OVERALL",
+   "Metric": "ALLOCATION_BYTES",
+   "Count": 12,
+   "Mean": 155272016.0,
+   "GeoMean": 155272016.00000027,
+   "Median": 155272016.0,
+   "CV(%)": 0.0,
+   "Min": 155272016.0,
+   "Max": 155272016.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.vmatmul",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.vmatmul",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.vmatmul",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 9586.666666666666,
+   "GeoMean": 9577.152131118626,
+   "Median": 9248.0,
+   "CV(%)": 4.47723270839677,
+   "Min": 9216.0,
+   "Max": 10144.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.mapContext",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.mapContext",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.mapContext",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 3477.3333333333335,
+   "GeoMean": 3427.3155977067036,
+   "Median": 3088.0,
+   "CV(%)": 18.1785673497289,
+   "Min": 3008.0,
+   "Max": 5120.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.matmul1",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.matmul1",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.matmul1",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 26210.666666666668,
+   "GeoMean": 26206.19662629973,
+   "Median": 26448.0,
+   "CV(%)": 1.8397461407344968,
+   "Min": 25440.0,
+   "Max": 26624.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.fused_ffn_w1_w3",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.fused_ffn_w1_w3",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.fused_ffn_w1_w3",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 166688.0,
+   "GeoMean": 166685.87521135248,
+   "Median": 166576.0,
+   "CV(%)": 0.5057984804150093,
+   "Min": 165696.0,
+   "Max": 168736.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.reductionsOneBlockFFN",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.reductionsOneBlockFFN",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.reductionsOneBlockFFN",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 4152.0,
+   "GeoMean": 4148.705494101178,
+   "Median": 4096.0,
+   "CV(%)": 4.127993311296445,
+   "Min": 4032.0,
+   "Max": 4704.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.qmatmul",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.qmatmul",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.qmatmul",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 24773.333333333332,
+   "GeoMean": 24714.916055884238,
+   "Median": 24416.0,
+   "CV(%)": 7.304898606950898,
+   "Min": 23552.0,
+   "Max": 30656.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.kmatmul",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.kmatmul",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.kmatmul",
+   "Metric": "TASK_KERNEL_TIME",
+   "Count": 12,
+   "Mean": 9458.666666666666,
+   "GeoMean": 9449.774983438941,
+   "Median": 9216.0,
+   "CV(%)": 4.427173496034664,
+   "Min": 9216.0,
+   "Max": 10496.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.projectionTwo",
+   "Metric": "TOTAL_COPY_IN_SIZE_BYTES",
+   "Count": 12,
+   "Mean": 24.0,
+   "GeoMean": 24.000000000000004,
+   "Median": 24.0,
+   "CV(%)": 0.0,
+   "Min": 24.0,
+   "Max": 24.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.projectionTwo",
+   "Metric": "POWER_USAGE_mW",
+   "Count": 12,
+   "Mean": 48352.333333333336,
+   "GeoMean": 48318.34568290152,
+   "Median": 47295.0,
+   "CV(%)": 3.7885991768946816,
+   "Min": 46108.0,
+   "Max": 52650.0
+  }
+ ],
+ "stats_rows": 764,
+ "breakdown": [
+  {
+   "Task Graph": "activationUpdate",
+   "Total Time": 64992419.0,
+   "Kernel Time": 45312.0,
+   "Kernel %": 0.07,
+   "Dispatch Time": 49280.0,
+   "Dispatch %": 0.08,
+   "Copy-In Time": 19136.0,
+   "Copy-In %": 0.03,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 64878691.0,
+   "Other %": 99.83
+  },
+  {
+   "Task Graph": "layer_0",
+   "Total Time": 32096512.0,
+   "Kernel Time": 4317952.0,
+   "Kernel %": 13.45,
+   "Dispatch Time": 605568.0,
+   "Dispatch %": 1.89,
+   "Copy-In Time": 7687264.0,
+   "Copy-In %": 23.95,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 19485728.0,
+   "Other %": 60.71
+  },
+  {
+   "Task Graph": "layer_1",
+   "Total Time": 27755270.0,
+   "Kernel Time": 4314752.0,
+   "Kernel %": 15.55,
+   "Dispatch Time": 593184.0,
+   "Dispatch %": 2.14,
+   "Copy-In Time": 7676672.0,
+   "Copy-In %": 27.66,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 15170662.0,
+   "Other %": 54.66
+  },
+  {
+   "Task Graph": "layer_2",
+   "Total Time": 26994708.0,
+   "Kernel Time": 4317280.0,
+   "Kernel %": 15.99,
+   "Dispatch Time": 592224.0,
+   "Dispatch %": 2.19,
+   "Copy-In Time": 7641088.0,
+   "Copy-In %": 28.31,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 14444116.0,
+   "Other %": 53.51
+  },
+  {
+   "Task Graph": "layer_3",
+   "Total Time": 26460553.0,
+   "Kernel Time": 4329408.0,
+   "Kernel %": 16.36,
+   "Dispatch Time": 613152.0,
+   "Dispatch %": 2.32,
+   "Copy-In Time": 7659840.0,
+   "Copy-In %": 28.95,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 13858153.0,
+   "Other %": 52.37
+  },
+  {
+   "Task Graph": "layer_4",
+   "Total Time": 26072606.0,
+   "Kernel Time": 4324128.0,
+   "Kernel %": 16.58,
+   "Dispatch Time": 598656.0,
+   "Dispatch %": 2.3,
+   "Copy-In Time": 7768576.0,
+   "Copy-In %": 29.8,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 13381246.0,
+   "Other %": 51.32
+  },
+  {
+   "Task Graph": "layer_5",
+   "Total Time": 25732408.0,
+   "Kernel Time": 4302944.0,
+   "Kernel %": 16.72,
+   "Dispatch Time": 595488.0,
+   "Dispatch %": 2.31,
+   "Copy-In Time": 7639456.0,
+   "Copy-In %": 29.69,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 13194520.0,
+   "Other %": 51.28
+  },
+  {
+   "Task Graph": "layer_6",
+   "Total Time": 50155809.0,
+   "Kernel Time": 4335040.0,
+   "Kernel %": 8.64,
+   "Dispatch Time": 592704.0,
+   "Dispatch %": 1.18,
+   "Copy-In Time": 16379552.0,
+   "Copy-In %": 32.66,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 28848513.0,
+   "Other %": 57.52
+  },
+  {
+   "Task Graph": "layer_7",
+   "Total Time": 26046752.0,
+   "Kernel Time": 4324000.0,
+   "Kernel %": 16.6,
+   "Dispatch Time": 612736.0,
+   "Dispatch %": 2.35,
+   "Copy-In Time": 7631392.0,
+   "Copy-In %": 29.3,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 13478624.0,
+   "Other %": 51.75
+  },
+  {
+   "Task Graph": "layer_8",
+   "Total Time": 24531840.0,
+   "Kernel Time": 4329376.0,
+   "Kernel %": 17.65,
+   "Dispatch Time": 596256.0,
+   "Dispatch %": 2.43,
+   "Copy-In Time": 7623200.0,
+   "Copy-In %": 31.07,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11983008.0,
+   "Other %": 48.85
+  },
+  {
+   "Task Graph": "layer_9",
+   "Total Time": 24630804.0,
+   "Kernel Time": 4298592.0,
+   "Kernel %": 17.45,
+   "Dispatch Time": 593504.0,
+   "Dispatch %": 2.41,
+   "Copy-In Time": 7615296.0,
+   "Copy-In %": 30.92,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 12123412.0,
+   "Other %": 49.22
+  },
+  {
+   "Task Graph": "layer_10",
+   "Total Time": 24315617.0,
+   "Kernel Time": 4312928.0,
+   "Kernel %": 17.74,
+   "Dispatch Time": 597088.0,
+   "Dispatch %": 2.46,
+   "Copy-In Time": 7611424.0,
+   "Copy-In %": 31.3,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11794177.0,
+   "Other %": 48.5
+  },
+  {
+   "Task Graph": "layer_11",
+   "Total Time": 24191382.0,
+   "Kernel Time": 4309376.0,
+   "Kernel %": 17.81,
+   "Dispatch Time": 611424.0,
+   "Dispatch %": 2.53,
+   "Copy-In Time": 7696128.0,
+   "Copy-In %": 31.81,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11574454.0,
+   "Other %": 47.85
+  },
+  {
+   "Task Graph": "layer_12",
+   "Total Time": 24192692.0,
+   "Kernel Time": 4325440.0,
+   "Kernel %": 17.88,
+   "Dispatch Time": 598752.0,
+   "Dispatch %": 2.47,
+   "Copy-In Time": 7686784.0,
+   "Copy-In %": 31.77,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11581716.0,
+   "Other %": 47.87
+  },
+  {
+   "Task Graph": "layer_13",
+   "Total Time": 24522348.0,
+   "Kernel Time": 4291808.0,
+   "Kernel %": 17.5,
+   "Dispatch Time": 593216.0,
+   "Dispatch %": 2.42,
+   "Copy-In Time": 7597472.0,
+   "Copy-In %": 30.98,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 12039852.0,
+   "Other %": 49.1
+  },
+  {
+   "Task Graph": "layer_14",
+   "Total Time": 24220416.0,
+   "Kernel Time": 4300512.0,
+   "Kernel %": 17.76,
+   "Dispatch Time": 595200.0,
+   "Dispatch %": 2.46,
+   "Copy-In Time": 7609152.0,
+   "Copy-In %": 31.42,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11715552.0,
+   "Other %": 48.37
+  },
+  {
+   "Task Graph": "layer_15",
+   "Total Time": 23927893.0,
+   "Kernel Time": 4304864.0,
+   "Kernel %": 17.99,
+   "Dispatch Time": 619680.0,
+   "Dispatch %": 2.59,
+   "Copy-In Time": 7613792.0,
+   "Copy-In %": 31.82,
+   "Copy-Out Time": 0.0,
+   "Copy-Out %": 0.0,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 11389557.0,
+   "Other %": 47.6
+  },
+  {
+   "Task Graph": "logits",
+   "Total Time": 53746625.0,
+   "Kernel Time": 16726464.0,
+   "Kernel %": 31.12,
+   "Dispatch Time": 137824.0,
+   "Dispatch %": 0.26,
+   "Copy-In Time": 32216096.0,
+   "Copy-In %": 59.94,
+   "Copy-Out Time": 302784.0,
+   "Copy-Out %": 0.56,
+   "Compilation Time": 0.0,
+   "Compilation %": 0.0,
+   "Other Time": 4363457.0,
+   "Other %": 8.12
+  }
+ ],
+ "copy": [
+  {
+   "Type": "Copy-In",
+   "Total Time (ns)": 163372320.0,
+   "Num Operations": 216,
+   "% of Total Exec Time": 29.46
+  },
+  {
+   "Type": "Copy-Out",
+   "Total Time (ns)": 302784.0,
+   "Num Operations": 12,
+   "% of Total Exec Time": 0.05
+  }
+ ],
+ "first_vs_warm": [
+  {
+   "Task Graph": "activationUpdate",
+   "executions": 12,
+   "first": 63872801.0,
+   "warm_mean": 101783.45454545454,
+   "first_to_warm": 627.5361873424686
+  },
+  {
+   "Task Graph": "layer_0",
+   "executions": 12,
+   "first": 19459649.0,
+   "warm_mean": 1148805.7272727273,
+   "first_to_warm": 16.93902505708893
+  },
+  {
+   "Task Graph": "layer_1",
+   "executions": 12,
+   "first": 15393568.0,
+   "warm_mean": 1123791.0909090908,
+   "first_to_warm": 13.697891115640873
+  },
+  {
+   "Task Graph": "layer_2",
+   "executions": 12,
+   "first": 14600196.0,
+   "warm_mean": 1126773.8181818181,
+   "first_to_warm": 12.957521522428637
+  },
+  {
+   "Task Graph": "layer_3",
+   "executions": 12,
+   "first": 14038642.0,
+   "warm_mean": 1129264.6363636365,
+   "first_to_warm": 12.43166707602397
+  },
+  {
+   "Task Graph": "layer_4",
+   "executions": 12,
+   "first": 13748460.0,
+   "warm_mean": 1120376.9090909092,
+   "first_to_warm": 12.271281109457806
+  },
+  {
+   "Task Graph": "layer_5",
+   "executions": 12,
+   "first": 13426684.0,
+   "warm_mean": 1118702.1818181819,
+   "first_to_warm": 12.002018247768273
+  },
+  {
+   "Task Graph": "layer_6",
+   "executions": 12,
+   "first": 37925911.0,
+   "warm_mean": 1111808.9090909092,
+   "first_to_warm": 34.11189700846237
+  },
+  {
+   "Task Graph": "layer_7",
+   "executions": 12,
+   "first": 13692029.0,
+   "warm_mean": 1123156.6363636365,
+   "first_to_warm": 12.190667407112242
+  },
+  {
+   "Task Graph": "layer_8",
+   "executions": 12,
+   "first": 12395304.0,
+   "warm_mean": 1103321.4545454546,
+   "first_to_warm": 11.234535455586338
+  },
+  {
+   "Task Graph": "layer_9",
+   "executions": 12,
+   "first": 12474880.0,
+   "warm_mean": 1105084.0,
+   "first_to_warm": 11.288626022999157
+  },
+  {
+   "Task Graph": "layer_10",
+   "executions": 12,
+   "first": 12062651.0,
+   "warm_mean": 1113906.0,
+   "first_to_warm": 10.829146265483802
+  },
+  {
+   "Task Graph": "layer_11",
+   "executions": 12,
+   "first": 12133718.0,
+   "warm_mean": 1096151.2727272727,
+   "first_to_warm": 11.069382759380257
+  },
+  {
+   "Task Graph": "layer_12",
+   "executions": 12,
+   "first": 12051520.0,
+   "warm_mean": 1103742.9090909092,
+   "first_to_warm": 10.918774563114663
+  },
+  {
+   "Task Graph": "layer_13",
+   "executions": 12,
+   "first": 12305839.0,
+   "warm_mean": 1110591.7272727273,
+   "first_to_warm": 11.08043459878759
+  },
+  {
+   "Task Graph": "layer_14",
+   "executions": 12,
+   "first": 12101390.0,
+   "warm_mean": 1101729.6363636365,
+   "first_to_warm": 10.983992442957048
+  },
+  {
+   "Task Graph": "layer_15",
+   "executions": 12,
+   "first": 11925907.0,
+   "warm_mean": 1091089.6363636365,
+   "first_to_warm": 10.930272456575102
+  },
+  {
+   "Task Graph": "logits",
+   "executions": 12,
+   "first": 35036219.0,
+   "warm_mean": 1700946.0,
+   "first_to_warm": 20.59807836345187
+  }
+ ],
+ "summary": [
+  {
+   "task_graph": "activationUpdate",
+   "total_task_graph_time": 64992419.0,
+   "total_kernel_time": 45312.0,
+   "total_dispatch_time": 49280.0,
+   "copy_in_bytes": 98592.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_0",
+   "total_task_graph_time": 32096512.0,
+   "total_kernel_time": 4317952.0,
+   "total_dispatch_time": 605568.0,
+   "copy_in_bytes": 121710632.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_1",
+   "total_task_graph_time": 27755270.0,
+   "total_kernel_time": 4314752.0,
+   "total_dispatch_time": 593184.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_2",
+   "total_task_graph_time": 26994708.0,
+   "total_kernel_time": 4317280.0,
+   "total_dispatch_time": 592224.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_3",
+   "total_task_graph_time": 26460553.0,
+   "total_kernel_time": 4329408.0,
+   "total_dispatch_time": 613152.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_4",
+   "total_task_graph_time": 26072606.0,
+   "total_kernel_time": 4324128.0,
+   "total_dispatch_time": 598656.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48352.333333333336
+  },
+  {
+   "task_graph": "layer_5",
+   "total_task_graph_time": 25732408.0,
+   "total_kernel_time": 4302944.0,
+   "total_dispatch_time": 595488.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48397.166666666664
+  },
+  {
+   "task_graph": "layer_6",
+   "total_task_graph_time": 50155809.0,
+   "total_kernel_time": 4335040.0,
+   "total_dispatch_time": 592704.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48431.538461538454
+  },
+  {
+   "task_graph": "layer_7",
+   "total_task_graph_time": 26046752.0,
+   "total_kernel_time": 4324000.0,
+   "total_dispatch_time": 612736.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_8",
+   "total_task_graph_time": 24531840.0,
+   "total_kernel_time": 4329376.0,
+   "total_dispatch_time": 596256.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_9",
+   "total_task_graph_time": 24630804.0,
+   "total_kernel_time": 4298592.0,
+   "total_dispatch_time": 593504.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_10",
+   "total_task_graph_time": 24315617.0,
+   "total_kernel_time": 4312928.0,
+   "total_dispatch_time": 597088.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_11",
+   "total_task_graph_time": 24191382.0,
+   "total_kernel_time": 4309376.0,
+   "total_dispatch_time": 611424.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_12",
+   "total_task_graph_time": 24192692.0,
+   "total_kernel_time": 4325440.0,
+   "total_dispatch_time": 598752.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48620.583333333336
+  },
+  {
+   "task_graph": "layer_13",
+   "total_task_graph_time": 24522348.0,
+   "total_kernel_time": 4291808.0,
+   "total_dispatch_time": 593216.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48625.28846153847
+  },
+  {
+   "task_graph": "layer_14",
+   "total_task_graph_time": 24220416.0,
+   "total_kernel_time": 4300512.0,
+   "total_dispatch_time": 595200.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48651.166666666664
+  },
+  {
+   "task_graph": "layer_15",
+   "total_task_graph_time": 23927893.0,
+   "total_kernel_time": 4304864.0,
+   "total_dispatch_time": 619680.0,
+   "copy_in_bytes": 121652856.0,
+   "power_usage": 48651.166666666664
+  },
+  {
+   "task_graph": "logits",
+   "total_task_graph_time": 53746625.0,
+   "total_kernel_time": 16726464.0,
+   "total_dispatch_time": 137824.0,
+   "copy_in_bytes": 525858584.0,
+   "power_usage": 48651.166666666664
+  }
+ ],
+ "kernels_head": [
+  {
+   "Task Graph": "activationUpdate",
+   "Task": "activationUpdate.updateX",
+   "total_kernel_time": 45312.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.vmatmul",
+   "total_kernel_time": 115040.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.mapContext",
+   "total_kernel_time": 41728.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.matmul1",
+   "total_kernel_time": 314528.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.fused_ffn_w1_w3",
+   "total_kernel_time": 2000256.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.reductionsOneBlockFFN",
+   "total_kernel_time": 49824.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.qmatmul",
+   "total_kernel_time": 297280.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.kmatmul",
+   "total_kernel_time": 113504.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.projectionTwo",
+   "total_kernel_time": 1057888.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.reductionsOneBlock",
+   "total_kernel_time": 66944.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.mapContextFFN",
+   "total_kernel_time": 40800.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.rope",
+   "total_kernel_time": 44256.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.parallel-attention",
+   "total_kernel_time": 131968.0
+  },
+  {
+   "Task Graph": "layer_0",
+   "Task": "layer_0.copyToCaches",
+   "total_kernel_time": 43936.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.projectionTwo",
+   "total_kernel_time": 1064288.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.kmatmul",
+   "total_kernel_time": 116160.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.mapContextFFN",
+   "total_kernel_time": 43968.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.matmul1",
+   "total_kernel_time": 311840.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.reductionsOneBlock",
+   "total_kernel_time": 68896.0
+  },
+  {
+   "Task Graph": "layer_1",
+   "Task": "layer_1.parallel-attention",
+   "total_kernel_time": 129952.0
+  }
+ ]
+}

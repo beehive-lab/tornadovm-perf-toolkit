@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.core;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/** Device parsing and the compatibility matrix give the same answers as the Python edition. */
+class CoreParityTest {
+    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+
+    static JsonNode expected(String name) throws Exception {
+        try (InputStream in = CoreParityTest.class.getResourceAsStream("/parity/" + name)) {
+            return Json.MAPPER.readTree(in);
+        }
+    }
+
+    static List<Target> parse(String file) throws Exception {
+        return Devices.parseDevices(Files.readString(DATA.resolve(file + ".txt")));
+    }
+
+    @Test
+    void devicesAreParsedTheSameWay() throws Exception {
+        JsonNode exp = expected("devices.json");
+        for (String file : List.of("devices_mixed", "devices_pocl", "devices_cuda_rog")) {
+            List<Target> targets = parse(file);
+            assertEquals(exp.get(file).size(), targets.size(), file);
+            for (int i = 0; i < targets.size(); i++) assertEquals(exp.get(file).get(i), targets.get(i).toJson(), file + " #" + i);
+        }
+    }
+
+    @Test
+    void compatibilityMatrixGivesTheSameAnswers() throws Exception {
+        int checked = 0;
+        for (JsonNode c : expected("compat.json")) {
+            List<Target> targets = new ArrayList<>(parse(c.get("devices").asText()));
+            targets.add(Target.JAVA_BASELINE);
+            Target t = targets.stream().filter(x -> x.key().equals(c.get("key").asText())).findFirst().orElseThrow();
+            Compat.Support s = Compat.evaluate(c.get("tool").asText(), t, c.get("os").asText(), c.get("host").asText());
+            String where = c.get("tool").asText() + " on " + c.get("key").asText() + " / " + c.get("os").asText();
+            assertEquals(c.get("status").asText(), s.status(), where);
+            assertEquals(c.get("reason").asText(), s.reason(), where);
+            checked++;
+        }
+        assertEquals(expected("compat.json").size(), checked);
+    }
+
+    @Test
+    void ansiCodesAreIgnored() {
+        List<Target> t = Devices.parseDevices("Driver: Metal\n  Tornado device=0:0  (DEFAULT)\n\t\u001b[32mMETAL\u001b[0m --  [Apple] -- Apple M4 Pro\n");
+        assertEquals("metal:0:0", t.get(0).key());
+        assertEquals("apple", t.get(0).vendor);
+    }
+}

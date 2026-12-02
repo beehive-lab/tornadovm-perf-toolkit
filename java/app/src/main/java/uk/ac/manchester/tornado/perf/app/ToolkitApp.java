@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.app;
+
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.concurrent.Worker;
+import javafx.scene.Scene;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
+import javafx.scene.web.WebEngine;
+import javafx.scene.web.WebView;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+import netscape.javascript.JSObject;
+import uk.ac.manchester.tornado.perf.core.AppDirs;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+
+/**
+ * The desktop window: a JavaFX WebView showing the toolkit's UI (the same HTML/CSS/JS as the
+ * Python edition) from local files, talking to Java through {@link Bridge}. No server, no network.
+ *
+ * Options: --settings FILE, --self-test (load the page, call the bridge, print the result, exit),
+ * --screenshot FILE [--view VIEW | --eval JS] [--theme light|dark] (save a picture of the window and exit).
+ */
+public final class ToolkitApp extends Application {
+    private Bridge bridge;
+    private WebView view;
+    private Stage stage;
+
+    public static void main(String[] args) { launch(args); }
+
+    String option(String name) {
+        List<String> raw = getParameters().getRaw();
+        int i = raw.indexOf(name);
+        return i >= 0 && i + 1 < raw.size() ? raw.get(i + 1) : null;
+    }
+
+    boolean has(String name) { return getParameters().getRaw().contains(name); }
+
+    @Override
+    public void start(Stage stage) {
+        this.stage = stage;
+        String settings = option("--settings");
+        Api api = new Api(settings == null ? null : Path.of(settings), new FxDesktop());
+        view = new WebView();
+        WebEngine engine = view.getEngine();
+        engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());  // localStorage (theme)
+        engine.setOnAlert(e -> System.err.println("alert: " + e.getData()));
+        bridge = new Bridge(engine, api);
+        engine.getLoadWorker().stateProperty().addListener((obs, old, state) -> {
+            if (state == Worker.State.SUCCEEDED) {
+                JSObject window = (JSObject) engine.executeScript("window");
+                window.setMember("javaBridge", bridge);
+                engine.executeScript(Bridge.SHIM);
+                afterLoad(engine);
+            } else if (state == Worker.State.FAILED) {
+                System.err.println("The page did not load: " + engine.getLoadWorker().getException());
+            }
+        });
+        Path web = WebAssets.prepare();
+        engine.load(web.resolve("index.html").toUri().toString());
+
+        Scene scene = new Scene(view, 1400, 900);
+        stage.setTitle("TornadoVM Performance Toolkit");
+        stage.setMinWidth(900);
+        stage.setMinHeight(600);
+        try (var in = getClass().getResourceAsStream("/tornado-perf/web/icon.png")) {
+            if (in != null) stage.getIcons().add(new Image(in));
+        } catch (IOException ignored) {
+            // no icon
+        }
+        stage.setScene(scene);
+        stage.show();
+    }
+
+    private void afterLoad(WebEngine engine) {
+        String theme = option("--theme");
+        if (theme != null) engine.executeScript("setTheme(" + quote("dark".equals(theme) ? "dark" : "light") + ")");
+        if (has("--self-test")) {
+            engine.executeScript("window.__selftest = null; window.pywebview.api.list_sessions().then("
+                    + "r => window.__selftest = JSON.stringify({sessions: (r.sessions || []).length, error: r.error || null}))");
+            poll(engine, 0);
+        } else if (option("--screenshot") != null) {
+            String target = option("--view"), script = option("--eval");
+            Timeline t = new Timeline(new KeyFrame(Duration.seconds(3), e -> {
+                if (script != null) engine.executeScript(script);
+                else if (target != null) engine.executeScript("go(" + quote(target) + ")");
+            }), new KeyFrame(Duration.seconds(6), e -> {
+                save(view.snapshot(null, null), Path.of(option("--screenshot")));
+                Platform.exit();
+            }));
+            t.play();
+        }
+    }
+
+    private void poll(WebEngine engine, int tries) {
+        Timeline t = new Timeline(new KeyFrame(Duration.millis(250), e -> {
+            Object result = engine.executeScript("window.__selftest");
+            Object nav = engine.executeScript("document.querySelectorAll('#nav button').length");
+            if (result instanceof String s) {
+                System.out.println("{\"ok\": " + (!s.contains("\"error\":\"") && ((Number) nav).intValue() > 0)
+                        + ", \"page\": {\"nav_buttons\": " + nav + "}, \"bridge\": " + s + "}");
+                Platform.exit();
+            } else if (tries > 80) {
+                System.out.println("{\"ok\": false, \"error\": \"the bridge did not answer\"}");
+                Platform.exit();
+            } else {
+                poll(engine, tries + 1);
+            }
+        }));
+        t.play();
+    }
+
+    static String quote(String s) { return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""; }
+
+    static void save(WritableImage img, Path file) {
+        int w = (int) img.getWidth(), h = (int) img.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        PixelReader r = img.getPixelReader();
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) out.setRGB(x, y, r.getArgb(x, y));
+        try {
+            javax.imageio.ImageIO.write(out, "png", file.toFile());
+        } catch (IOException e) {
+            System.err.println("Cannot save " + file + ": " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void stop() {
+        if (bridge != null) bridge.shutdown();
+    }
+
+    /** Native file dialogs (on the JavaFX thread) and opening files with the OS. */
+    final class FxDesktop implements Api.Desktop {
+        @Override
+        public String choosePath(String kind, String title) {
+            CompletableFuture<String> result = new CompletableFuture<>();
+            Platform.runLater(() -> {
+                try {
+                    File f;
+                    if ("folder".equals(kind)) {
+                        DirectoryChooser d = new DirectoryChooser();
+                        d.setTitle(title.isEmpty() ? "Choose a folder" : title);
+                        f = d.showDialog(stage);
+                    } else {
+                        FileChooser c = new FileChooser();
+                        c.setTitle(title.isEmpty() ? "Choose a file" : title);
+                        f = "save".equals(kind) ? c.showSaveDialog(stage) : c.showOpenDialog(stage);
+                    }
+                    result.complete(f == null ? "" : f.getAbsolutePath());
+                } catch (RuntimeException e) {
+                    result.completeExceptionally(e);
+                }
+            });
+            try {
+                return result.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return "";
+            } catch (ExecutionException e) {
+                throw new IllegalStateException(e.getCause());
+            }
+        }
+
+        @Override
+        public void open(Path path) {
+            if (!Files.exists(path)) throw new IllegalArgumentException(path + " does not exist.");
+            getHostServices().showDocument(path.toUri().toString());
+        }
+    }
+}

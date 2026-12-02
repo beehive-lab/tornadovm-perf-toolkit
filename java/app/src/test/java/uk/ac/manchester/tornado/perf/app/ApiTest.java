@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.app;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import uk.ac.manchester.tornado.perf.core.Json;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** The bridge API answers like the Python edition's api.py (no window needed). */
+class ApiTest {
+    @TempDir
+    Path tmp;
+
+    Api api() throws Exception {
+        Path settings = tmp.resolve("settings.json");
+        Files.writeString(settings, "{\"sessions_dir\": " + Json.compact(tmp.resolve("sessions").toString()) + "}");
+        return new Api(settings, null);
+    }
+
+    static JsonNode call(Api api, String name, Object... args) {
+        JsonNode out = api.invoke(name, Json.MAPPER.valueToTree(List.of(args)));
+        assertFalse(out.has("error"), name + ": " + out.path("error").asText());
+        return out;
+    }
+
+    @Test
+    void importAProfileAndSeeItInTornadoPulse() throws Exception {
+        Api api = api();
+        String sample = call(api, "examples").get("profile").asText();
+        String id = call(api, "import_into_session", sample).get("session").asText();
+        JsonNode list = call(api, "list_sessions");
+        assertEquals(id, list.get("sessions").get(0).get("id").asText());
+        JsonNode summary = call(api, "get_session", id).get("session").get("summaries").get("tornado-profiler");
+        assertTrue(summary.get("metrics").get("kernel_time").asDouble() > 0);
+        JsonNode view = call(api, "pulse_view", "", id, "ms", "", "dark");
+        for (String fig : List.of("task_time_bar", "task_time_pie", "memory", "power", "copy", "breakdown_stacked",
+                "breakdown_sunburst", "task_graph")) {
+            assertTrue(view.get("figures").get(fig).get("data").isArray(), fig);
+        }
+        assertEquals(8, view.get("tables").get("summary").size());  // describe(): count ... max
+        assertTrue(view.get("totals").get("task_graph_time").asDouble() > 500);  // ms
+    }
+
+    @Test
+    void deleteAndCleanUp() throws Exception {
+        Api api = api();
+        String sample = call(api, "examples").get("profile").asText();
+        String a = call(api, "import_into_session", sample).get("session").asText();
+        String b = call(api, "import_into_session", sample).get("session").asText();
+        assertEquals(2, call(api, "cleanup_plan", List.of(a, b)).get("count").asInt());
+        call(api, "delete_session", a);
+        assertEquals(List.of(b), ids(call(api, "list_sessions")));
+        JsonNode done = call(api, "delete_sessions", List.of(b));
+        assertEquals(1, done.get("count").asInt());
+        assertTrue(call(api, "list_sessions").get("sessions").isEmpty());
+    }
+
+    @Test
+    void unportedMethodsSaySo() throws Exception {
+        JsonNode out = api().invoke("start_run", Json.array());
+        assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
+    }
+
+    @Test
+    void systemPageHasToolCards() throws Exception {
+        JsonNode sys = call(api(), "get_system");
+        assertEquals(11, sys.get("tools").size());
+        assertTrue(sys.get("environment").get("targets").size() >= 1);  // at least the plain-Java baseline
+    }
+
+    static List<String> ids(JsonNode list) {
+        List<String> out = new ArrayList<>();
+        list.get("sessions").forEach(s -> out.add(s.get("id").asText()));
+        return out;
+    }
+
+    /** The real window: JavaFX WebView loads the UI and the page talks to Java (needs a display, e.g. Xvfb). */
+    @Test
+    void windowSelfTest() throws Exception {
+        boolean display = System.getenv("DISPLAY") != null || System.getProperty("os.name").toLowerCase().matches(".*(mac|win).*");
+        assumeTrue(display, "no display (run under xvfb-run on Linux)");
+        Path settings = tmp.resolve("settings.json");
+        Files.writeString(settings, "{\"sessions_dir\": " + Json.compact(tmp.resolve("sessions").toString()) + "}");
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process p = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "uk.ac.manchester.tornado.perf.app.Launcher",
+                "--self-test", "--settings", settings.toString()).redirectErrorStream(true).start();
+        assertTrue(p.waitFor(120, TimeUnit.SECONDS), "the window did not close");
+        String out = new String(p.getInputStream().readAllBytes());
+        assertTrue(out.contains("\"ok\": true"), out);
+    }
+}
