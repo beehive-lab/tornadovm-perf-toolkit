@@ -1,22 +1,51 @@
 name: CI
 
-# Runs only when asked (Actions minutes of a private repository are limited; macOS counts 10x,
-# Windows 2x): "Run workflow" on the Actions page, or the label "ci" on a pull request
+# Runs only when asked: "Run workflow" on the Actions page, or the label "ci" on a pull request
 # (remove and add it again to run once more). Pushing alone starts nothing.
+#
+# The main job runs on our own Linux x86 machine (self-hosted runner "thunder"), which costs no
+# Actions minutes: it runs tools/ci.py, the same local CI anyone can run by hand (see docs/CI.md).
+# The jobs on GitHub's machines (macOS, Windows, a second Python) are billed, so they run only
+# with "hosted" ticked on "Run workflow", or with the label "ci-hosted".
 on:
   workflow_dispatch:
+    inputs:
+      hosted:
+        description: "Also run the billed jobs on GitHub's machines (macOS, Windows)"
+        type: boolean
+        default: false
+      stages:
+        description: "Stages of tools/ci.py on thunder (empty: all that apply)"
+        type: string
+        default: ""
   pull_request:
     types: [labeled]
 
 jobs:
-  test:
+  thunder:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local CI (tools/ci.py)
+        env:
+          STAGES: ${{ inputs.stages }}
+        run: |
+          python3 tools/ci.py ${STAGES:+--stages "$STAGES"} --work "$RUNNER_TEMP/tornado-ci"
+      - name: Report
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/tornado-ci/report.md"
+          if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; cat "$report"; fi
+
+  test:
+    if: (github.event_name == 'workflow_dispatch' && inputs.hosted) || github.event.label.name == 'ci-hosted'
     strategy:
       fail-fast: false
       matrix:
-        include:  # both Python versions on Linux, the newest on macOS and Windows
+        include:  # the oldest Python on Linux, the newest on macOS and Windows
           - {os: ubuntu-latest, python-version: "3.11"}
-          - {os: ubuntu-latest, python-version: "3.13"}
           - {os: macos-latest, python-version: "3.13"}
           - {os: windows-latest, python-version: "3.13"}
     runs-on: ${{ matrix.os }}
@@ -39,18 +68,3 @@ jobs:
       - name: Tests
         # A hanging test fails after 5 minutes with a traceback (instead of the job being cancelled).
         run: python -m pytest -q -rs --timeout 300 --timeout-method thread
-
-  licenses:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Install runtime dependencies only
-        run: |
-          python -m pip install --upgrade pip
-          pip install packages/tornadovm-pulse packages/tornadoviz packages/tornado-perf-core ./app
-      - name: Check dependency licenses (permissive only)
-        run: python tools/check_licenses.py
