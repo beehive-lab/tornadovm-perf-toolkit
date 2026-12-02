@@ -142,14 +142,33 @@ def split_command(command: str) -> tuple[list[str], dict[str, str]]:
     return [os.path.expanduser(t) if t.startswith("~") else t for t in tokens], env
 
 
-def _output_dir() -> Path:
-    """A fresh folder whose path has no spaces: JAVA_TOOL_OPTIONS is split at spaces."""
+OUTPUT_PREFIX = "tornado-perf-trace-"
+
+
+def _output_bases() -> list[Path]:
     candidates = [Path(tempfile.gettempdir())]
     if not IS_WINDOWS:
         candidates.append(Path("/tmp"))
-    for base in candidates:
+    return candidates
+
+
+def own_output_dir(path) -> Path:
+    """``path`` if it is one of the toolkit's own trace output folders (a ``tornado-perf-trace-*``
+    folder directly in the temporary folder), else ValueError. The path comes from session.json,
+    which can be crafted: files are moved out of it and it is deleted afterwards."""
+    folder = Path(str(path or ""))
+    bases = {b.resolve() for b in _output_bases() if b.is_dir()}
+    if not folder.name.startswith(OUTPUT_PREFIX) or folder.is_symlink() or not folder.is_dir() \
+            or folder.resolve().parent not in bases:
+        raise ValueError("This session is not waiting for collected files (or they were already collected).")
+    return folder
+
+
+def _output_dir() -> Path:
+    """A fresh folder whose path has no spaces: JAVA_TOOL_OPTIONS is split at spaces."""
+    for base in _output_bases():
         if " " not in str(base) and base.is_dir():
-            return Path(tempfile.mkdtemp(prefix="tornado-perf-trace-", dir=base))
+            return Path(tempfile.mkdtemp(prefix=OUTPUT_PREFIX, dir=base))
     raise ValueError("No temporary folder without spaces in its path is available.")
 
 
@@ -270,6 +289,7 @@ def _target_from_profile(env: Environment, summary: dict) -> Target | None:
 
 def _finish(runner, env: Environment, session: Session, cfg_sources: list[str], run_dir: Path,
             out_dir: Path, handle_log: list[str]) -> None:
+    out_dir = own_output_dir(out_dir)
     session.message = " ".join(_move_outputs(out_dir, run_dir) + ([session.message] if session.message else []))
     shutil.rmtree(out_dir, ignore_errors=True)
     base = runner.store.path(session.id)
@@ -529,9 +549,9 @@ def prepare_collect(runner, env: Environment, name: str, sources: list[str]) -> 
 
 def finish_collect(runner, env: Environment, session_id: str) -> Session:
     session = runner.store.get(session_id)
-    out_dir = Path(session.config.get("out_dir", ""))
-    if not session.config.get("collect") or not out_dir.is_dir():
+    if not session.config.get("collect") or session.origin:
         raise ValueError("This session is not waiting for collected files (or they were already collected).")
+    out_dir = own_output_dir(session.config.get("out_dir"))
     run_dir = runner.store.path(session.id) / "pass-1"
     run_dir.mkdir(exist_ok=True)
     output = out_dir / "stdout.log"

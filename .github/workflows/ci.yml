@@ -23,11 +23,18 @@ on:
 
 jobs:
   thunder:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
+    # A self-hosted machine runs what it checks out: only branches of this repository (no forks),
+    # and exactly the commit that was labelled (a push after the label does not get in).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'ci' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       # A fresh Python 3.12 venv for this run (uv fetches it into the runner's tool cache, no sudo),
       # whatever the machine's own Python is. The Linux bundle stage uses the system Python
       # (3.10 or later), because it needs the distribution's GTK bindings.

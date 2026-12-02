@@ -47,23 +47,33 @@ runs:
         python-version: "3.12"
     - name: Install the toolkit
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        root="${{ github.action_path }}/../../.."
+        root="$ACTION_PATH/../../.."
         python -m pip install --quiet "$root/packages/tornadovm-pulse" "$root/packages/tornadoviz" "$root/packages/tornado-perf-core"
     - name: Run the gate
       id: gate
       shell: bash
+      # Every input reaches the shell as a variable, never pasted into the script.
       env:
         INPUT_APP: ${{ inputs.app }}
         INPUT_TASKS: ${{ inputs.tasks }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_REPEAT: ${{ inputs.repeat }}
+        INPUT_WARMUP: ${{ inputs.warmup }}
+        INPUT_SDK: ${{ inputs.tornado-sdk }}
+        INPUT_SAVE: ${{ inputs.save-baseline }}
       run: |
         args=(--json)
-        [ -n "${{ inputs.tornado-sdk }}" ] && args+=(--tornado-sdk "${{ inputs.tornado-sdk }}")
-        args+=(gate --target "${{ inputs.target }}" --baseline "${{ inputs.baseline }}"
-               --threshold "${{ inputs.threshold }}" --repeat "${{ inputs.repeat }}" --warmup "${{ inputs.warmup }}"
+        [ -n "$INPUT_SDK" ] && args+=(--tornado-sdk "$INPUT_SDK")
+        args+=(gate --target "$INPUT_TARGET" --baseline "$INPUT_BASELINE"
+               --threshold "$INPUT_THRESHOLD" --repeat "$INPUT_REPEAT" --warmup "$INPUT_WARMUP"
                --report tornado-perf-report.html)
         for t in $INPUT_TASKS; do args+=(--task "$t"); done
-        [ "${{ inputs.save-baseline }}" = "true" ] && args+=(--save-baseline "${{ inputs.baseline }}")
+        [ "$INPUT_SAVE" = "true" ] && args+=(--save-baseline "$INPUT_BASELINE")
         read -r -a app <<< "$INPUT_APP"
         set +e
         tornado-perf "${args[@]}" -- "${app[@]}" > tornado-perf-result.json
