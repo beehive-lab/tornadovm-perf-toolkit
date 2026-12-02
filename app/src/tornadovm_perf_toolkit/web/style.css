@@ -201,3 +201,13 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .list-item .bin:hover { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
 .btn.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }
 .btn.icon-btn:hover { color: var(--bad); border-color: var(--bad); }
+
+/* Confirmation dialog (askConfirm) */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); display: flex; align-items: center;
+  justify-content: center; z-index: 50; padding: 16px; }
+.modal { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .3); max-width: 520px; width: 100%; padding: 20px 22px 16px; }
+.modal-msg { margin: 0 0 18px; white-space: pre-wrap; line-height: 1.45; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+button.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
+button.btn.danger-solid:hover { filter: brightness(1.08); }
