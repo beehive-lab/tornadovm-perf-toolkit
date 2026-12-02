@@ -4,7 +4,11 @@ package uk.ac.manchester.tornado.perf.app;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import uk.ac.manchester.tornado.perf.core.Advisor;
 import uk.ac.manchester.tornado.perf.core.Baselines;
+import uk.ac.manchester.tornado.perf.core.Command;
+import uk.ac.manchester.tornado.perf.core.Commands;
+import uk.ac.manchester.tornado.perf.core.Comparison;
 import uk.ac.manchester.tornado.perf.core.Cleanup;
 import uk.ac.manchester.tornado.perf.core.Environment;
 import uk.ac.manchester.tornado.perf.core.Goals;
@@ -340,6 +344,77 @@ public final class Api {
             }
         });
 
+        // "Copy as command": the tornado-perf command for a New profile form (also used for GPU servers)
+        methods.put("profile_command", a -> {
+            String kind = arg(a, 0, "");
+            JsonNode payload = a.path(1);
+            String host = Json.text(payload, "host"), goal = Json.text(payload, "goal");
+            List<String> args;
+            switch (kind) {
+                case "code" -> {
+                    ObjectNode cfg = payload.path("cfg").isObject() ? ((ObjectNode) payload.get("cfg")).deepCopy() : Json.object();
+                    if (!host.isEmpty() && !Json.text(cfg, "project").isEmpty()) cfg.put("project", "");  // projects live on this machine
+                    String mode = Json.text(payload, "mode");
+                    args = Commands.codeArgs(mode.isEmpty() ? "run" : mode, cfg, Json.strings(payload.get("targets")), goal,
+                            payload.has("tools") && !payload.get("tools").isNull() ? Json.strings(payload.get("tools")) : null,
+                            payload.has("sweep") && !payload.get("sweep").isNull() ? payload.get("sweep") : null);
+                }
+                case "app" -> args = Commands.appArgs(payload.path("trace"), goal,
+                        payload.has("sources") && !payload.get("sources").isNull() ? Json.strings(payload.get("sources")) : null);
+                case "jvm" -> args = Commands.jvmArgs(payload.path("pid").asLong(), goal,
+                        payload.has("tools") && !payload.get("tools").isNull() ? Json.strings(payload.get("tools")) : null,
+                        payload.path("duration").asDouble(30) == 0 ? 30 : payload.path("duration").asDouble(30));
+                default -> throw new IllegalArgumentException("Unknown target kind '" + kind + "'");
+            }
+            ObjectNode o = Json.object();
+            o.set("args", Json.toArray(args));
+            o.put("command", Commands.commandLine(args, host, Command.IS_WINDOWS));
+            return o;
+        });
+
+        // -- findings, before/after, comparison ---------------------------------------------------
+        methods.put("advise", a -> Advisor.adviseSession(store, arg(a, 0, ""), null));
+        methods.put("get_diff", a -> {
+            Session after = store.get(arg(a, 0, ""));
+            String beforeId = arg(a, 1, "");
+            Session before;
+            String against;
+            if (!beforeId.isEmpty()) {
+                before = store.get(beforeId);
+                against = "chosen";
+            } else {
+                Object[] ref = Baselines.referenceFor(store, after);
+                before = (Session) ref[0];
+                against = (String) ref[1];
+            }
+            ObjectNode o = Json.object();
+            if (before == null) {
+                o.putNull("diff");
+                return o;
+            }
+            o.set("diff", Comparison.diff(before, after));
+            o.put("against", against);
+            o.putObject("before").put("id", before.id()).put("created", before.created()).put("name", before.name());
+            return o;
+        });
+        methods.put("get_comparison", a -> {
+            List<String> ids = list(a, 0);
+            List<Session> sessions = new ArrayList<>();
+            for (String id : ids) {
+                Session s = store.get(id);
+                if (s.kind().equals("comparison")) for (String c : store.validIds(s.children())) sessions.add(store.get(c));
+                else sessions.add(s);
+            }
+            ObjectNode result = Comparison.compare(sessions);
+            result.set("figures", comparisonFigures(result.get("rows"), arg(a, 1, "light")));
+            if (ids.size() == 1) {
+                ObjectNode advice = Advisor.adviseSession(store, ids.get(0), null);
+                result.set("advice", advice);
+                result.set("hints", Comparison.dropCovered(result.get("hints"), advice));
+            }
+            return result;
+        });
+
         // TornadoPulse
         methods.put("pulse_view", a -> Pulse.view(this, a));
         methods.put("pulse_csv", a -> Pulse.csv(this, a));
@@ -392,6 +467,46 @@ public final class Api {
         ObjectNode o = Json.object();
         o.set("project", projects.save(p));
         return o;
+    }
+
+    /** The Compare page's charts: TornadoVM time per component (stacked) and wall time with the speedup. */
+    static ObjectNode comparisonFigures(JsonNode rows, String theme) {
+        List<String> labels = new ArrayList<>();
+        rows.forEach(r -> labels.add(Json.text(r, "label")));
+        ObjectNode breakdown = Json.object();
+        ArrayNode data = breakdown.putArray("data");
+        String[][] parts = {{"kernel_time_ns", "Kernel"}, {"copy_in_time_ns", "Copy-In"}, {"copy_out_time_ns", "Copy-Out"},
+                {"dispatch_time_ns", "Dispatch"}, {"compile_time_ns", "Compilation"}, {"other_time_ns", "Other TornadoVM"}};
+        for (int i = 0; i < parts.length; i++) {
+            ObjectNode t = data.addObject();
+            t.put("type", "bar").put("name", parts[i][1]);
+            t.set("x", Json.toArray(labels));
+            ArrayNode y = t.putArray("y");
+            for (JsonNode r : rows) y.add(r.path(parts[i][0]).asDouble(0) / 1e6);
+            t.putObject("marker").put("color", uk.ac.manchester.tornado.perf.pulse.Charts.COLORWAY.get(i));
+        }
+        ObjectNode l = breakdown.putObject("layout");
+        l.put("barmode", "stack");
+        l.putObject("title").put("text", "TornadoVM time (ms)");
+        l.putObject("yaxis").putObject("title").put("text", "ms");
+        ObjectNode wall = Json.object();
+        ObjectNode bar = wall.putArray("data").addObject();
+        bar.put("type", "bar");
+        bar.set("x", Json.toArray(labels));
+        ArrayNode y = bar.putArray("y"), text = bar.putArray("text");
+        for (JsonNode r : rows) {
+            y.add(r.path("wall_time_s").asDouble(0));
+            text.add(r.path("speedup").isNumber() ? uk.ac.manchester.tornado.perf.core.PyFormat.fixed(r.get("speedup").asDouble(), 2) + "x" : "");
+        }
+        bar.put("textposition", "outside");
+        bar.putObject("marker").put("color", uk.ac.manchester.tornado.perf.pulse.Charts.COLORWAY.get(0));
+        ObjectNode wl = wall.putObject("layout");
+        wl.putObject("title").put("text", "Wall time (s), label = speedup vs. Java");
+        wl.putObject("yaxis").putObject("title").put("text", "s");
+        ObjectNode figs = Json.object();
+        figs.set("breakdown", uk.ac.manchester.tornado.perf.pulse.Charts.themed(breakdown, theme));
+        figs.set("wall", uk.ac.manchester.tornado.perf.pulse.Charts.themed(wall, theme));
+        return figs;
     }
 
     private ObjectNode deleteSessions(List<String> ids) throws IOException {

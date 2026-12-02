@@ -1,0 +1,67 @@
+{
+  "id": "20261202-152148-cmp-comparison-5e21",
+  "name": "cmp \u00b7 comparison",
+  "kind": "comparison",
+  "created": "2026-12-02T15:21:48.795442+00:00",
+  "status": "completed",
+  "target": {},
+  "tools": [
+    "tornado-profiler"
+  ],
+  "config": {
+    "name": "cmp",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "/tmp/tmpt9ofsyf4",
+    "main_class": "demo.Main",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "512"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [
+      "compute.mxm"
+    ],
+    "baseline_args": [
+      "--sequential"
+    ],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": []
+  },
+  "environment": {
+    "os": "linux",
+    "os_release": "6.18.44-fc-v1098",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+    "tornado_version": "1.1.1-dev",
+    "tornado_sdk": "/tmp/tmpt9ofsyf4/sdk",
+    "jdk": "OpenJDK 21.0.13.1",
+    "tools": {
+      "tornado-profiler": ""
+    }
+  },
+  "passes": [],
+  "artifacts": [],
+  "summaries": {},
+  "children": [
+    "20261202-152148-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-b7f3",
+    "20261202-152149-cmp-opencl-1-0-nvidia-geforce-rtx-3070-25ed",
+    "20261202-152149-cmp-opencl-1-1-11th-gen-intel-r-core-tm-a7a7",
+    "20261202-152150-cmp-plain-java-baseline-99a8"
+  ],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

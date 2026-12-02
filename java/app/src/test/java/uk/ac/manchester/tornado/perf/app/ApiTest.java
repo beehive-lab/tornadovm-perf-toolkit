@@ -81,6 +81,25 @@ class ApiTest {
     }
 
     @Test
+    void findingsBeforeAfterAndCopyAsCommand() throws Exception {
+        Api api = api();
+        String sample = call(api, "examples").get("profile").asText();
+        String a = call(api, "import_into_session", sample).get("session").asText();
+        String b = call(api, "import_into_session", sample).get("session").asText();
+        JsonNode advice = call(api, "advise", a);
+        assertEquals(a, advice.get("runs").get(0).get("session").asText());
+        assertTrue(advice.get("runs").get(0).get("findings").size() > 0);
+        JsonNode diff = call(api, "get_diff", b, a).get("diff");
+        assertEquals(a, diff.get("before").asText());
+        JsonNode cmp = call(api, "get_comparison", List.of(a, b), "dark");
+        assertEquals(2, cmp.get("rows").size());
+        assertTrue(cmp.get("figures").get("wall").get("data").isArray());
+        JsonNode cmd = call(api, "profile_command", "code", Json.parse("{\"mode\": \"run\", \"goal\": \"quick\", \"targets\": [\"ptx:0:0\"], "
+                + "\"cfg\": {\"mode\": \"file\", \"java_file\": \"/x/MatMul.java\", \"app_args\": [\"512\"]}}"));
+        assertEquals("tornado-perf run --target ptx:0:0 --goal quick -- /x/MatMul.java 512", cmd.get("command").asText().replace("\"", ""));
+    }
+
+    @Test
     void unportedMethodsSaySo() throws Exception {
         JsonNode out = api().invoke("start_trace", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));

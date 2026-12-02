@@ -15,8 +15,10 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
   Python edition, packaged as resources (one source of truth).
 - **Same numbers.** Tests compare the Java results with the Python ones on the same inputs:
   TornadoPulse statistics and analyses on two profiler logs, device parsing on three `tornado --devices`
-  outputs, and 660 compatibility-matrix answers. Runs are tested against the same stand-in TornadoVM
-  launcher as the Python edition's tests.
+  outputs, 660 compatibility-matrix answers, 36 advisor findings on 9 sessions recorded by the Python
+  edition, the Compare table and hints, before/after, and "Copy as command" (POSIX and Windows quoting).
+  Runs are tested against the same stand-in TornadoVM launcher as the Python edition's tests.
+  `tools/make_advisor_parity.py` regenerates the advisor fixtures.
 
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `core` (discovery, settings,
 sessions, cleanup, baselines), `app` (JavaFX window, bridge API).
@@ -57,6 +59,8 @@ Ported (same method names and results as `api.py`):
 | Sessions | `list_sessions`, `get_session`, `delete_session`, `delete_sessions`, `cleanup_plan`, `export_session` (environment values hidden, JFR scrubbed), `import_into_session` (profiler logs, session zips), `set_baseline`, `clear_baseline` |
 | TornadoPulse | `pulse_view` (all charts and tables), `pulse_csv` |
 | Runs | `start_run` (one device, or a comparison of several), `run_status`, `cancel_run`, `rerun` (sessions from elsewhere show their command first), `get_goals`, `goal_tools` |
+| Projects | `list_projects`, `get_project`, `create_project` (Maven, Gradle, JAR, classes folder), `save_project`, `delete_project`, `create_example_project` (MatMul.java, compiled for the Java that runs it) |
+| Findings and comparisons | `advise` (every rule of the advisor, same texts and TornadoInsight prompts), `get_comparison` (table, hints, charts), `get_diff` (before/after against the baseline or the previous run), `profile_command` ("Copy as command") |
 
 Runs support every launch mode (classpath, `.java`/`.class` file compiled for the Java that runs it,
 JAR, module, own command, JMH), the three launchers (tornado, java + TornadoVM's flags, plain java),
@@ -64,17 +68,17 @@ repetitions and warm-up, timeouts and cancel, and these data sources: TornadoVM 
 log, generated kernels, JFR (with the hot-method summary). Vendor profilers and async-profiler are
 refused with "not in the Java edition yet".
 
-Answer with an empty list for now: `list_apps`, `list_projects` (reads existing projects).
+Answers with an empty list for now: `list_apps`.
 
 Not ported yet (the page shows "not in the Java edition yet"):
 
 | Area | Bridge methods |
 |---|---|
-| Runs | `profile_command` ("Copy as command"); the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; summaries of bytecode logs (needs TornadoViz) |
+| Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; summaries of bytecode logs (needs TornadoViz) |
 | Traces and JVMs | `start_trace`, `stop_trace`, `prepare_collect`, `finish_collect`, `list_jvms`, `jvm_command`, `start_attach` |
-| Comparisons and sweeps | `get_comparison`, `get_diff`, `start_sweep`, `get_sweep` |
-| Findings and reports | `advise`, `save_report`, `open_artifact`, `launch_tool_gui` |
-| Projects and apps | `get_project`, `create_project`, `save_project`, `delete_project`, `create_example_project`, `save_app_values`, `record_app`, `app_view` |
+| Sweeps | `start_sweep`, `get_sweep` |
+| Reports and vendor tools | `save_report`, `open_artifact`, `launch_tool_gui` |
+| My apps | `save_app_values`, `record_app`, `app_view` |
 | GPU servers | `start_remote`, `job_status`, `remote_list`, `remote_fetch` |
 | TornadoViz | `viz_view` |
 | Command line | `tornado-perf` (picocli) |

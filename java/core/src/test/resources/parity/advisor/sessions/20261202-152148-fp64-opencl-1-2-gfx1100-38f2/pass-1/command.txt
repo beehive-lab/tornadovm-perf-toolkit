@@ -1,0 +1,1 @@
+/usr/local/bin/python3 /tmp/tmpt9ofsyf4/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261202-152148-fp64-opencl-1-2-gfx1100-38f2/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=1:2 -cp /tmp/tmpt9ofsyf4 demo.Main --params=--fp64
