@@ -194,3 +194,10 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .clean-bar { margin: 0 0 12px; padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
 .clean-bar .row { gap: 8px; flex-wrap: wrap; align-items: center; }
 .list-item .pick { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.list-item .bin { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted, #6b6475);
+  cursor: pointer; opacity: .55; }
+.list-item:hover .bin, .list-item .bin:focus-visible { opacity: 1; }
+.list-item .bin:hover { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+.btn.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; }
+.btn.icon-btn:hover { color: var(--bad); border-color: var(--bad); }

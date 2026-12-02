@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -172,3 +173,24 @@ def test_a_comparison_where_nothing_starts_fails(tmp_path):
     s = runner.start_comparison(env, bad, [JAVA_BASELINE], [], wait=True)
     s = runner.store.get(s.id)
     assert s.status == FAILED and "does not exist" in s.message
+
+
+@pytest.mark.parametrize("printed", [("java", "-server", "-Dx=1"), ("-server", "-Dx=1")])
+def test_runtime_java_when_the_launcher_prints_no_path(env, monkeypatch, tmp_path, printed):
+    """`tornado --printJavaFlags` may print a bare `java`, or no java at all: the launcher then runs
+    $JAVA_HOME/bin/java. The classes must be compiled for that Java, so it has to be found."""
+    from types import SimpleNamespace
+
+    from tornado_perf_core import launch
+    home = tmp_path / "jdk25"
+    (home / "bin").mkdir(parents=True)
+    fake = home / "bin" / "java"
+    fake.write_text("#!/bin/sh\necho 'openjdk version \"25.0.1\"' >&2\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("JAVA_HOME", str(home))
+    monkeypatch.setattr(launch, "_printed_command", lambda *a: printed)
+    tornado_env = SimpleNamespace(tornado=SimpleNamespace(launcher=["tornado"], sdk=""), jdk=env.jdk)
+    java = launch.runtime_java(RunConfig(launcher="tornado"), tornado_env)
+    assert java == str(fake)
+    if sys.platform != "win32":
+        assert launch.java_major(java) == 25
