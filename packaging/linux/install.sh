@@ -29,7 +29,15 @@ fi
 
 "$PY" -m venv --system-site-packages "$PREFIX/venv"   # system site-packages: use the distro's PyGObject
 "$PREFIX/venv/bin/pip" install --upgrade --quiet pip
-"$PREFIX/venv/bin/pip" install --quiet --find-links "$WHEELS" tornadovm-perf-toolkit
+# The toolkit's own four packages are installed from these wheel files, never from PyPI (a package
+# with the same name and a higher version there must not win); only their dependencies come from PyPI.
+OWN=()
+for name in tornadovm_pulse tornadoviz tornado_perf_core tornadovm_perf_toolkit; do
+  whl=( "$WHEELS"/"$name"-*.whl )
+  if [ ! -f "${whl[0]}" ]; then echo "Missing $name-*.whl in $WHEELS" >&2; exit 1; fi
+  OWN+=( "${whl[0]}" )
+done
+"$PREFIX/venv/bin/pip" install --quiet "${OWN[@]}"
 
 mkdir -p "$BIN"
 for exe in tornadovm-perf-toolkit tornado-perf tornadovm-pulse tornadoviz; do

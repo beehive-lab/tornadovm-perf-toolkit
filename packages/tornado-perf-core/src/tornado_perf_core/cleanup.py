@@ -8,7 +8,6 @@ comparison or sweep deletes its runs too.
 """
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -88,8 +87,8 @@ def plan(store: SessionStore, ids: list[str] | tuple = (), failed: bool = False,
 
     # a comparison or sweep takes its runs with it
     for sid in list(reasons):
-        for child in sessions[sid].children:
-            if child in sessions and child not in reasons:
+        for child in sessions[sid].children:  # only its real runs: session.json can be crafted
+            if child in sessions and child not in reasons and sessions[child].parent == sid:
                 reasons[child] = f"part of {sessions[sid].name}"
 
     for sid, why in reasons.items():
@@ -115,7 +114,7 @@ def apply(store: SessionStore, the_plan: Plan) -> dict:
             s.children = [c for c in s.children if c not in gone]
             store.save(s)
     for sid in gone:
-        shutil.rmtree(store.path(sid), ignore_errors=True)
+        store.delete(sid)
     return {"deleted": sorted(gone), "count": len(gone), "bytes": the_plan.bytes}
 
 

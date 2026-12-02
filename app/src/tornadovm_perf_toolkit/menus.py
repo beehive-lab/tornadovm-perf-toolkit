@@ -76,7 +76,8 @@ class MenuActions:
         dest = self.api.choose_path("save", "Export the session (zip)").get("path")
         if dest:
             result = self.api.export_session(sid, dest)
-            self.toast(result.get("error") or f"Exported to {result.get('path', dest)}",
+            note = " ".join(result.get("notes") or [])
+            self.toast(result.get("error") or f"Exported to {result.get('path', dest)}" + (f". {note}" if note else ""),
                        "error" if "error" in result else "info")
 
     def save_report(self) -> None:

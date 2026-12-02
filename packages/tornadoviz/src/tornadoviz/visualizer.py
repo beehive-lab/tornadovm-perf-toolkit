@@ -1,12 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
 import re
 import networkx as nx
 import plotly.graph_objects as go
-import plotly.express as px
 from dataclasses import dataclass, field
 from typing import List, Dict, Set, Optional, Tuple
 import pandas as pd
 from collections import defaultdict
-from pathlib import Path
 
 # Data Classes for representing the TornadoVM bytecode structure
 @dataclass
@@ -818,8 +817,6 @@ class TornadoVisualizer:
         for graph in self.task_graphs:
             # Base metrics for the graph
             num_allocs = sum(1 for op in graph.operations if op.operation == "ALLOC")
-            num_transfers = sum(1 for op in graph.operations 
-                               if op.operation.startswith("TRANSFER"))
             num_deallocs = sum(1 for op in graph.operations if op.operation == "DEALLOC")
             num_persisted = sum(1 for op in graph.operations 
                                if op.operation == "DEALLOC" and "Persisted" in op.status)
@@ -1047,7 +1044,6 @@ class TornadoVisualizer:
             ))
         
         # Add vertical lines for taskgraph boundaries
-        max_memory = df["CumulativeMemory"].max()
         usage_notes = [add_vlines(fig, [(b['index'], b['name']) for b in taskgraph_boundaries[1:]],  # Skip first boundary
                                   "dash", "rgba(255, 255, 255, 0.3)", 16, "top", "task-graph")]
         

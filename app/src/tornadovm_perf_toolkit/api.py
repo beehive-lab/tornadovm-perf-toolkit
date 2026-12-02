@@ -19,10 +19,11 @@ from pathlib import Path
 
 import plotly.graph_objects as go
 
-from tornado_perf_core.adapters import ADAPTERS, Artifact
+from tornado_perf_core.adapters import ADAPTERS
 from tornado_perf_core.advisor import advise_session
 from tornado_perf_core.comparison import compare, diff, drop_covered
 from tornado_perf_core.projects import Project, ProjectStore, detect
+from tornado_perf_core.report import PALETTE
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
@@ -41,7 +42,7 @@ IS_MAC = sys.platform == "darwin"
 
 
 # Chart palette: validated for colour-vision deficiencies on both surfaces, slot 1 = TornadoVM purple.
-CHART_COLORWAY = ["#7A5CC0", "#1F9E8F", "#B87A0A", "#D0506A", "#3B7DD8", "#5E9C2E"]
+CHART_COLORWAY = PALETTE  # the same series colours as the HTML report
 CHART_THEME = {
     "light": {"text": "#17151A", "muted": "#5E5866", "grid": "#E6E5E7"},
     "dark": {"text": "#F1EFF3", "muted": "#B3A9BF", "grid": "#3A3442"},
@@ -121,11 +122,18 @@ class Api:
 
     @safe
     def save_settings(self, data: dict) -> dict:
-        self._settings.update({k: v for k, v in data.items() if k != "sessions_path"})
+        old_root, old_dir = self._settings.sessions_path, self._settings.sessions_dir
+        running = list(self._runner.handles)
+        self._settings.update(data)
+        if self._settings.sessions_path != old_root and running:
+            self._settings.update({"sessions_dir": old_dir})
+            raise ValueError("A run is in progress: change the sessions folder after it has finished.")
         self._settings.save(self._settings_file)
-        self._store = SessionStore(self._settings.sessions_path)
+        if self._settings.sessions_path != old_root:
+            # one Runner for the app's lifetime: it knows the runs in progress (cancel, status)
+            self._store = SessionStore(self._settings.sessions_path)
+            self._runner.store = self._store
         self._projects = ProjectStore(self._settings.projects_path)
-        self._runner = Runner(self._store)
         return self.get_system(refresh=True)
 
     # -- dialogs and OS integration -----------------------------------------------------------
@@ -469,8 +477,14 @@ class Api:
         return {"ok": True}
 
     @safe
-    def rerun(self, session_id: str, overrides: dict | None = None) -> dict:
-        session = self._runner.rerun(self._environment(), session_id, overrides or {})
+    def rerun(self, session_id: str, overrides: dict | None = None, trust: bool = False) -> dict:
+        """Re-run a session. One recorded elsewhere returns ``confirm`` (its command) unless
+        ``trust`` is set: the page shows the command and asks first."""
+        from tornado_perf_core.runner import UntrustedRerun
+        try:
+            session = self._runner.rerun(self._environment(), session_id, overrides or {}, trusted=bool(trust))
+        except UntrustedRerun as exc:
+            return {"confirm": exc.preview}
         return {"session": session.id, "kind": session.kind}
 
     # -- projects --------------------------------------------------------------------------------
@@ -620,7 +634,11 @@ class Api:
 
     @safe
     def export_session(self, session_id: str, dest: str) -> dict:
-        return {"path": str(self._store.export_zip(session_id, Path(dest)))}
+        from tornado_perf_core.launch import _jdk_tool
+        notes: list[str] = []
+        path = self._store.export_zip(session_id, Path(dest), jfr_tool=_jdk_tool(self._environment(), "jfr"),
+                                      notes=notes)
+        return {"path": str(path), "notes": notes}
 
     @safe
     def import_into_session(self, path: str, tool: str = "", session_id: str = "") -> dict:

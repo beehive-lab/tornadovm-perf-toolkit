@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import uuid
 import zipfile
@@ -18,6 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .adapters import ADAPTERS, Artifact
+from .names import SAFE_ID, slug
+
+MAX_ZIP_FILES = 20_000
+MAX_ZIP_BYTES = 8 * 2**30  # unpacked
 
 PENDING, RUNNING, COMPLETED, FAILED, CANCELLED, IMPORTED = (
     "pending", "running", "completed", "failed", "cancelled", "imported")
@@ -73,6 +76,9 @@ class Session:
     parent: str = ""
     message: str = ""
     project: str = ""
+    # where it came from when not recorded here: "zip:<file>" or "remote:<host>". Such sessions
+    # are someone else's: their commands are shown and confirmed before a re-run.
+    origin: str = ""
 
     @property
     def wall_times(self) -> list[float]:
@@ -109,8 +115,40 @@ class Session:
         return (var ** 0.5) / mean if mean > 0 else None
 
 
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()[:40] or "session"
+def safe_relative(rel) -> bool:
+    """A path inside a session folder: relative, without '..', a drive or a backslash root."""
+    from pathlib import PurePosixPath, PureWindowsPath
+    text = str(rel or "")
+    if not text or "\x00" in text:
+        return False
+    for pure in (PurePosixPath(text), PureWindowsPath(text)):
+        if pure.is_absolute() or pure.anchor or ".." in pure.parts:
+            return False
+    return True
+
+
+JFR_PRIVATE_EVENTS = ("jdk.InitialEnvironmentVariable", "jdk.InitialSystemProperty")
+REDACTED = "<redacted>"
+
+
+def _redacted(data: dict) -> dict:
+    """session.json for sharing: the values of environment variables set for the run are hidden."""
+    config = dict(data.get("config") or {})
+    if isinstance(config.get("env"), dict):
+        config["env"] = {k: REDACTED for k in config["env"]}
+    return {**data, "config": config}
+
+
+def _checked(session: "Session") -> "Session":
+    """session.json can come from someone else (zip, server): every artifact path must stay inside
+    the session folder (all readers join it to the folder), others are dropped."""
+    session.artifacts = [a for a in session.artifacts if isinstance(a, dict) and safe_relative(a.get("path"))]
+    session.passes = [p for p in session.passes if isinstance(p, dict)
+                      and (not p.get("dir") or safe_relative(p.get("dir")))]
+    return session
+
+
+SESSION_ID = SAFE_ID  # starts with a letter or digit: no '.', '..', '.hidden'
 
 
 class SessionStore:
@@ -119,13 +157,37 @@ class SessionStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def path(self, session_id: str) -> Path:
-        if not re.fullmatch(r"[\w.-]+", session_id):
+        """The folder of a session. Ids come from files others can send (zips, servers), so
+        only plain names directly inside the store are accepted: never '.', '..' or a path."""
+        if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
             raise ValueError(f"invalid session id: {session_id!r}")
-        return self.root / session_id
+        folder = self.root / session_id
+        if folder.resolve().parent != self.root.resolve():
+            raise ValueError(f"invalid session id: {session_id!r}")
+        return folder
+
+    def artifact_path(self, session_id: str, rel: str) -> Path:
+        """A file of a session; ``rel`` comes from session.json and must stay inside the folder."""
+        folder = self.path(session_id).resolve()
+        target = (folder / rel).resolve()
+        if target != folder and folder not in target.parents:
+            raise ValueError(f"{rel!r} is outside the session folder")
+        return target
+
+    def valid_ids(self, ids) -> list[str]:
+        """The ids that are well-formed (others, e.g. from a crafted session.json, are dropped)."""
+        out = []
+        for sid in ids or []:
+            try:
+                self.path(sid)
+            except ValueError:
+                continue
+            out.append(sid)
+        return out
 
     def create(self, name: str, kind: str = "run", **fields) -> Session:
         stamp = datetime.now(timezone.utc)
-        session_id = f"{stamp:%Y%m%d-%H%M%S}-{_slug(name)}-{uuid.uuid4().hex[:4]}"
+        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, "session")}-{uuid.uuid4().hex[:4]}"
         session = Session(id=session_id, name=name, kind=kind, created=stamp.isoformat(timespec="microseconds"), **fields)
         self.path(session_id).mkdir(parents=True)
         self.save(session)
@@ -138,41 +200,97 @@ class SessionStore:
         tmp.replace(target)
 
     def get(self, session_id: str) -> Session:
-        return Session.from_dict(json.loads((self.path(session_id) / "session.json").read_text(encoding="utf-8")))
+        return _checked(Session.from_dict(json.loads((self.path(session_id) / "session.json").read_text(
+            encoding="utf-8"))))
 
     def list(self) -> list[Session]:
         sessions = []
         for meta in self.root.glob("*/session.json"):
             try:
-                sessions.append(Session.from_dict(json.loads(meta.read_text(encoding="utf-8"))))
+                sessions.append(_checked(Session.from_dict(json.loads(meta.read_text(encoding="utf-8")))))
             except (OSError, json.JSONDecodeError, TypeError):
                 continue
         return sorted(sessions, key=lambda s: s.created, reverse=True)
 
     def delete(self, session_id: str) -> None:
-        shutil.rmtree(self.path(session_id), ignore_errors=True)
+        folder = self.path(session_id)  # raises for anything but a plain session name
+        if folder.is_symlink():
+            folder.unlink()
+        else:
+            shutil.rmtree(folder, ignore_errors=True)
 
-    def export_zip(self, session_id: str, dest: Path) -> Path:
+    def export_zip(self, session_id: str, dest: Path, jfr_tool: str = "", notes: list | None = None) -> Path:
+        """Zip a session to share it. What may hold secrets is cleaned: the values of environment
+        variables in its configuration are replaced, and JFR recordings lose the events that copy
+        the process environment and system properties (with the JDK's ``jfr scrub``, JDK 19+;
+        without it, a note says the recordings are included as they are)."""
+        import subprocess
+        import tempfile
+        notes = notes if notes is not None else []
         src = self.path(session_id)
         dest = Path(dest)
-        with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
-            for file in src.rglob("*"):
-                if file.is_file():
-                    zf.write(file, Path(session_id) / file.relative_to(src))
+        raw_jfr = []
+        with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
+            for file in sorted(src.rglob("*")):
+                if not file.is_file() or file.is_symlink():
+                    continue
+                arc = Path(session_id) / file.relative_to(src)
+                if file.name == "session.json" and file.parent == src:
+                    zf.writestr(str(arc).replace("\\", "/"), json.dumps(_redacted(json.loads(
+                        file.read_text(encoding="utf-8"))), indent=2, default=str))
+                elif file.suffix.lower() == ".jfr":
+                    clean = Path(tmp) / f"{len(raw_jfr)}-{file.name}"
+                    ok = False
+                    if jfr_tool:
+                        try:
+                            ok = subprocess.run([jfr_tool, "scrub", "--exclude-events", ",".join(JFR_PRIVATE_EVENTS),
+                                                 str(file), str(clean)], capture_output=True, timeout=600).returncode == 0
+                        except (OSError, subprocess.TimeoutExpired):
+                            ok = False
+                    if ok and clean.is_file():
+                        zf.write(clean, arc)
+                    else:
+                        zf.write(file, arc)
+                        raw_jfr.append(file.name)
+                else:
+                    zf.write(file, arc)
+        if raw_jfr:
+            notes.append(f"{len(raw_jfr)} JFR recording(s) are included as recorded: they contain the application's "
+                         "environment variables and system properties (scrubbing them needs the jfr tool of JDK 19+).")
         return dest
 
     def import_zip(self, archive: Path, exist_ok: bool = False) -> Session:
+        """Add a session exported with :meth:`export_zip`. Unpacked into a temporary folder and
+        checked (one session folder, a session.json whose id matches, size limits) before it
+        is moved into the store."""
+        import tempfile
         with zipfile.ZipFile(archive) as zf:
-            names = zf.namelist()
+            infos = zf.infolist()
+            names = [i.filename for i in infos]
             top = {n.split("/", 1)[0] for n in names}
-            if len(top) != 1 or any(".." in Path(n).parts for n in names):
+            if len(top) != 1 or any(".." in Path(n).parts or n.startswith(("/", "\\")) or ":" in n for n in names):
                 raise ValueError("Not a session archive")
+            if len(infos) > MAX_ZIP_FILES or sum(i.file_size for i in infos) > MAX_ZIP_BYTES:
+                raise ValueError(f"The archive is too large (over {MAX_ZIP_FILES} files or "
+                                 f"{MAX_ZIP_BYTES // 2**30} GB unpacked).")
             session_id = top.pop()
-            if self.path(session_id).exists():
+            target = self.path(session_id)  # rejects '..' and other unsafe names
+            if target.exists():
                 if exist_ok:
                     return self.get(session_id)
                 raise ValueError(f"Session {session_id} already exists")
-            zf.extractall(self.root)
+            with tempfile.TemporaryDirectory(dir=self.root, prefix=".import-") as tmp:
+                zf.extractall(tmp)
+                meta = Path(tmp) / session_id / "session.json"
+                try:
+                    data = json.loads(meta.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    raise ValueError("Not a session archive (no readable session.json)") from None
+                if data.get("id") != session_id:
+                    raise ValueError("Not a session archive (session.json names another session)")
+                data["origin"] = data.get("origin") or f"zip:{Path(archive).name}"
+                meta.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+                shutil.move(str(Path(tmp) / session_id), str(target))
         return self.get(session_id)
 
     # -- imports ---------------------------------------------------------------------------------
