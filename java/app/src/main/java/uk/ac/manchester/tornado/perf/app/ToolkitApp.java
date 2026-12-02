@@ -40,6 +40,13 @@ public final class ToolkitApp extends Application {
     private WebView view;
     private Stage stage;
     private boolean verbose;
+    private volatile boolean loaded;
+    private Path dataFolder;  // the WebView's saved data (theme), null with --webview-data
+    /** The WebView's data folder. Renamed from "webview" when a damaged one (a start killed while it
+     *  was written) made every start hang on macOS: the old folder is left behind. */
+    static final String DATA_FOLDER = "webview-data";
+    /** Exit code asking run.sh to start the app again (the damaged data folder was set aside). */
+    static final int RESTART = 75;
 
     public static void main(String[] args) { launch(args); }
 
@@ -70,8 +77,10 @@ public final class ToolkitApp extends Application {
         WebEngine engine = view.getEngine();
         // localStorage (only the theme choice). --webview-data temp: a fresh folder; none: JavaFX's default
         String data = option("--webview-data");
-        if (data == null) engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());
-        else if (data.equals("temp")) {
+        if (data == null) {
+            dataFolder = AppDirs.cache().resolve(DATA_FOLDER);
+            engine.setUserDataDirectory(dataFolder.toFile());
+        } else if (data.equals("temp")) {
             try {
                 engine.setUserDataDirectory(Files.createTempDirectory("tornado-perf-webview-").toFile());
             } catch (IOException e) {
@@ -100,17 +109,11 @@ public final class ToolkitApp extends Application {
         engine.getLoadWorker().exceptionProperty().addListener((obs, old, ex) -> {
             if (ex != null) System.err.println("[tornado-perf] Loading failed: " + ex);
         });
-        Timeline watchdog = new Timeline(new KeyFrame(Duration.seconds(15), e -> {
-            if (engine.getLoadWorker().getState() != Worker.State.SUCCEEDED) {
-                System.err.println("[tornado-perf] The page has not loaded after 15 s: state "
-                        + engine.getLoadWorker().getState() + ", " + engine.getLoadWorker().getWorkDone() + " of "
-                        + engine.getLoadWorker().getTotalWork() + ", location " + engine.getLocation());
-            }
-        }));
-        watchdog.play();
+        startWatchdog(engine);
         engine.getLoadWorker().stateProperty().addListener((obs, old, state) -> {
             if (verbose) System.err.println("[tornado-perf] page: " + state + " " + engine.getLocation());
             if (state == Worker.State.SUCCEEDED) {
+                loaded = true;
                 if (has("--test-page")) {
                     System.err.println("[tornado-perf] Test page loaded: the WebView works.");
                     return;
@@ -163,6 +166,39 @@ public final class ToolkitApp extends Application {
         }
         stage.setScene(scene);
         stage.show();
+    }
+
+    /**
+     * When the page has not loaded after 20 s, say where it stopped. A damaged WebView data folder
+     * makes WebKit hang on the JavaFX thread itself, so this runs on its own thread: it sets the data
+     * folder aside and ends the app (exit code 75; run.sh starts it again, with a fresh folder).
+     */
+    private void startWatchdog(WebEngine engine) {
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(20_000);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (loaded) return;
+            System.err.println("[tornado-perf] The page has not loaded after 20 s (the window is not responding).");
+            if (dataFolder != null && Files.isDirectory(dataFolder)) {
+                Path aside = dataFolder.resolveSibling(DATA_FOLDER + "-damaged-" + System.currentTimeMillis());
+                try {
+                    Files.move(dataFolder, aside);
+                    System.err.println("[tornado-perf] The WebView data folder may be damaged (it only holds the theme choice): "
+                            + "moved to " + aside + ". Starting again with a fresh one.");
+                    Runtime.getRuntime().halt(RESTART);
+                } catch (IOException e) {
+                    System.err.println("[tornado-perf] Could not move " + dataFolder + " aside: " + e + ". Close the app, delete "
+                            + "that folder and start it again.");
+                }
+            } else {
+                System.err.println("[tornado-perf] Close the app and start it with --verbose; a thread dump (jcmd <pid> Thread.print) shows where it hangs.");
+            }
+        }, "page-watchdog");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void afterLoad(WebEngine engine) {
