@@ -13,7 +13,7 @@ mvn -q -B package -DskipTests
 rm -rf target/jpackage && mkdir -p target/jpackage/input
 cp app/target/tornado-perf-app-$VERSION.jar app/target/lib/*.jar target/jpackage/input/
 case "$(uname -s)" in
-  Darwin) OS=mac; ICON=../packaging/icons/icon.icns ;;  # made by packaging/icons/make_icons.py
+  Darwin) OS=mac; ICON=../packaging/macos/icon.icns ;;  # made by packaging/icons/make_icons.py
   *)      OS=linux; ICON=../packaging/icons/icon-256.png ;;
 esac
 TYPE=app-image
