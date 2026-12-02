@@ -16,4 +16,9 @@ if [ "$(uname -s)" = Darwin ]; then  # the Dock shows the app's name and icon, n
 fi
 # extra JVM options, e.g. JAVA_OPTS="-Dprism.order=sw" ./run.sh (software rendering)
 read -r -a EXTRA <<< "${JAVA_OPTS:-}"
-exec java "${OPTS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -cp "app/target/tornado-perf-app-0.1.0.jar:app/target/lib/*" uk.ac.manchester.tornado.perf.app.Launcher "$@"
+start() { java "${OPTS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -cp "app/target/tornado-perf-app-0.1.0.jar:app/target/lib/*" \
+  uk.ac.manchester.tornado.perf.app.Launcher "$@"; }
+code=0; start "$@" || code=$?
+# 75: the page did not load and the app set its (damaged) WebView data folder aside: start once more
+if [ "$code" = 75 ]; then code=0; start "$@" || code=$?; fi
+exit "$code"
