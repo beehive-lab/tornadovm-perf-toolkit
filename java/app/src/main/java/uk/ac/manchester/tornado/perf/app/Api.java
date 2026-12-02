@@ -8,6 +8,8 @@ import uk.ac.manchester.tornado.perf.core.Baselines;
 import uk.ac.manchester.tornado.perf.core.Cleanup;
 import uk.ac.manchester.tornado.perf.core.Environment;
 import uk.ac.manchester.tornado.perf.core.Goals;
+import uk.ac.manchester.tornado.perf.core.Launch;
+import uk.ac.manchester.tornado.perf.core.Projects;
 import uk.ac.manchester.tornado.perf.core.RunConfig;
 import uk.ac.manchester.tornado.perf.core.Runner;
 import uk.ac.manchester.tornado.perf.core.Target;
@@ -54,6 +56,7 @@ public final class Api {
     private final Desktop desktop;
     private final Map<String, Method> methods = new LinkedHashMap<>();
     private final Runner runner;
+    private volatile Projects projects;
     private final Set<String> running;
 
     public Api(Path settingsFile, Desktop desktop) {
@@ -62,6 +65,7 @@ public final class Api {
         this.store = new SessionStore(settings.sessionsPath());
         this.desktop = desktop;
         this.runner = new Runner(store);
+        this.projects = new Projects(settings.projectsPath());
         this.running = runner.handles.keySet();  // one Runner for the app's lifetime: it knows the runs in progress
         Summaries.register();
         register();
@@ -142,6 +146,7 @@ public final class Api {
                 throw new IllegalArgumentException("A run is in progress: change the sessions folder after it has finished.");
             }
             settings.save(settingsFile);
+            projects = new Projects(settings.projectsPath());
             if (!settings.sessionsPath().equals(oldRoot)) {
                 store = new SessionStore(settings.sessionsPath());
                 runner.store = store;
@@ -235,23 +240,39 @@ public final class Api {
             o.putArray("apps");
             return o;
         });
+        // -- projects -------------------------------------------------------------------------------
         methods.put("list_projects", a -> {
             ObjectNode o = Json.object();
             ArrayNode out = o.putArray("projects");
-            Path dir = settings.projectsPath();
-            if (Files.isDirectory(dir)) {
-                try (Stream<Path> files = Files.list(dir)) {
-                    for (Path f : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
-                        try {
-                            out.add(Json.read(f));
-                        } catch (IOException | RuntimeException ignored) {
-                            // a broken project file
-                        }
-                    }
-                }
-            }
+            projects.list().forEach(out::add);
             return o;
         });
+        methods.put("get_project", a -> {
+            String id = arg(a, 0, "");
+            ObjectNode o = Json.object();
+            o.set("project", projects.get(id));
+            o.set("history", Projects.historyJson(projects.history(id, store)));
+            return o;
+        });
+        methods.put("create_project", a -> {
+            ObjectNode p = Projects.detect(Path.of(arg(a, 0, "")), true);
+            String name = arg(a, 1, "");
+            if (!name.isEmpty()) p.put("name", name);
+            ObjectNode o = Json.object();
+            o.set("project", projects.save(p));
+            return o;
+        });
+        methods.put("save_project", a -> {
+            if (!a.path(0).isObject()) throw new IllegalArgumentException("No project to save.");
+            ObjectNode o = Json.object();
+            o.set("project", projects.save((ObjectNode) a.get(0).deepCopy()));
+            return o;
+        });
+        methods.put("delete_project", a -> {
+            projects.delete(arg(a, 0, ""));
+            return ok();
+        });
+        methods.put("create_example_project", a -> createExampleProject());
         methods.put("get_goals", a -> {
             Environment e = environment(false);
             ObjectNode o = Json.object();
@@ -290,6 +311,7 @@ public final class Api {
             Session s = store.get(id);
             Runner.Handle h = runner.handles.get(id);
             List<String> log = h == null ? List.of() : (h.child() != null ? h.child().tail(200) : h.tail(200));
+            if (h == null && !s.project().isEmpty()) learn(s);
             ObjectNode o = Json.object();
             o.set("session", s.json());
             o.put("running", h != null);
@@ -321,6 +343,55 @@ public final class Api {
         // TornadoPulse
         methods.put("pulse_view", a -> Pulse.view(this, a));
         methods.put("pulse_csv", a -> Pulse.csv(this, a));
+    }
+
+    /** A finished run teaches its project the TornadoVM task names (for "Tasks to place on the device"). */
+    private void learn(Session s) {
+        try {
+            projects.learnTasks(s.project(), s);
+            for (String c : store.validIds(s.children())) projects.learnTasks(s.project(), store.get(c));
+        } catch (IOException | IllegalArgumentException ignored) {
+            // traces group by name, not by a saved project
+        }
+    }
+
+    /**
+     * Copy MatMul.java to the user's data folder and create a project that runs it. The file is
+     * compiled before each run for the Java that runs it (TornadoVM's JDK can be older than the one
+     * in Settings) and only when something changed; it is tried once here.
+     */
+    private ObjectNode createExampleProject() throws IOException {
+        Environment e = environment(false);
+        Path dest = settings.projectsPath().getParent().resolve("examples").resolve("matmul");
+        Files.createDirectories(dest);
+        Path src = dest.resolve("MatMul.java");
+        Files.copy(WebAssets.examples().resolve("MatMul.java"), src, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        RunConfig cfg = new RunConfig();
+        cfg.name = "MatMul example";
+        cfg.mode = "file";
+        cfg.javaFile = src.toString();
+        cfg.appArgs = new ArrayList<>(List.of("1024", "20"));
+        cfg.deviceTasks = List.of("s0.t0");
+        cfg.baselineArgs = List.of("--sequential");
+        cfg.repetitions = 3;
+        cfg.warmupRuns = 1;
+        cfg.workingDir = dest.toString();
+        String note;
+        try {
+            Launch.prepareJavaFile(cfg, e);
+            note = "MatMul.java compiles; it is compiled for the Java that runs it before each run.";
+        } catch (IllegalArgumentException ex) {
+            note = "MatMul.java does not compile yet: " + ex.getMessage();
+        }
+        ObjectNode p = Json.object();
+        p.put("id", "").put("name", "MatMul example").put("source", "manual").put("folder", dest.toString()).put("created", "");
+        p.set("config", cfg.toJson());
+        p.set("main_classes", Json.toArray(List.of("MatMul")));
+        p.set("known_tasks", Json.toArray(List.of("s0.t0")));
+        p.set("notes", Json.toArray(List.of(note)));
+        ObjectNode o = Json.object();
+        o.set("project", projects.save(p));
+        return o;
     }
 
     private ObjectNode deleteSessions(List<String> ids) throws IOException {

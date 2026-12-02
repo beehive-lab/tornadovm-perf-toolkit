@@ -67,6 +67,20 @@ class ApiTest {
     }
 
     @Test
+    void theMatMulExampleProject() throws Exception {
+        Api api = api();
+        JsonNode p = call(api, "create_example_project").get("project");
+        assertEquals("file", p.get("config").get("mode").asText());
+        assertTrue(p.get("config").get("java_file").asText().endsWith("MatMul.java"));
+        assertTrue(Files.isRegularFile(Path.of(p.get("config").get("java_file").asText())));
+        String id = p.get("id").asText();
+        assertEquals(id, call(api, "list_projects").get("projects").get(0).get("id").asText());
+        assertEquals("MatMul example", call(api, "get_project", id).get("project").get("name").asText());
+        call(api, "delete_project", id);
+        assertTrue(call(api, "list_projects").get("projects").isEmpty());
+    }
+
+    @Test
     void unportedMethodsSaySo() throws Exception {
         JsonNode out = api().invoke("start_trace", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
