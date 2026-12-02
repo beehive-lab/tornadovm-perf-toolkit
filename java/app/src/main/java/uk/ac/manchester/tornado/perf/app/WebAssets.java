@@ -20,10 +20,21 @@ final class WebAssets {
 
     private WebAssets() {}
 
+    static final String PLOTLY_TAG = "<script src=\"plotly.min.js\"></script>";
+
     static Path prepare() {
         Path dest = AppDirs.cache().resolve("web-java-" + VERSION);
         copy("/tornado-perf/web/", FILES, dest);
         copyOne(PLOTLY, dest.resolve("plotly.min.js"));
+        // Plotly (4.5 MB) is not loaded by the page: on macOS the WebView's file loader can hang on it
+        // (the window stays white). The app hands it to the page after loading (see ToolkitApp).
+        try {
+            Path index = dest.resolve("index.html");
+            String html = Files.readString(index);
+            if (html.contains(PLOTLY_TAG)) Files.writeString(index, html.replace(PLOTLY_TAG, "<!-- plotly.min.js: added by the app -->"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot prepare " + dest + ": " + e.getMessage(), e);
+        }
         return dest;
     }
 
