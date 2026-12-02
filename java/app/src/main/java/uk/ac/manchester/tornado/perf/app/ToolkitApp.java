@@ -42,6 +42,14 @@ public final class ToolkitApp extends Application {
 
     public static void main(String[] args) { launch(args); }
 
+    /** Script errors and rejected promises go to the terminal (through alert, which JavaFX forwards). */
+    static final String REPORT_ERRORS = """
+            window.addEventListener("error", (e) => alert("[tornado-perf] Script error: " + e.message + " at "
+              + (e.filename || "") + ":" + (e.lineno || "")));
+            window.addEventListener("unhandledrejection", (e) => alert("[tornado-perf] Unhandled: "
+              + (e.reason && e.reason.message ? e.reason.message : e.reason)));
+            """;
+
     String option(String name) {
         List<String> raw = getParameters().getRaw();
         int i = raw.indexOf(name);
@@ -58,19 +66,29 @@ public final class ToolkitApp extends Application {
         view = new WebView();
         WebEngine engine = view.getEngine();
         engine.setUserDataDirectory(AppDirs.cache().resolve("webview").toFile());  // localStorage (theme)
-        engine.setOnAlert(e -> System.err.println("alert: " + e.getData()));
+        engine.setOnAlert(e -> System.err.println(e.getData()));  // also script errors, see REPORT_ERRORS
         bridge = new Bridge(engine, api);
         engine.getLoadWorker().stateProperty().addListener((obs, old, state) -> {
             if (state == Worker.State.SUCCEEDED) {
                 JSObject window = (JSObject) engine.executeScript("window");
                 window.setMember("javaBridge", bridge);
+                engine.executeScript(REPORT_ERRORS);
+                if (!"function".equals(engine.executeScript("typeof go"))) {
+                    System.err.println("[tornado-perf] The UI script (app.js) did not load from " + engine.getLocation()
+                            + ": the page stays empty. JavaFX " + System.getProperty("javafx.runtime.version") + ", WebKit "
+                            + engine.getUserAgent());
+                }
                 engine.executeScript(Bridge.SHIM);
                 afterLoad(engine);
             } else if (state == Worker.State.FAILED) {
-                System.err.println("The page did not load: " + engine.getLoadWorker().getException());
+                System.err.println("[tornado-perf] The page did not load from " + engine.getLocation() + ": "
+                        + engine.getLoadWorker().getException());
             }
         });
         Path web = WebAssets.prepare();
+        System.err.println("[tornado-perf] UI from " + web + " · JavaFX " + System.getProperty("javafx.runtime.version")
+                + " · Java " + System.getProperty("java.version") + " · " + System.getProperty("os.name") + " "
+                + System.getProperty("os.arch"));
         engine.load(web.resolve("index.html").toUri().toString());
 
         Scene scene = new Scene(view, 1400, 900);

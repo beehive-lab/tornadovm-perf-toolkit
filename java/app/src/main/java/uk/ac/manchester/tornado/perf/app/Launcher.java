@@ -9,20 +9,8 @@ public final class Launcher {
     private Launcher() {}
 
     public static void main(String[] args) {
-        System.setProperty("apple.awt.application.name", "TornadoVM Performance Toolkit");
-        setTaskbarIcon();
+        // No AWT before JavaFX: on macOS starting AWT first (e.g. java.awt.Taskbar for the Dock icon)
+        // leaves the WebView blank. The Dock icon comes from run.sh (-Xdock:icon) or the packaged app.
         ToolkitApp.main(args);
-    }
-
-    /** macOS Dock / Windows taskbar: the toolkit's icon instead of Java's (best effort). */
-    static void setTaskbarIcon() {
-        if (Boolean.getBoolean("java.awt.headless")) return;
-        try (var in = Launcher.class.getResourceAsStream("/tornado-perf/web/icon.png")) {
-            if (in == null || !java.awt.Taskbar.isTaskbarSupported()) return;
-            java.awt.Taskbar taskbar = java.awt.Taskbar.getTaskbar();
-            if (taskbar.isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) taskbar.setIconImage(javax.imageio.ImageIO.read(in));
-        } catch (Exception | Error e) {
-            // no desktop, or not allowed: keep the default icon
-        }
     }
 }
