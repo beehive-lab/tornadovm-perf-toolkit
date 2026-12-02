@@ -31,6 +31,16 @@
     <junit.version>5.11.4</junit.version>   <!-- tests only -->
   </properties>
 
+  <profiles>
+    <!-- JavaFX matching the JDK: 25 on JDK 23 and later (macOS 26, JDK 25 runtimes), 21 on JDK 21.
+         A WebView of JavaFX 21 on a recent JDK/macOS can stay blank. -->
+    <profile>
+      <id>javafx-25</id>
+      <activation><jdk>[23,)</jdk></activation>
+      <properties><javafx.version>25.0.5</javafx.version></properties>
+    </profile>
+  </profiles>
+
   <dependencyManagement>
     <dependencies>
       <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
