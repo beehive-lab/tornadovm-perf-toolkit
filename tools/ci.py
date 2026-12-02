@@ -247,6 +247,8 @@ def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
     energy = {r.get("label", r.get("target", "?")): r.get("energy_j") for r in rows}
     st.notes.append(f"energy (compare): {data.get('session', {}).get('status', 'no session')}; "
                     + ", ".join(f"{k}: {v if v is None else f'{v:.3f} J'}" for k, v in energy.items()))
+    if not rows:
+        failures.append("energy (no rows)")
     if failures:
         raise Failed("goals without TornadoVM profiler data: " + ", ".join(failures))
 

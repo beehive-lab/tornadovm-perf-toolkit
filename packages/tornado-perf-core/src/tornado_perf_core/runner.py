@@ -246,7 +246,8 @@ class Runner:
                     self.store.save(child)
                     parent.children.append(child.id)
                     self._save(parent)
-                parent.status = CANCELLED if handle.cancelled else COMPLETED
+                # nothing ran (every item failed to start): the group failed, with the reasons
+                parent.status = CANCELLED if handle.cancelled else COMPLETED if parent.children else FAILED
             except Exception as exc:
                 parent.status, parent.message = FAILED, str(exc)
             finally:

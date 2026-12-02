@@ -138,3 +138,37 @@ def test_changing_the_jdk_recompiles(source, env, tmp_path):
     before = stamp.stat().st_mtime_ns
     prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
     assert stamp.read_text(encoding="utf-8") != "an older JDK's key" and stamp.stat().st_mtime_ns >= before
+
+
+def test_tornadovm_built_for_jdk21_compiles_with_preview(source, env, monkeypatch):
+    """TornadoVM's JDK 21 API jar uses preview features: javac is retried with --enable-preview."""
+    from types import SimpleNamespace
+
+    from tornado_perf_core import launch
+    real, calls = launch.run, []
+
+    def run(cmd, **kw):
+        if "javac" in str(cmd[0]) and "-d" in cmd:
+            calls.append(list(cmd))
+            if "--enable-preview" not in cmd:
+                return SimpleNamespace(ok=False, output="error: class file for tornado-api.jar(FloatArray.class) "
+                                                         "uses preview features of Java SE 21.")
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(launch, "run", run)
+    cfg = prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="plain"), env)
+    assert len(calls) == 2 and calls[1][1:3] == ["--enable-preview", "--release"]
+    out = subprocess.run(["java", "--enable-preview", "-cp", cfg.classpath, cfg.main_class, "4"],
+                         capture_output=True, text=True)
+    assert out.stdout.strip() == "result 6"
+
+
+def test_a_comparison_where_nothing_starts_fails(tmp_path):
+    from tornado_perf_core.models import Target
+    from tornado_perf_core.sessions import FAILED
+    env = discover(Settings())
+    runner = Runner(SessionStore(tmp_path / "sessions"))
+    bad = RunConfig(mode="file", java_file=str(tmp_path / "Missing.java"), launcher="plain")
+    s = runner.start_comparison(env, bad, [JAVA_BASELINE], [], wait=True)
+    s = runner.store.get(s.id)
+    assert s.status == FAILED and "does not exist" in s.message
