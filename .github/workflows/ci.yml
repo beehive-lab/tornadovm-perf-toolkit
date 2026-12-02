@@ -28,15 +28,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-      # The machine's own Python may be older than 3.11 (Ubuntu 22.04 has 3.10): uv fetches one
-      # into the runner's tool cache, no sudo needed. The Linux bundle stage still uses the
-      # system Python (it needs the distribution's GTK bindings) and is skipped if that is too old.
+      # The machine's own Python may be older than 3.11 (Ubuntu 22.04 has 3.10): uv fetches 3.12
+      # into the runner's tool cache (no sudo) and makes a fresh venv for this run. The Linux bundle
+      # stage still uses the system Python (it needs the distribution's GTK bindings) and is
+      # skipped if that is too old.
       - uses: astral-sh/setup-uv@v6
+      - name: Python venv (3.12)
+        run: |
+          uv venv --seed --python 3.12 "$RUNNER_TEMP/ci-venv"
+          echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/ci-venv" >> "$GITHUB_ENV"
       - name: Local CI (tools/ci.py)
         env:
           STAGES: ${{ inputs.stages }}
         run: |
-          uv run --no-project --python 3.12 tools/ci.py ${STAGES:+--stages "$STAGES"} --work "$RUNNER_TEMP/tornado-ci"
+          python --version
+          python tools/ci.py ${STAGES:+--stages "$STAGES"} --work "$RUNNER_TEMP/tornado-ci"
       - name: Report
         if: always()
         run: |
