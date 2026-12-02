@@ -9,7 +9,6 @@ import plotly.graph_objects as go
 
 from .advisor import advise_session
 from .comparison import compare, diff
-from .projects import previous_run
 from .sessions import Session, SessionStore
 from .sweeps import sweep_result
 

@@ -19,10 +19,11 @@ from pathlib import Path
 
 import plotly.graph_objects as go
 
-from tornado_perf_core.adapters import ADAPTERS, Artifact
+from tornado_perf_core.adapters import ADAPTERS
 from tornado_perf_core.advisor import advise_session
 from tornado_perf_core.comparison import compare, diff, drop_covered
 from tornado_perf_core.projects import Project, ProjectStore, detect
+from tornado_perf_core.report import PALETTE
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
 from tornado_perf_core.env.tool_probe import TOOLS
@@ -41,7 +42,7 @@ IS_MAC = sys.platform == "darwin"
 
 
 # Chart palette: validated for colour-vision deficiencies on both surfaces, slot 1 = TornadoVM purple.
-CHART_COLORWAY = ["#7A5CC0", "#1F9E8F", "#B87A0A", "#D0506A", "#3B7DD8", "#5E9C2E"]
+CHART_COLORWAY = PALETTE  # the same series colours as the HTML report
 CHART_THEME = {
     "light": {"text": "#17151A", "muted": "#5E5866", "grid": "#E6E5E7"},
     "dark": {"text": "#F1EFF3", "muted": "#B3A9BF", "grid": "#3A3442"},

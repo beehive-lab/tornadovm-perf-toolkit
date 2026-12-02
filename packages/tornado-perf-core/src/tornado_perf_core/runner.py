@@ -12,7 +12,6 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -22,6 +21,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
+from .env.command import stop_tree
 from .env.tornado_probe import strip_ansi
 from .adapters import ADAPTERS, Artifact, RunContext
 from .compat import evaluate
@@ -163,22 +163,13 @@ class RunHandle:
             self.child.cancel()
         proc = self.process
         if proc and proc.poll() is None:
-            _kill_tree(proc)
+            stop_tree(proc)
 
 
-def _kill_tree(proc: subprocess.Popen) -> None:
-    try:
-        if IS_WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        else:
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, ProcessLookupError):
-        pass
+def usable_tools(env: Environment, tools: list[str], target: Target) -> list[str]:
+    """The tools of ``tools`` that are installed and work with this device here."""
+    return [t for t in tools if t in ADAPTERS and env.tools.get(t) and env.tools[t].installed
+            and evaluate(t, target, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"]
 
 
 class Runner:
@@ -221,8 +212,7 @@ class Runner:
         """
         plan = []
         for target in targets:
-            usable = [t for t in tools if t in ADAPTERS and env.tools.get(t) and env.tools[t].installed
-                      and evaluate(t, target, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"]
+            usable = usable_tools(env, tools, target)
             if "tornado-profiler" not in usable and target.backend != "java" and env.tools.get(
                     "tornado-profiler", None) and env.tools["tornado-profiler"].installed:
                 usable.insert(0, "tornado-profiler")  # the comparison needs the TornadoVM breakdown
@@ -235,12 +225,10 @@ class Runner:
     def start_sweep(self, env: Environment, config: RunConfig, targets: list[Target], tools: list[str],
                     spec, wait: bool = False) -> Session:
         """Run every (value, target) combination of a sweep, one after the other."""
-        from dataclasses import asdict
         plan = []
         for value in spec.values:
             for target in targets:
-                usable = [t for t in tools if t in ADAPTERS and env.tools.get(t) and env.tools[t].installed
-                          and evaluate(t, target, env.hardware.os, env.hardware.cpu_vendor).status != "unsupported"]
+                usable = usable_tools(env, tools, target)
                 plan.append((spec.apply(config, value, target), target, usable))
         parent_config = {**_config_dict(config), "sweep": spec.to_dict()}
         parent = self.store.create(f"{config.name} · {spec.parameter} sweep", kind="sweep", config=parent_config,

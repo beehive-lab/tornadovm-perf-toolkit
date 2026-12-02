@@ -143,3 +143,10 @@ def test_settings_saved_during_a_run_keep_the_run(store, tmp_path):
     runner.handles.clear()
     assert "error" not in api.save_settings({"sessions_dir": str(tmp_path / "elsewhere")})
     assert api._runner is runner and runner.store.root == tmp_path / "elsewhere"
+
+
+def test_the_two_matmul_examples_are_the_same():
+    """The app ships its own copy (package data); docs and CI use examples/matmul. Keep them equal."""
+    root = Path(__file__).parents[2]
+    assert (root / "examples/matmul/MatMul.java").read_bytes() == \
+        (root / "app/src/tornadovm_perf_toolkit/examples/MatMul.java").read_bytes()

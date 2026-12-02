@@ -1,6 +1,6 @@
 # TornadoVM Performance Toolkit — Bundle Plan
 
-> Status: **Implemented on branch `feat/toolkit-phases`; hardware validation pending**. Items marked **(verify)** must be confirmed on real hardware or against the TornadoVM documentation before implementation.
+> Status: **Implemented; validated on Linux (CUDA, Quadro GP100 and RTX 5080) and macOS (Metal); more hardware pending**. Items marked **(verify)** must be confirmed on real hardware or against the TornadoVM documentation before implementation.
 
 ## 1. Goal
 
@@ -164,7 +164,7 @@ Results are cached; the UI offers **Re-scan** and **Set path manually** per tool
 
 ## 6. Compatibility matrix
 
-Data-driven (`matrix.toml`, read with the standard-library `tomllib`), keyed on **tool × OS × backend × device vendor × device type × host CPU vendor**. Rules are ordered, and the first match wins. Every cell holds a status and a human-readable reason shown in the UI. Draft content — **all to verify in Phase 0**:
+Data-driven (`matrix.toml`, read with the standard-library `tomllib`, or `tomli` on Python 3.10), keyed on **tool × OS × backend × device vendor × device type × host CPU vendor**. Rules are ordered, and the first match wins. Every cell holds a status and a human-readable reason shown in the UI. Draft content — **all to verify in Phase 0**:
 
 | Tool | Target | Linux | Windows | macOS |
 |---|---|---|---|---|
@@ -246,7 +246,7 @@ Sessions can be reopened, compared, exported (zip) and shared. TornadoInsight ca
 
 ## 9. Phases and implementation status
 
-All phases are implemented on one branch (`feat/toolkit-phases`). Items marked ⏳ need real hardware or credentials and cannot be finished in CI.
+All phases are implemented. Items marked ⏳ need real hardware or credentials and cannot be finished in CI.
 
 | Phase | Deliverables | Status |
 |---|---|---|

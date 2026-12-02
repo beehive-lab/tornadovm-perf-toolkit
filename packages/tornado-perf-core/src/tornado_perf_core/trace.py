@@ -23,7 +23,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -37,7 +36,8 @@ from pathlib import Path
 
 from .adapters import ADAPTERS, Artifact, RunContext
 from .discovery import Environment
-from .env.command import run
+from .env.command import run, stop_tree
+from .names import slug
 from .models import Target, guess_device_type, normalize_backend, normalize_vendor
 from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, Session
 
@@ -95,7 +95,7 @@ class TraceConfig:
 
     @property
     def group(self) -> str:
-        return self.project or "trace:" + (re.sub(r"[^a-z0-9]+", "-", self.name.lower()).strip("-") or "trace")
+        return self.project or "trace:" + slug(self.name, "trace", limit=None)
 
 
 # -- the settings injected into the JVM ---------------------------------------------------------
@@ -206,30 +206,6 @@ def _jvm_pids(env: Environment) -> set[int]:
         return set()
     res = run([env.jdk.jcmd, "-l"], timeout=20)
     return {int(m.group(1)) for m in re.finditer(r"^\s*(\d+)\s", res.stdout, re.M)}
-
-
-def _graceful_stop(proc: subprocess.Popen, wait_s: float = 30.0) -> None:
-    """SIGTERM to the process group (JVM shutdown hooks run, JFR and TornadoVM write their files),
-    then a hard kill if it does not exit. On Windows there is no SIGTERM for console programs: the
-    process tree is ended (files the JVM writes at exit may be incomplete; JFR is dumped before)."""
-    if proc.poll() is not None:
-        return
-    try:
-        if IS_WINDOWS:
-            subprocess.run(["taskkill", "/T", "/PID", str(proc.pid)], capture_output=True)
-            try:
-                proc.wait(timeout=10)
-                return
-            except subprocess.TimeoutExpired:
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-        else:
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(timeout=wait_s)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, ProcessLookupError):
-        pass
 
 
 # -- collecting ---------------------------------------------------------------------------------
@@ -470,7 +446,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                     for pid in sorted(_jvm_pids(env) - before):
                         run([env.jdk.jcmd, str(pid), "JFR.dump", f"name={JFR_NAME}",
                              f"filename={out_dir / f'recording-{pid}.jfr'}"], timeout=60)
-                _graceful_stop(proc)
+                stop_tree(proc, wait_s=30)
             reader.join(timeout=30)
             record.update(exit_code=proc.returncode, wall_time_s=time.perf_counter() - start)
             if record["wall_time_s"] < 5 and cfg.stop != "exit":
@@ -490,7 +466,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
         except Exception as exc:
             session.status, session.message = FAILED, ""
             if handle.process and handle.process.poll() is None:
-                _graceful_stop(handle.process, wait_s=10)
+                stop_tree(handle.process, wait_s=10)
             try:
                 _finish(runner, env, session, cfg.sources, run_dir, out_dir, handle.log)
             except Exception:
@@ -530,8 +506,7 @@ def prepare_collect(runner, env: Environment, name: str, sources: list[str]) -> 
     session = runner.store.create(name or "collect", kind="trace", status="pending", tools=list(sources),
                                   config={"name": name, "sources": sources, "out_dir": str(out_dir),
                                           "jvm_options": options, "collect": True},
-                                  project="trace:" + (re.sub(r"[^a-z0-9]+", "-", (name or "collect").lower())
-                                                      .strip("-") or "collect"),
+                                  project="trace:" + slug(name or "collect", "collect", limit=None),
                                   environment={"os": env.hardware.os, "jdk": f"{env.jdk.vendor} {env.jdk.version}"})
     output = out_dir / "stdout.log"
     instructions = {
