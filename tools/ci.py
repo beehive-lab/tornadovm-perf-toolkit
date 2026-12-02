@@ -111,8 +111,8 @@ def stage_env(st: Stage, work: Path, facts: dict) -> None:
     if launcher:
         devices = sh([launcher, "--devices"], st, timeout=180, check=False)
         facts["tornado_devices"] = [ANSI.sub("", ln).strip() for ln in devices.splitlines() if "--" in ln and "Tornado" not in ln][:8]
-    if sys.version_info < (3, 11):
-        raise Failed(f"Python {platform.python_version()}: the toolkit needs 3.11 or later")
+    if sys.version_info < (3, 10):
+        raise Failed(f"Python {platform.python_version()}: the toolkit needs 3.10 or later")
     st.notes.append(", ".join(f"{k}: {v}" for k, v in facts.items() if k != "tornado_devices"))
 
 
@@ -146,10 +146,10 @@ def stage_bundle(st: Stage, work: Path, facts: dict) -> None:
         system_py = shutil.which("python3", path="/usr/bin:/bin") or "python3"
         version = sh([system_py, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], st,
                      check=False).strip().splitlines()[-1:] or ["?"]
-        if tuple(int(x) for x in version[0].split(".") if x.isdigit()) < (3, 11):
+        if tuple(int(x) for x in version[0].split(".") if x.isdigit()) < (3, 10):
             st.status = "SKIPPED"
             st.notes.append(f"the Linux bundle installs into the system Python (for GTK), which is {version[0]} here; "
-                            "it needs 3.11+ (Ubuntu 23.04+, Debian 12+, Fedora 38+)")
+                            "it needs 3.10+ (Ubuntu 22.04+, Debian 12+, Fedora 36+)")
             return
         py = venv(work / "build-env", st)
         sh([py, "-m", "pip", "install", "--quiet", "build"], st)

@@ -28,10 +28,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-      # The machine's own Python may be older than 3.11 (Ubuntu 22.04 has 3.10): uv fetches 3.12
-      # into the runner's tool cache (no sudo) and makes a fresh venv for this run. The Linux bundle
-      # stage still uses the system Python (it needs the distribution's GTK bindings) and is
-      # skipped if that is too old.
+      # A fresh Python 3.12 venv for this run (uv fetches it into the runner's tool cache, no sudo),
+      # whatever the machine's own Python is. The Linux bundle stage uses the system Python
+      # (3.10 or later), because it needs the distribution's GTK bindings.
       - uses: astral-sh/setup-uv@v6
       - name: Python venv (3.12)
         run: |
@@ -56,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         include:  # the oldest Python on Linux, the newest on macOS and Windows
-          - {os: ubuntu-latest, python-version: "3.11"}
+          - {os: ubuntu-latest, python-version: "3.10"}
           - {os: macos-latest, python-version: "3.13"}
           - {os: windows-latest, python-version: "3.13"}
     runs-on: ${{ matrix.os }}

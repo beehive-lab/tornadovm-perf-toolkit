@@ -14,7 +14,7 @@ server.
 | Web engine | WKWebView (part of macOS) | WebView2 / Edge (part of Windows 10/11) | WebKitGTK (from the distribution) |
 | Package | `.app` inside a `.dmg` | per-user installer `.exe` | `.tar.gz` bundle with `install.sh` |
 | Made with | PyInstaller + `hdiutil` | PyInstaller + Inno Setup | wheels + a virtual environment |
-| Python inside | bundled | bundled | the system's Python 3.11+ |
+| Python inside | bundled | bundled | the system's Python 3.10+ |
 | Separate builds | Apple silicon (arm64) and Intel (x86_64) | x64 | one bundle for all |
 
 Each package must be **built on its own operating system**. PyInstaller cannot cross-build, so a
@@ -41,7 +41,7 @@ Files involved:
 
 ## 2. Common steps (every platform)
 
-You need **Python 3.11 or later**. Release builds use 3.12.
+You need **Python 3.10 or later**. Release builds use 3.12.
 
 1. Start from a clean checkout of the version to release.
 2. Build in a **fresh virtual environment** that holds only the toolkit. Everything installed in it
@@ -56,7 +56,7 @@ The version comes from the packages (`app/src/tornadovm_perf_toolkit/__init__.py
 
 ## 3. macOS
 
-**Needs:** macOS 11 or later, Xcode command-line tools (`xcode-select --install`), Python 3.11+.
+**Needs:** macOS 11 or later, Xcode command-line tools (`xcode-select --install`), Python 3.10+.
 Build on an Apple-silicon Mac for arm64 and on an Intel Mac for x86_64.
 
 Create a clean environment and install:
@@ -118,7 +118,7 @@ This needs an Apple Developer ID (Apple Developer Program).
 
 ## 4. Windows
 
-**Needs:** Windows 10/11 x64, Python 3.11+ from python.org, Inno Setup 6
+**Needs:** Windows 10/11 x64, Python 3.10+ from python.org, Inno Setup 6
 (`choco install innosetup`, or the installer from jrsoftware.org). WebView2 is part of Windows
 10/11.
 
@@ -174,7 +174,7 @@ run. To sign, use `signtool sign /f cert.pfx /p <password> /fd SHA256 /tr http:/
 
 ## 5. Linux
 
-**Needs:** Python 3.11+ with `venv`, and the distribution's PyGObject and WebKitGTK:
+**Needs:** Python 3.10+ with `venv`, and the distribution's PyGObject and WebKitGTK:
 
 | Distribution | Packages |
 |---|---|

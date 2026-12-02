@@ -2,7 +2,10 @@
 """Evaluate the compatibility matrix for (tool, target, OS)."""
 from __future__ import annotations
 
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from importlib import resources

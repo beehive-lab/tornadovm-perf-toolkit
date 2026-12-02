@@ -14,7 +14,10 @@ from __future__ import annotations
 import glob as globlib
 import os
 import shlex
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 

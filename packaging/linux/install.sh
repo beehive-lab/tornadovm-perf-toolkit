@@ -15,9 +15,9 @@ PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/tornadovm-perf-toolkit"
 BIN="$HOME/.local/bin"
 PY="$(command -v python3)"
 
-if ! "$PY" -c "import sys; sys.exit(sys.version_info < (3, 11))"; then
-  echo "$PY is Python $("$PY" -c 'import platform; print(platform.python_version())'); the toolkit needs 3.11 or later" >&2
-  echo "(Ubuntu 23.04+, Debian 12+, Fedora 38+). On older systems use the command-line tools with pip in a newer Python." >&2
+if ! "$PY" -c "import sys; sys.exit(sys.version_info < (3, 10))"; then
+  echo "$PY is Python $("$PY" -c 'import platform; print(platform.python_version())'); the toolkit needs 3.10 or later" >&2
+  echo "(Ubuntu 22.04+, Debian 12+, Fedora 36+). On older systems use the command-line tools with pip in a newer Python." >&2
   exit 1
 fi
 
