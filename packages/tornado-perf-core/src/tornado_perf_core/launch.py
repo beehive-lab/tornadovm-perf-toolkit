@@ -259,6 +259,12 @@ def prepare_java_file(config, env):
         cmd = [javac, *release, "-d", str(build), *(["-cp", os.pathsep.join(compile_cp)] if compile_cp else []),
                *map(str, sources)]
         res = run(cmd, timeout=600)
+        if not res.ok and "preview features" in res.output and (runtime or compiler):
+            # TornadoVM built for JDK 21 uses Java 21 preview features (the FFM API): compile
+            # with them too; its launcher already runs with --enable-preview.
+            cmd = [javac, "--enable-preview", "--release", str(runtime or compiler),
+                   *[a for a in cmd[1:] if a not in release]]
+            res = run(cmd, timeout=600)
         if not res.ok:
             errors = "\n".join(ln for ln in res.output.splitlines() if not ln.startswith("Picked up "))
             raise ValueError(f"Compiling {src.name} failed: {errors.strip()[-1200:]}")
