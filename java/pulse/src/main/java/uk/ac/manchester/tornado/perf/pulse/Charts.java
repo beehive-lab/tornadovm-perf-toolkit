@@ -285,6 +285,7 @@ public final class Charts {
             if (axis.equals("yaxis2") && !l.has(axis)) continue;
             ObjectNode a = l.has(axis) ? (ObjectNode) l.get(axis) : l.putObject(axis);
             a.put("gridcolor", t.get("grid")).put("linecolor", t.get("grid")).put("zerolinecolor", t.get("grid"));
+            if (!a.has("automargin")) a.put("automargin", true);  // as plotly_white/plotly_dark: long labels get room
         }
         ObjectNode hover = l.putObject("hoverlabel");
         hover.put("bgcolor", "dark".equals(theme) ? "#2B2731" : "#FFFFFF");
