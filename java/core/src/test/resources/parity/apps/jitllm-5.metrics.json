@@ -1,0 +1,18 @@
+{
+  "total_duration": 2000000000,
+  "load_duration": 900000000,
+  "prompt_eval_count": 3,
+  "prompt_eval_duration": 100000000,
+  "eval_count": 5,
+  "eval_duration": 1000000000,
+  "total_count": 8,
+  "prompt_eval_rate": 120,5000,
+  "eval_rate": 5,0000,
+  "total_rate": 40,1000,
+  "has_prefill_phase": true,
+  "tornadovm": {
+    "plan_creation_duration": 300000000,
+    "jit_duration": 250000000,
+    "read_only_weights_copy_in_duration": 150000000
+  }
+}

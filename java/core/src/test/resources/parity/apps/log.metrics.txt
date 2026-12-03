@@ -1,0 +1,8 @@
+jitLLM 1.0
+loading model
+{"old": 1}
+{
+  "eval_rate": 12,5,
+  "eval_count": 3,
+  "execution_path": "PTX"
+}
