@@ -53,6 +53,30 @@ class ApiTest {
     }
 
     @Test
+    void importABytecodeLogAndSeeItInTornadoViz() throws Exception {
+        Api api = api();
+        String sample = call(api, "examples").get("bytecodes").asText();
+        String id = call(api, "import_into_session", sample).get("session").asText();
+        JsonNode summary = call(api, "get_session", id).get("session").get("summaries").get("tornado-bytecodes");
+        assertTrue(summary.get("metrics").get("task graphs").asInt() > 0, summary.toString());
+        assertTrue(summary.get("tasks").size() > 0);
+        JsonNode view = call(api, "viz_view", "", id, "dark");
+        for (String fig : List.of("dependencies", "memory_timeline", "object_flow", "memory_usage", "object_persistence",
+                "bytecode_distribution")) {
+            assertTrue(view.get("figures").get(fig).get("data").isArray(), fig);
+        }
+        assertTrue(view.get("tasks").size() > 0 && view.get("bytecodes").size() > 0 && view.get("devices").size() > 0);
+        JsonNode direct = call(api, "viz_view", sample, "", "dark");  // a file instead of a session: the same view
+        assertEquals(view.get("metrics"), direct.get("metrics"));
+        assertEquals(view.get("figures"), direct.get("figures"));
+
+        Path notALog = tmp.resolve("notes.txt");
+        Files.writeString(notALog, "hello\n");
+        JsonNode bad = api.invoke("viz_view", Json.MAPPER.valueToTree(List.of(notALog.toString(), "", "light")));
+        assertTrue(bad.path("error").asText().contains("No TornadoVM bytecode sections were found in notes.txt"), bad.toString());
+    }
+
+    @Test
     void deleteAndCleanUp() throws Exception {
         Api api = api();
         String sample = call(api, "examples").get("profile").asText();

@@ -418,6 +418,7 @@ public final class Api {
         // TornadoPulse
         methods.put("pulse_view", a -> Pulse.view(this, a));
         methods.put("pulse_csv", a -> Pulse.csv(this, a));
+        methods.put("viz_view", a -> Viz.view(this, a));
     }
 
     /** A finished run teaches its project the TornadoVM task names (for "Tasks to place on the device"). */

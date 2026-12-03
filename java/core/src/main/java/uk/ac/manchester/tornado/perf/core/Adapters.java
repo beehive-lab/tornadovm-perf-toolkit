@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import uk.ac.manchester.tornado.perf.viz.TornadoViz;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -190,6 +192,27 @@ public final class Adapters {
         for (Adapter a : List.of(PROFILER, BYTECODES, KERNELS, JFR)) ALL.put(a.id(), a);
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-kernels", Adapters::kernelsSummary);
         SessionStore.SUMMARIZERS.putIfAbsent("jfr", Adapters::jfrSummary);
+        SessionStore.SUMMARIZERS.putIfAbsent("tornado-bytecodes", Adapters::bytecodesSummary);
+    }
+
+    /** Bytecode log: TornadoViz's metrics, the tasks, objects copied again in every execution. */
+    static JsonNode bytecodesSummary(Path dir, List<JsonNode> arts) {
+        ObjectNode out = Json.object();
+        JsonNode art = arts.stream().filter(a -> Json.text(a, "kind").equals("bytecodes")).findFirst().orElse(null);
+        if (art == null) {
+            out.putArray("notes").add("No bytecode log found in the application output.");
+            return out;
+        }
+        TornadoViz v;
+        try {
+            v = TornadoViz.load(read(dir.resolve(Json.text(art, "path"))));
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        out.set("metrics", Json.MAPPER.valueToTree(v.summaryMetrics()));
+        out.set("tasks", Json.MAPPER.valueToTree(v.allTasks()));
+        out.set("repeated_transfers", Json.MAPPER.valueToTree(v.repeatedTransfers(10)));
+        return out;
     }
 
     /** Make sure the summarizers are registered (class initialization). */
