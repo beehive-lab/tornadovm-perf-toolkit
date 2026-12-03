@@ -65,6 +65,7 @@ Ported (same method names and results as `api.py`):
 | Traces and JVMs | `start_trace` (your own start command, TornadoVM's settings through `JAVA_TOOL_OPTIONS`; ready by URL, port or output; workload; stop on exit, after the workload, after a time or when asked), `stop_trace`, `prepare_collect` and `finish_collect` (applications started elsewhere), `list_jvms`, `jvm_command` (copy a running JVM's command), `start_attach` (JFR on a running JVM) |
 | Sweeps | `start_sweep` (input sizes or a parameter as an argument, a JVM option or a TornadoVM setting; ranges like `128..2048x2`), `get_sweep` (table, crossover points, best device per value, chart), `rerun` of a sweep |
 | Reports and vendor tools | `save_report` (self-contained HTML, Plotly.js inlined, opens offline), `open_artifact` (JFR in JDK Mission Control, Nsight Systems, VTune, RGP, else the default application), `launch_tool_gui` |
+| My apps | `list_apps` (recipes shipped with the Python edition and your own in `<data folder>/recipes`, found folders and models, problems in words), `save_app_values`, `record_app` (a trace at the chosen depth, the app's own switches for the profiler and bytecode log), `app_view` (the app's own numbers, phases, task graphs and device time per step, e.g. per token) |
 | Runs | `start_run` (one device, or a comparison of several), `run_status`, `cancel_run`, `rerun` (sessions from elsewhere show their command first), `get_goals`, `goal_tools` |
 | Projects | `list_projects`, `get_project`, `create_project` (Maven, Gradle, JAR, classes folder), `save_project`, `delete_project`, `create_example_project` (MatMul.java, compiled for the Java that runs it) |
 | Findings and comparisons | `advise` (every rule of the advisor, same texts and TornadoInsight prompts), `get_comparison` (table, hints, charts), `get_diff` (before/after against the baseline or the previous run), `profile_command` ("Copy as command") |
@@ -75,13 +76,10 @@ repetitions and warm-up, timeouts and cancel, and these data sources: TornadoVM 
 log (with the TornadoViz summary), generated kernels, JFR (with the hot-method summary). Vendor profilers and async-profiler are
 refused with "not in the Java edition yet".
 
-Answers with an empty list for now: `list_apps`.
-
 Not ported yet (the page shows "not in the Java edition yet"):
 
 | Area | Bridge methods |
 |---|---|
 | Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; attaching with async-profiler |
-| My apps | `save_app_values`, `record_app`, `app_view` |
 | GPU servers | `start_remote`, `job_status`, `remote_list`, `remote_fetch` |
 | Command line | `tornado-perf` (picocli) |

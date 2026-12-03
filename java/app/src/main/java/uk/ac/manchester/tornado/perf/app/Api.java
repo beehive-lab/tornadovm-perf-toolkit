@@ -19,6 +19,8 @@ import uk.ac.manchester.tornado.perf.core.Runner;
 import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Json;
 import uk.ac.manchester.tornado.perf.core.Attach;
+import uk.ac.manchester.tornado.perf.core.Apps;
+import uk.ac.manchester.tornado.perf.core.PyFormat;
 import uk.ac.manchester.tornado.perf.core.Sweeps;
 import uk.ac.manchester.tornado.perf.core.Trace;
 import uk.ac.manchester.tornado.perf.core.Session;
@@ -242,9 +244,61 @@ public final class Api {
         });
 
         // -- not ported yet, but the pages that list them must open ----------------------------------
+        // -- My apps (apps.py, appmetrics.py) --------------------------------------------------------
         methods.put("list_apps", a -> {
+            JsonNode saved = appValues();
+            List<Session> sessions = store.list().stream().filter(s -> s.project().startsWith("app:") && s.parent().isEmpty()).toList();
             ObjectNode o = Json.object();
-            o.putArray("apps");
+            ArrayNode out = o.putArray("apps");
+            for (Apps.Recipe recipe : Apps.loadRecipes(store.root()).values()) {
+                Map<String, String> values = Apps.resolve(recipe, saved.get(recipe.id()));
+                List<Session> mine = sessions.stream().filter(s -> s.project().equals("app:" + recipe.id())).toList();
+                ObjectNode r = recipe.toJson(values);
+                r.set("problems", Json.toArray(Apps.check(recipe, values)));
+                ObjectNode choices = r.putObject("choices");
+                for (JsonNode st : recipe.settings()) {
+                    if (st.path("kind").asText().equals("file")) choices.set(st.path("id").asText(), Json.toArray(Apps.choices(st)));
+                }
+                r.put("recordings", mine.size()).put("last", mine.isEmpty() ? "" : mine.get(0).created());
+                out.add(r);
+            }
+            return o;
+        });
+        methods.put("save_app_values", a -> {
+            saveAppValues(arg(a, 0, ""), a.path(1));
+            return ok();
+        });
+        methods.put("record_app", a -> {
+            String id = arg(a, 0, "");
+            Map<String, Apps.Recipe> recipes = Apps.loadRecipes(store.root());
+            if (!recipes.containsKey(id)) throw new IllegalArgumentException("Unknown app " + PyFormat.repr(id));
+            saveAppValues(id, a.path(2));
+            Environment e = environment(false);
+            ObjectNode cfg = Apps.traceConfig(recipes.get(id), arg(a, 1, ""), a.path(2), e, "", System.getenv());
+            Session s = Trace.start(runner, e, Trace.Config.fromJson(cfg), false);
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("kind", s.kind());
+            return o;
+        });
+        methods.put("app_view", a -> {
+            Session session = store.get(arg(a, 0, ""));
+            JsonNode app = session.summaries().path("app").isObject() ? session.summaries().get("app") : Json.object();
+            ObjectNode figures = Json.object();
+            JsonNode steps = app.path("steps").path("steps");
+            if (steps.isArray() && !steps.isEmpty()) figures.set("steps", stepsFigure(app.path("steps").path("unit").asText("step"), steps, arg(a, 1, "light")));
+            ObjectNode o = Json.object();
+            o.set("app", app);
+            ObjectNode sj = o.putObject("session");
+            sj.put("id", session.id()).put("name", session.name()).put("status", session.status());
+            sj.set("target", session.target());
+            sj.put("message", session.message());
+            boolean bytecodes = false, profile = false;
+            for (JsonNode art : session.artifacts()) {
+                bytecodes |= Json.text(art, "kind").equals("bytecodes");
+                profile |= Json.text(art, "kind").equals("profile");
+            }
+            sj.put("has_bytecodes", bytecodes).put("has_profile", profile);
+            o.set("figures", figures);
             return o;
         });
         // -- projects -------------------------------------------------------------------------------
@@ -669,5 +723,85 @@ public final class Api {
     private static void spawn(List<String> command) throws IOException {
         new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD)
                 .redirectInput(ProcessBuilder.Redirect.PIPE).start().getOutputStream().close();
+    }
+
+    private Path appValuesFile() {
+        return store.root().getParent().resolve("apps.json");
+    }
+
+    private JsonNode appValues() {
+        try {
+            JsonNode n = Json.MAPPER.readTree(Files.readString(appValuesFile()));
+            return n != null && n.isObject() ? n : Json.object();
+        } catch (IOException | RuntimeException e) {
+            return Json.object();
+        }
+    }
+
+    private synchronized void saveAppValues(String appId, JsonNode values) throws IOException {
+        ObjectNode data = (ObjectNode) appValues();
+        ObjectNode mine = data.putObject(appId);
+        if (values != null && values.isObject()) values.fields().forEachRemaining(e -> mine.put(e.getKey(), e.getValue().isTextual()
+                ? e.getValue().asText() : e.getValue().isNull() ? "None" : e.getValue().isBoolean() ? (e.getValue().asBoolean() ? "True" : "False")
+                : e.getValue().toString()));
+        Files.createDirectories(appValuesFile().getParent());
+        Files.writeString(appValuesFile(), Json.pretty(data));
+    }
+
+    /** Device time per step (token), stacked by component, with the phases marked. As app_view in api.py. */
+    static ObjectNode stepsFigure(String unit, JsonNode steps, String theme) {
+        ObjectNode fig = Json.object();
+        ArrayNode data = fig.putArray("data");
+        String[][] parts = {{"kernel_ns", "Kernels"}, {"copy_in_ns", "Copy-in"}, {"copy_out_ns", "Copy-out"}, {"dispatch_ns", "Dispatch"}};
+        for (String[] p : parts) {
+            ObjectNode bar = data.addObject().put("type", "bar").put("name", p[1]);
+            ArrayNode x = bar.putArray("x"), y = bar.putArray("y");
+            for (JsonNode s : steps) {
+                x.add(s.get("index"));
+                y.add(s.path(p[0]).asDouble() / 1e6);
+            }
+            bar.put("hovertemplate", unit + " %{x}: %{y:.3f} ms<extra>" + p[1] + "</extra>");
+        }
+        ObjectNode other = data.addObject().put("type", "bar").put("name", "Other TornadoVM");
+        ArrayNode ox = other.putArray("x"), oy = other.putArray("y");
+        for (JsonNode s : steps) {
+            ox.add(s.get("index"));
+            double rest = s.path("time_ns").asDouble() - s.path("kernel_ns").asDouble() - s.path("copy_in_ns").asDouble()
+                    - s.path("copy_out_ns").asDouble() - s.path("dispatch_ns").asDouble();
+            oy.add(Math.max(0.0, rest) / 1e6);
+        }
+        other.put("hovertemplate", unit + " %{x}: %{y:.3f} ms<extra>Other</extra>");
+        ObjectNode layout = fig.putObject("layout");
+        ArrayNode shapes = layout.putArray("shapes"), annotations = layout.putArray("annotations");
+        // phase sections: a dotted line where a phase starts, its name centred above it
+        List<String> phases = new ArrayList<>();
+        steps.forEach(s -> phases.add(s.path("phase").asText()));
+        List<Integer> starts = new ArrayList<>();
+        for (int i = 0; i < phases.size(); i++) if (i == 0 || !phases.get(i).equals(phases.get(i - 1))) starts.add(i);
+        starts.add(phases.size());
+        for (int k = 0; k + 1 < starts.size(); k++) {
+            int a = starts.get(k), b = starts.get(k + 1);
+            if (a > 0) {
+                ObjectNode line = shapes.addObject().put("type", "line").put("x0", a - 0.5).put("x1", a - 0.5).put("xref", "x")
+                        .put("y0", 0).put("y1", 1).put("yref", "y domain");
+                line.putObject("line").put("dash", "dot").put("width", 1);
+            }
+            ObjectNode ann = annotations.addObject().put("x", (a + b - 1) / 2.0).put("y", 1.04).put("yref", "paper")
+                    .put("text", phases.get(a)).put("showarrow", false);
+            ann.putObject("font").put("size", 12);
+        }
+        List<Double> times = new ArrayList<>();
+        steps.forEach(s -> times.add(s.path("time_ns").asDouble()));
+        times.sort(Double::compare);
+        double mid = times.get(times.size() / 2);
+        boolean log = times.get(times.size() - 1) > 10 * (mid == 0 ? 1 : mid);  // e.g. the first token compiles
+        layout.put("barmode", "stack");
+        layout.putObject("title").put("text", "Device time per " + unit + " (ms)" + (log ? ", log scale" : ""));
+        layout.putObject("xaxis").putObject("title").put("text", unit);
+        ObjectNode yaxis = layout.putObject("yaxis");
+        yaxis.putObject("title").put("text", "ms");
+        yaxis.put("type", log ? "log" : "linear");
+        layout.putObject("margin").put("t", 70);
+        return uk.ac.manchester.tornado.perf.pulse.Charts.themed(fig, theme);
     }
 }

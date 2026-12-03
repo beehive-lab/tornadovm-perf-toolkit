@@ -392,6 +392,7 @@ public final class Trace {
             s.artifacts().add(Adapters.artifact("app", "log", ctx.rel(runDir.resolve("workload.log")), "Workload output"));
         }
         runner.store.resummarize(s);
+        if (!s.config().path("app").asText("").isEmpty()) s.summaries().set("app", AppMetrics.appSummary(base, s));
         Target target = targetFromProfile(env, s.summaries().get("tornado-profiler"));
         if (target != null) s.json().set("target", target.toJson());
         if (!injected && anyOutput) {

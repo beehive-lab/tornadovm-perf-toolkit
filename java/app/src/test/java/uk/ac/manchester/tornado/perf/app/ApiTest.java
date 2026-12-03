@@ -143,8 +143,38 @@ class ApiTest {
     }
 
     @Test
+    void myApps() throws Exception {
+        Api api = api();
+        JsonNode jitllm = call(api, "list_apps").get("apps").get(0);
+        assertEquals("jitllm", jitllm.get("id").asText());
+        assertEquals(3, jitllm.get("depths").size());
+        assertTrue(jitllm.get("choices").has("model"));
+        assertEquals(0, jitllm.get("recordings").asInt());
+        call(api, "save_app_values", "jitllm", java.util.Map.of("prompt", "hello", "max_new_tokens", 4));
+        JsonNode values = call(api, "list_apps").get("apps").get(0).get("values");
+        assertEquals("hello", values.get("prompt").asText());
+        assertEquals("4", values.get("max_new_tokens").asText());
+        assertTrue(api.invoke("record_app", Json.MAPPER.valueToTree(List.of("nope", "overview", java.util.Map.of()))).get("error").asText()
+                .contains("Unknown app 'nope'"));
+        String sample = call(api, "examples").get("profile").asText();
+        String id = call(api, "import_into_session", sample).get("session").asText();
+        JsonNode view = call(api, "app_view", id, "dark");
+        assertTrue(view.get("session").get("has_profile").asBoolean());
+        assertEquals(0, view.get("figures").size());
+
+        JsonNode steps = Json.read(Path.of(System.getProperty("user.dir"))
+                .resolve("../core/src/test/resources/parity/apps/expected.json")).get("jitllm-5").get("steps");
+        JsonNode fig = Api.stepsFigure("token", steps.get("steps"), "light");
+        assertEquals(5, fig.get("data").size());
+        assertEquals("Device time per token (ms), log scale", fig.get("layout").get("title").get("text").asText());
+        assertEquals(1, fig.get("layout").get("shapes").size());  // prefill | decode
+        assertEquals(0.5, fig.get("layout").get("shapes").get(0).get("x0").asDouble());
+        assertEquals("decode", fig.get("layout").get("annotations").get(1).get("text").asText());
+    }
+
+    @Test
     void unportedMethodsSaySo() throws Exception {
-        JsonNode out = api().invoke("save_app_values", Json.array());
+        JsonNode out = api().invoke("start_remote", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
     }
 

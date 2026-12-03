@@ -1,0 +1,96 @@
+{
+  "batchPrefillLayer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "5000000",
+    "TOTAL_KERNEL_TIME": "2500000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "batchPrefillLayer_0.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.batchPrefillLayer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "2500000"
+    }
+  }
+}
+{
+  "batchPrefillLayer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "5000000",
+    "TOTAL_KERNEL_TIME": "2500000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "batchPrefillLayer_1.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.batchPrefillLayer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "2500000"
+    }
+  }
+}
+{
+  "activationUpdate": {
+    "TOTAL_TASK_GRAPH_TIME": "40000000",
+    "TOTAL_KERNEL_TIME": "20000000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "activationUpdate.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.activationUpdate",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "20000000"
+    }
+  }
+}
+{
+  "layer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "40000000",
+    "TOTAL_KERNEL_TIME": "20000000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "layer_0.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.layer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "20000000"
+    }
+  }
+}
+{
+  "layer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "40000000",
+    "TOTAL_KERNEL_TIME": "20000000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "layer_1.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.layer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "20000000"
+    }
+  }
+}
+{
+  "logits": {
+    "TOTAL_TASK_GRAPH_TIME": "40000000",
+    "TOTAL_KERNEL_TIME": "20000000",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "500",
+    "TOTAL_DISPATCH_KERNEL_TIME": "200",
+    "logits.t0": {
+      "BACKEND": "METAL",
+      "METHOD": "demo.logits",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "Apple M4 Pro",
+      "TASK_KERNEL_TIME": "20000000"
+    }
+  }
+}
