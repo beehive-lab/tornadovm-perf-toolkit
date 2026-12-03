@@ -1,0 +1,12 @@
+AMD uProf report
+
+EXECUTION ENVIRONMENT
+CPU,AMD Ryzen
+
+FUNCTION,CPU_TIME,Module
+"Main::compute",120,java
+"Map.get",30,java
+idle,0,kernel
+
+MODULES,CPU_TIME
+java,150

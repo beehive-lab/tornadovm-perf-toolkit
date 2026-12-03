@@ -214,6 +214,7 @@ public final class Runner {
 
     public Session start(Environment env, RunConfig config, Target target, List<String> toolsIn, boolean wait) throws IOException {
         List<String> tools = new ArrayList<>(toolsIn);
+        if (config.mode.equals("jmh") && !tools.contains("jmh")) tools.add("jmh");
         RunConfig launch = Launch.prepareJavaFile(config, env);  // a .java/.class file -> classpath + main class
         List<String> problems = new ArrayList<>(Launch.checkMainClass(launch));
         problems.addAll(checkTools(env, target, tools));
@@ -385,7 +386,6 @@ public final class Runner {
                 if (targets.isEmpty() || targets.contains(null)) throw new IllegalArgumentException("Some devices of the original sweep are no longer available.");
                 return Sweeps.start(this, env, config, targets, old.tools(), Sweeps.Spec.fromJson(old.config().path("sweep")), false);
             }
-            case "attach" -> throw new IllegalArgumentException("Re-running an attach session is not in the Java edition yet.");
             case "comparison" -> {
                 List<Target> targets = new ArrayList<>();
                 for (String c : store.validIds(old.children())) {
@@ -481,6 +481,7 @@ public final class Runner {
                 }
                 List<String> command = buildCommand(passConfig, target, env.tornado.launcher, flags, jvm, env.jdk.java(), javaFlags,
                         runDir.resolve("jmh.json").toString());
+                if (!pass.wrapper().isEmpty()) command = Adapters.ALL.get(pass.wrapper()).wrap(ctx, command);
                 ObjectNode record = s.passes().addObject();
                 record.put("index", index);
                 record.set("tools", Json.toArray(pass.tools()));

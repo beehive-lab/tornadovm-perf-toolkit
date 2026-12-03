@@ -83,10 +83,14 @@ class RunnerTest {
     }
 
     @Test
-    void toolsNotPortedYetAreRefused() {
+    void unknownAndMissingToolsAreRefused() {
         Exception e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> runner.start(env, app(), env.target("spirv:0:0"), List.of("nsight-systems"), true));
+                () -> runner.start(env, app(), env.target("spirv:0:0"), List.of("no-such-tool"), true));
         assertTrue(e.getMessage().contains("not in the Java edition yet"), e.getMessage());
+        org.junit.jupiter.api.Assumptions.assumeFalse(env.tools.get("nsight-systems").installed);
+        e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runner.start(env, app(), env.target("spirv:0:0"), List.of("nsight-systems"), true));
+        assertTrue(e.getMessage().contains("NVIDIA Nsight Systems is not installed."), e.getMessage());
     }
 
     @Test

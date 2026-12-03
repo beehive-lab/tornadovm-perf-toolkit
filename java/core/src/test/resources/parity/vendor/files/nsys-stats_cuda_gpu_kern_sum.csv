@@ -1,0 +1,7 @@
+Generating SQLite file nsys.sqlite
+Processing [nsys.sqlite] with [cuda_gpu_kern_sum.py]...
+
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+71.5,"1,234,567",10,123456.7,120000.0,110000,150000,1200.5,"mxm(float*, float*, float*, int)"
+28.5,492000,4,123000.0,123000.0,123000,123000,0.0,reduce
+,,,,,,,,

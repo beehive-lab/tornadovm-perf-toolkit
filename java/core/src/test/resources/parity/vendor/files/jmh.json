@@ -1,0 +1,1 @@
+[{"benchmark": "demo.Bench.mxm", "mode": "avgt", "threads": 1, "forks": 2, "params": {"size": "512"}, "primaryMetric": {"score": 12.5, "scoreError": 0.4, "scoreUnit": "ms/op"}}, {"benchmark": "demo.Bench.reduce", "mode": "thrpt", "primaryMetric": {"score": 1000}}]
