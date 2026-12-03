@@ -63,6 +63,7 @@ Ported (same method names and results as `api.py`):
 | TornadoPulse | `pulse_view` (all charts and tables), `pulse_csv` |
 | TornadoViz | `viz_view` (task graph dependencies, memory timeline, object flow, memory usage, bytecode tables) |
 | Traces and JVMs | `start_trace` (your own start command, TornadoVM's settings through `JAVA_TOOL_OPTIONS`; ready by URL, port or output; workload; stop on exit, after the workload, after a time or when asked), `stop_trace`, `prepare_collect` and `finish_collect` (applications started elsewhere), `list_jvms`, `jvm_command` (copy a running JVM's command), `start_attach` (JFR on a running JVM) |
+| Sweeps | `start_sweep` (input sizes or a parameter as an argument, a JVM option or a TornadoVM setting; ranges like `128..2048x2`), `get_sweep` (table, crossover points, best device per value, chart), `rerun` of a sweep |
 | Runs | `start_run` (one device, or a comparison of several), `run_status`, `cancel_run`, `rerun` (sessions from elsewhere show their command first), `get_goals`, `goal_tools` |
 | Projects | `list_projects`, `get_project`, `create_project` (Maven, Gradle, JAR, classes folder), `save_project`, `delete_project`, `create_example_project` (MatMul.java, compiled for the Java that runs it) |
 | Findings and comparisons | `advise` (every rule of the advisor, same texts and TornadoInsight prompts), `get_comparison` (table, hints, charts), `get_diff` (before/after against the baseline or the previous run), `profile_command` ("Copy as command") |
@@ -80,7 +81,6 @@ Not ported yet (the page shows "not in the Java edition yet"):
 | Area | Bridge methods |
 |---|---|
 | Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; attaching with async-profiler |
-| Sweeps | `start_sweep`, `get_sweep` |
 | Reports and vendor tools | `save_report`, `open_artifact`, `launch_tool_gui` |
 | My apps | `save_app_values`, `record_app`, `app_view` |
 | GPU servers | `start_remote`, `job_status`, `remote_list`, `remote_fetch` |

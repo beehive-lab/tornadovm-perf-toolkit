@@ -19,6 +19,7 @@ import uk.ac.manchester.tornado.perf.core.Runner;
 import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Json;
 import uk.ac.manchester.tornado.perf.core.Attach;
+import uk.ac.manchester.tornado.perf.core.Sweeps;
 import uk.ac.manchester.tornado.perf.core.Trace;
 import uk.ac.manchester.tornado.perf.core.Session;
 import uk.ac.manchester.tornado.perf.core.SessionStore;
@@ -328,6 +329,46 @@ public final class Api {
                 try { children.add(store.get(c).json()); } catch (IOException ignored) { /* removed meanwhile */ }
             }
             return o;
+        });
+        // sweeps (sweeps.py)
+        methods.put("start_sweep", a -> {
+            Environment e = environment(false);
+            List<Target> targets = new ArrayList<>();
+            for (String k : list(a, 1)) targets.add(e.target(k));
+            if (targets.isEmpty() || targets.contains(null)) throw new IllegalArgumentException("Choose at least one valid target.");
+            Session s = Sweeps.start(runner, e, RunConfig.fromJson(a.get(0)), targets, list(a, 2), Sweeps.Spec.fromJson(a.path(3)), false);
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("kind", s.kind());
+            return o;
+        });
+        methods.put("get_sweep", a -> {
+            Session parent = store.get(arg(a, 0, ""));
+            List<Session> children = new ArrayList<>();
+            for (String c : store.validIds(parent.children())) children.add(store.get(c));
+            ObjectNode result = Sweeps.result(parent, children);
+            String param = result.get("spec").get("parameter").asText();
+            ObjectNode fig = Json.object();
+            ArrayNode data = fig.putArray("data");
+            for (JsonNode t : result.get("targets")) {
+                ObjectNode tr = data.addObject();
+                tr.put("type", "scatter").put("name", t.get("label").asText()).put("mode", "lines+markers");
+                tr.set("x", result.get("values"));
+                ArrayNode y = tr.putArray("y");
+                for (JsonNode r : result.get("rows")) y.add(r.get("times").get(t.get("key").asText()));
+                tr.putObject("line").put("width", 2);
+                tr.putObject("marker").put("size", 8);
+                tr.put("hovertemplate", "%{x}: %{y:.3f} s<extra>" + t.get("label").asText() + "</extra>");
+            }
+            ObjectNode layout = fig.putObject("layout");
+            layout.putObject("title").put("text", "Wall time by " + param + " (s)");
+            ObjectNode x = layout.putObject("xaxis");
+            x.putObject("title").put("text", param);
+            x.put("type", "category");
+            layout.putObject("yaxis").putObject("title").put("text", "seconds");
+            layout.put("hovermode", "x unified");
+            result.set("figure", uk.ac.manchester.tornado.perf.pulse.Charts.themed(fig, arg(a, 1, "light")));
+            result.set("session", parent.json());
+            return result;
         });
         // traces, collect, attach (trace.py, attach.py)
         methods.put("start_trace", a -> {

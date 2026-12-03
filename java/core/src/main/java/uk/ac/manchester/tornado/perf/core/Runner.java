@@ -372,7 +372,20 @@ public final class Runner {
                 }
                 return Trace.start(this, env, Trace.Config.fromJson(cfg), false);
             }
-            case "sweep", "attach" -> throw new IllegalArgumentException("Re-running a " + old.kind() + " is not in the Java edition yet.");
+            case "sweep" -> {
+                List<String> keys = new ArrayList<>(new java.util.LinkedHashSet<>(store.validIds(old.children()).stream().map(c -> {
+                    try {
+                        return Json.text(store.get(c).target(), "key");
+                    } catch (IOException e) {
+                        return "";
+                    }
+                }).toList()));
+                List<Target> targets = new ArrayList<>();
+                for (String k : keys) targets.add(env.target(k));
+                if (targets.isEmpty() || targets.contains(null)) throw new IllegalArgumentException("Some devices of the original sweep are no longer available.");
+                return Sweeps.start(this, env, config, targets, old.tools(), Sweeps.Spec.fromJson(old.config().path("sweep")), false);
+            }
+            case "attach" -> throw new IllegalArgumentException("Re-running an attach session is not in the Java edition yet.");
             case "comparison" -> {
                 List<Target> targets = new ArrayList<>();
                 for (String c : store.validIds(old.children())) {

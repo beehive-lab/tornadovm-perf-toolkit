@@ -1,0 +1,65 @@
+{
+  "id": "20261203-161046-work-group-abb8",
+  "name": "work-group",
+  "kind": "sweep",
+  "created": "2026-12-03T16:10:46.847241+00:00",
+  "status": "completed",
+  "target": {},
+  "tools": [],
+  "config": {
+    "name": "work-group",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "",
+    "main_class": "",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "{size}"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [],
+    "baseline_args": [],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": [],
+    "sweep": {
+      "parameter": "wg",
+      "values": [
+        "32",
+        "64",
+        "128",
+        "auto"
+      ],
+      "where": "arg",
+      "template": ""
+    }
+  },
+  "environment": {},
+  "passes": [],
+  "artifacts": [],
+  "summaries": {},
+  "children": [
+    "20261203-161046-work-group-64-07b5",
+    "20261203-161046-work-group-32-b3dd",
+    "20261203-161046-work-group-128-bca0",
+    "20261203-161046-work-group-auto-1378",
+    "20261203-161046-work-group-64-5722",
+    "20261203-161046-work-group-32-acd2",
+    "20261203-161046-work-group-auto-f983"
+  ],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

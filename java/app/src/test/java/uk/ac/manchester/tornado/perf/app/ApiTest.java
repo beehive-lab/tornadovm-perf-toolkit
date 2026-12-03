@@ -126,7 +126,7 @@ class ApiTest {
 
     @Test
     void unportedMethodsSaySo() throws Exception {
-        JsonNode out = api().invoke("start_sweep", Json.array());
+        JsonNode out = api().invoke("save_report", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
     }
 
