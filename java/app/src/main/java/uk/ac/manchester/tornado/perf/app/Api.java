@@ -18,6 +18,8 @@ import uk.ac.manchester.tornado.perf.core.RunConfig;
 import uk.ac.manchester.tornado.perf.core.Runner;
 import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Json;
+import uk.ac.manchester.tornado.perf.core.Attach;
+import uk.ac.manchester.tornado.perf.core.Trace;
 import uk.ac.manchester.tornado.perf.core.Session;
 import uk.ac.manchester.tornado.perf.core.SessionStore;
 import uk.ac.manchester.tornado.perf.core.Settings;
@@ -71,7 +73,7 @@ public final class Api {
         this.runner = new Runner(store);
         this.projects = new Projects(settings.projectsPath());
         this.running = runner.handles.keySet();  // one Runner for the app's lifetime: it knows the runs in progress
-        Summaries.register();
+        uk.ac.manchester.tornado.perf.core.Summaries.register();
         register();
     }
 
@@ -325,6 +327,41 @@ public final class Api {
             for (String c : store.validIds(s.children())) {
                 try { children.add(store.get(c).json()); } catch (IOException ignored) { /* removed meanwhile */ }
             }
+            return o;
+        });
+        // traces, collect, attach (trace.py, attach.py)
+        methods.put("start_trace", a -> {
+            Session s = Trace.start(runner, environment(false), Trace.Config.fromJson(a.get(0)), false);
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("kind", s.kind());
+            return o;
+        });
+        methods.put("stop_trace", a -> Json.object().put("ok", Trace.stop(runner, a.path(0).asText())));
+        methods.put("prepare_collect", a -> {
+            Object[] r = Trace.prepareCollect(runner, environment(false), a.path(0).asText(""), list(a, 1));
+            ObjectNode o = Json.object();
+            o.put("session", ((Session) r[0]).id());
+            o.set("instructions", (ObjectNode) r[1]);
+            return o;
+        });
+        methods.put("finish_collect", a -> {
+            Session s = Trace.finishCollect(runner, environment(false), a.path(0).asText());
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("status", s.status()).put("message", s.message());
+            return o;
+        });
+        methods.put("list_jvms", a -> {
+            ObjectNode o = Json.object();
+            ArrayNode jvms = o.putArray("jvms");
+            Attach.listJvms(environment(false)).forEach(j -> jvms.add(j.toJson()));
+            return o;
+        });
+        methods.put("jvm_command", a -> Attach.jvmCommand(environment(false), a.path(0).asLong()));
+        methods.put("start_attach", a -> {
+            Session s = Attach.start(runner, environment(false), a.path(0).asLong(), a.path(1).asText(""), list(a, 2),
+                    a.path(3).asDouble(30), "", false);
+            ObjectNode o = Json.object();
+            o.put("session", s.id()).put("kind", s.kind());
             return o;
         });
         methods.put("cancel_run", a -> {

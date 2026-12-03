@@ -193,6 +193,7 @@ public final class Adapters {
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-kernels", Adapters::kernelsSummary);
         SessionStore.SUMMARIZERS.putIfAbsent("jfr", Adapters::jfrSummary);
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-bytecodes", Adapters::bytecodesSummary);
+        Summaries.register();
     }
 
     /** Bytecode log: TornadoViz's metrics, the tasks, objects copied again in every execution. */

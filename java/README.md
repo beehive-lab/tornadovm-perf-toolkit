@@ -17,7 +17,8 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
   TornadoPulse statistics and analyses on two profiler logs, device parsing on three `tornado --devices`
   outputs, 660 compatibility-matrix answers, 36 advisor findings on 9 sessions recorded by the Python
   edition, the Compare table and hints, before/after, "Copy as command" (POSIX and Windows quoting), and TornadoViz
-  (metrics, tables and every chart's data) on six bytecode logs.
+  (metrics, tables and every chart's data) on six bytecode logs. Traces are tested against the Python
+  edition's stand-in application, and against a real JVM (copy its command, attach with JFR, trace it).
   Runs are tested against the same stand-in TornadoVM launcher as the Python edition's tests.
   `tools/make_advisor_parity.py` and `tools/make_viz_parity.py` regenerate the fixtures.
 
@@ -61,6 +62,7 @@ Ported (same method names and results as `api.py`):
 | Sessions | `list_sessions`, `get_session`, `delete_session`, `delete_sessions`, `cleanup_plan`, `export_session` (environment values hidden, JFR scrubbed), `import_into_session` (profiler logs, session zips), `set_baseline`, `clear_baseline` |
 | TornadoPulse | `pulse_view` (all charts and tables), `pulse_csv` |
 | TornadoViz | `viz_view` (task graph dependencies, memory timeline, object flow, memory usage, bytecode tables) |
+| Traces and JVMs | `start_trace` (your own start command, TornadoVM's settings through `JAVA_TOOL_OPTIONS`; ready by URL, port or output; workload; stop on exit, after the workload, after a time or when asked), `stop_trace`, `prepare_collect` and `finish_collect` (applications started elsewhere), `list_jvms`, `jvm_command` (copy a running JVM's command), `start_attach` (JFR on a running JVM) |
 | Runs | `start_run` (one device, or a comparison of several), `run_status`, `cancel_run`, `rerun` (sessions from elsewhere show their command first), `get_goals`, `goal_tools` |
 | Projects | `list_projects`, `get_project`, `create_project` (Maven, Gradle, JAR, classes folder), `save_project`, `delete_project`, `create_example_project` (MatMul.java, compiled for the Java that runs it) |
 | Findings and comparisons | `advise` (every rule of the advisor, same texts and TornadoInsight prompts), `get_comparison` (table, hints, charts), `get_diff` (before/after against the baseline or the previous run), `profile_command` ("Copy as command") |
@@ -77,8 +79,7 @@ Not ported yet (the page shows "not in the Java edition yet"):
 
 | Area | Bridge methods |
 |---|---|
-| Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results |
-| Traces and JVMs | `start_trace`, `stop_trace`, `prepare_collect`, `finish_collect`, `list_jvms`, `jvm_command`, `start_attach` |
+| Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; attaching with async-profiler |
 | Sweeps | `start_sweep`, `get_sweep` |
 | Reports and vendor tools | `save_report`, `open_artifact`, `launch_tool_gui` |
 | My apps | `save_app_values`, `record_app`, `app_view` |
