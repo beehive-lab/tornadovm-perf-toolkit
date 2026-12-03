@@ -73,13 +73,14 @@ Ported (same method names and results as `api.py`):
 Runs support every launch mode (classpath, `.java`/`.class` file compiled for the Java that runs it,
 JAR, module, own command, JMH), the three launchers (tornado, java + TornadoVM's flags, plain java),
 repetitions and warm-up, timeouts and cancel, and these data sources: TornadoVM profiler, bytecode
-log (with the TornadoViz summary), generated kernels, JFR (with the hot-method summary). Vendor profilers and async-profiler are
-refused with "not in the Java edition yet".
+log (with the TornadoViz summary), generated kernels, JFR (with the hot-method summary), async-profiler,
+JMH results, and the vendor profilers that launch the application: Nsight Systems, VTune, uProf, perf and
+rocprofv3 (with their kernel and hot-function summaries), plus the guided Radeon GPU Profiler capture.
+Attaching to a running JVM works with JFR and async-profiler.
 
 Not ported yet (the page shows "not in the Java edition yet"):
 
 | Area | Bridge methods |
 |---|---|
-| Runs | the data sources async-profiler, Nsight Systems, VTune, uProf, rocprofv3, perf, RGP, JMH results; attaching with async-profiler |
 | GPU servers | `start_remote`, `job_status`, `remote_list`, `remote_fetch` |
 | Command line | `tornado-perf` (picocli) |

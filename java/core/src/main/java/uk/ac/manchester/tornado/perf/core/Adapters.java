@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
 
 /**
  * The data sources of a run: what each adds to the launch (TornadoVM flags, JVM options) and what
- * it collects afterwards. Ported so far: TornadoVM profiler, bytecode log, generated kernels, JFR.
+ * it collects afterwards: TornadoVM profiler, bytecode log, generated kernels, JFR here; vendor profilers,
+ * async-profiler and JMH results in {@link VendorAdapters}.
  */
 public final class Adapters {
     private Adapters() {}
@@ -40,6 +41,15 @@ public final class Adapters {
         String name();
 
         default boolean wraps() { return false; }
+
+        /** Capture is triggered by the user in the vendor tool. */
+        default boolean manualCapture() { return false; }
+
+        /** A command prefix: vendor profilers that launch the application themselves. */
+        default List<String> wrap(Context ctx, List<String> command) { return command; }
+
+        /** Shown before a manual capture. */
+        default List<String> instructions(Context ctx) { return List.of(); }
 
         default List<String> tornadoFlags(Context ctx) { return List.of(); }
 
@@ -190,6 +200,7 @@ public final class Adapters {
 
     static {
         for (Adapter a : List.of(PROFILER, BYTECODES, KERNELS, JFR)) ALL.put(a.id(), a);
+        VendorAdapters.register(ALL);
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-kernels", Adapters::kernelsSummary);
         SessionStore.SUMMARIZERS.putIfAbsent("jfr", Adapters::jfrSummary);
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-bytecodes", Adapters::bytecodesSummary);

@@ -72,10 +72,12 @@ public final class Attach {
                                 boolean wait) throws IOException {
         List<String> tools = toolsIn.stream().filter(TOOLS::contains).toList();
         if (tools.isEmpty()) tools = List.of("jfr");
-        if (tools.contains("async-profiler")) throw new IllegalArgumentException("async-profiler is not in the Java edition yet.");
-        Tools.Status jfr = env.tools.get("jfr");
-        if (jfr == null || !jfr.installed) throw new IllegalArgumentException("JFR is not available.");
-        String jcmd = jcmd(env, "attach with JFR");
+        for (String tool : tools) {
+            Tools.Status st = env.tools.get(tool);
+            if (st == null || !st.installed) throw new IllegalArgumentException(Adapters.ALL.get(tool).name() + " is not available.");
+        }
+        String jcmd = tools.contains("jfr") ? jcmd(env, "attach with JFR") : "";
+        if (tools.contains("async-profiler") && env.tools.get("async-profiler").path.isEmpty()) throw new IllegalArgumentException("asprof not found.");
         String m = main == null ? "" : main;
         String first = m.isBlank() ? "" : m.strip().split("\\s+")[0];
         String shortName = first.substring(first.lastIndexOf('.') + 1);
@@ -104,6 +106,9 @@ public final class Attach {
         Path base = runner.store.path(s.id());
         Path runDir = base.resolve("pass-1");
         List<String> log = new ArrayList<>();
+        Process asprof = null;
+        Thread asprofOut = null;
+        StringBuffer asprofText = new StringBuffer();
         try {
             Files.createDirectories(runDir);
             Adapters.Context ctx = new Adapters.Context(base, runDir, Target.JAVA_BASELINE, env.hardware.os(), env.tools, env.jdk.home(),
@@ -118,25 +123,42 @@ public final class Attach {
             Path tmp = Path.of(System.getProperty("java.io.tmpdir")).resolve("tornado-perf-" + tag.substring(0, 12) + ".jfr");
             if (tmp.toString().contains(" ") && Files.isDirectory(Path.of("/tmp"))) tmp = Path.of("/tmp").resolve(tmp.getFileName());
             String rec = "tornado-perf-" + tag.substring(12, 20);
-            Command.Result r = Command.run(List.of(jcmd, String.valueOf(pid), "JFR.start", "name=" + rec, "settings=profile",
-                    "duration=" + (int) durationS + "s", "filename=" + tmp), Duration.ofSeconds(60), null, null);
-            log.add(r.output().strip());
-            h.log(r.output().strip());
-            if (!r.ok()) {
-                String out = r.output().strip();
-                throw new IllegalArgumentException("jcmd JFR.start failed: " + out.substring(0, Math.min(300, out.length())));
+            boolean withJfr = tools.contains("jfr");
+            if (withJfr) {
+                Command.Result r = Command.run(List.of(jcmd, String.valueOf(pid), "JFR.start", "name=" + rec, "settings=profile",
+                        "duration=" + (int) durationS + "s", "filename=" + tmp), Duration.ofSeconds(60), null, null);
+                log.add(r.output().strip());
+                h.log(r.output().strip());
+                if (!r.ok()) {
+                    String out = r.output().strip();
+                    throw new IllegalArgumentException("jcmd JFR.start failed: " + out.substring(0, Math.min(300, out.length())));
+                }
+            }
+            if (tools.contains("async-profiler")) {
+                Path out = runDir.resolve("async-profiler.collapsed");
+                asprof = new ProcessBuilder(env.tools.get("async-profiler").path, "-d", String.valueOf((int) durationS), "-e", "cpu", "-o", "collapsed",
+                        "-f", out.toString(), String.valueOf(pid)).redirectErrorStream(true).start();
+                asprof.getOutputStream().close();
+                asprofOut = drain(asprof, asprofText);
+                h.process = asprof;
             }
             long end = System.currentTimeMillis() + (long) (durationS * 1000);
             while (System.currentTimeMillis() < end && !h.cancelled) Thread.sleep(250);  // recording
-            long settle = System.currentTimeMillis() + 15_000;  // JFR writes its file shortly after the duration
+            long settle = System.currentTimeMillis() + 15_000;  // JFR writes its file and asprof exits shortly after the duration
             while (!h.cancelled && System.currentTimeMillis() < settle) {
-                if (Files.isRegularFile(tmp) && Files.size(tmp) > 0) break;
+                boolean jfrDone = !withJfr || (Files.isRegularFile(tmp) && Files.size(tmp) > 0);
+                if (jfrDone && (asprof == null || !asprof.isAlive())) break;
                 Thread.sleep(250);
             }
-            if (h.cancelled) {
+            if (h.cancelled && withJfr) {
                 Command.run(List.of(jcmd, String.valueOf(pid), "JFR.stop", "name=" + rec, "filename=" + tmp), Duration.ofSeconds(60), null, null);
             }
-            if (Files.isRegularFile(tmp)) {
+            if (asprof != null) {
+                if (!asprof.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) asprof.destroyForcibly();
+                asprofOut.join(5000);
+                for (String line : asprofText.toString().split("\\R")) if (!line.isEmpty()) log.add(line);
+            }
+            if (withJfr && Files.isRegularFile(tmp)) {
                 Thread.sleep(500);  // let the JVM finish writing
                 Files.move(tmp, runDir.resolve("recording.jfr"), StandardCopyOption.REPLACE_EXISTING);
             }
@@ -154,9 +176,24 @@ public final class Attach {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             s.status(Session.FAILED).message(e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
+            if (asprof != null && asprof.isAlive()) asprof.destroyForcibly();
             runner.save(s);
             runner.handles.remove(s.id());
         }
+    }
+
+    /** Collects a process's output on a daemon thread. */
+    static Thread drain(Process p, StringBuffer sink) {
+        Thread t = new Thread(() -> {
+            try (var in = p.getInputStream()) {
+                sink.append(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+                // the process went away
+            }
+        }, "asprof-output");
+        t.setDaemon(true);
+        t.start();
+        return t;
     }
 
     // -- the start command of a running JVM (used by Trace) ---------------------------------------

@@ -1,0 +1,760 @@
+{
+ "empty": {
+  "async-profiler": {
+   "notes": [
+    "async-profiler wrote no output (check that the agent library loaded)."
+   ]
+  },
+  "jmh": {
+   "notes": [
+    "JMH wrote no results (check the benchmark pattern and the output log)."
+   ]
+  },
+  "nsight-systems": {
+   "kernels": [],
+   "metrics": {},
+   "notes": [
+    "No CUDA kernels in the report (OpenCL/CPU targets are not kernel-traced)."
+   ]
+  },
+  "perf": {},
+  "rgp": {
+   "notes": [
+    "0 RGP capture(s); open them in Radeon GPU Profiler for analysis."
+   ]
+  },
+  "rocprofv3": {
+   "notes": [
+    "No kernel statistics (is the OpenCL runtime ROCm-based?)."
+   ]
+  },
+  "uprof": {
+   "notes": [
+    "uProf report not generated."
+   ]
+  },
+  "vtune": {
+   "hot_methods": [],
+   "kernels": []
+  }
+ },
+ "jvm_options": {
+  "cpu": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=cpu,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  },
+  "cpu+options": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=alloc,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  },
+  "intel-gpu": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=cpu,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  },
+  "intel-gpu+options": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=alloc,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  },
+  "ptx": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=cpu,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  },
+  "ptx+options": {
+   "async-profiler": [
+    "-agentpath:/opt/ap/lib/libasyncProfiler.so=start,event=alloc,collapsed,file=/S/pass-1/async-profiler.collapsed",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DebugNonSafepoints"
+   ],
+   "jmh": [],
+   "perf": [
+    "-XX:+PreserveFramePointer",
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:+DumpPerfMapAtExit"
+   ]
+  }
+ },
+ "manual": {
+  "rgp": [
+   "Start the Radeon Developer Panel (button below) and connect to the local machine.",
+   "Enable profiling for the Java process when it appears in the panel.",
+   "Start the run here, then press 'Capture profile' in the panel while kernels execute.",
+   "When the run ends, import the .rgp file into this session (Import artifact)."
+  ]
+ },
+ "summaries": {
+  "async-profiler": {
+   "hot_methods": [
+    {
+     "method": "Main.compute",
+     "samples": 100,
+     "share": 0.7692307692307693
+    },
+    {
+     "method": "java/util/HashMap.get",
+     "samples": 25,
+     "share": 0.19230769230769232
+    },
+    {
+     "method": "libc.so",
+     "samples": 5,
+     "share": 0.038461538461538464
+    }
+   ],
+   "metrics": {
+    "samples": 130
+   }
+  },
+  "jmh": {
+   "benchmarks": [
+    {
+     "benchmark": "demo.Bench.mxm",
+     "error": 0.4,
+     "forks": 2,
+     "mode": "avgt",
+     "params": {
+      "size": "512"
+     },
+     "score": 12.5,
+     "threads": 1,
+     "unit": "ms/op"
+    },
+    {
+     "benchmark": "demo.Bench.reduce",
+     "error": null,
+     "forks": null,
+     "mode": "thrpt",
+     "params": {},
+     "score": 1000,
+     "threads": null,
+     "unit": ""
+    }
+   ],
+   "metrics": {
+    "benchmarks": 2
+   }
+  },
+  "nsight-systems": {
+   "kernels": [
+    {
+     "calls": 10,
+     "metrics": {
+      "Avg (ns)": 123456.7,
+      "Instances": 10.0,
+      "Max (ns)": 150000.0,
+      "Med (ns)": 120000.0,
+      "Min (ns)": 110000.0,
+      "StdDev (ns)": 1200.5,
+      "Time (%)": 71.5,
+      "Total Time (ns)": 1234567.0
+     },
+     "name": "mxm(float*, float*, float*, int)",
+     "time_ns": 1234567.0
+    },
+    {
+     "calls": 4,
+     "metrics": {
+      "Avg (ns)": 123000.0,
+      "Instances": 4.0,
+      "Max (ns)": 123000.0,
+      "Med (ns)": 123000.0,
+      "Min (ns)": 123000.0,
+      "StdDev (ns)": 0.0,
+      "Time (%)": 28.5,
+      "Total Time (ns)": 492000.0
+     },
+     "name": "reduce",
+     "time_ns": 492000.0
+    }
+   ],
+   "metrics": {
+    "[CUDA memcpy Device-to-Host] (ns)": 20000.0,
+    "[CUDA memcpy Host-to-Device] (ns)": 30000.0
+   }
+  },
+  "perf": {
+   "hot_methods": [
+    {
+     "method": "Interpreter",
+     "share": 0.452
+    },
+    {
+     "method": "do_syscall_64",
+     "share": 0.3
+    },
+    {
+     "method": "LMain;::compute",
+     "share": 0.048
+    }
+   ]
+  },
+  "rgp": {
+   "notes": [
+    "2 RGP capture(s); open them in Radeon GPU Profiler for analysis."
+   ]
+  },
+  "rocprofv3": {
+   "kernels": [
+    {
+     "calls": 10,
+     "metrics": {
+      "AverageNs": 50000.0,
+      "Calls": 10.0,
+      "Percentage": 83.3,
+      "TotalDurationNs": 500000.0
+     },
+     "name": "mxm",
+     "time_ns": 500000.0
+    },
+    {
+     "calls": 5,
+     "metrics": {
+      "AverageNs": 20000.0,
+      "Calls": 5.0,
+      "Percentage": 16.7,
+      "TotalDurationNs": 100000.0
+     },
+     "name": "reduce(int, int)",
+     "time_ns": 100000.0
+    }
+   ]
+  },
+  "uprof": {
+   "hot_methods": [
+    {
+     "method": "Main::compute",
+     "samples": 120.0,
+     "share": 0.8
+    },
+    {
+     "method": "Map.get",
+     "samples": 30.0,
+     "share": 0.2
+    },
+    {
+     "method": "idle",
+     "samples": 0.0,
+     "share": 0.0
+    }
+   ]
+  },
+  "vtune": {
+   "hot_methods": [
+    {
+     "method": "uk.ac.manchester.Main.compute",
+     "seconds": 2.5,
+     "share": 0.8333333333333334
+    },
+    {
+     "method": "java.util.HashMap.get(Object)",
+     "seconds": 0.5,
+     "share": 0.16666666666666666
+    },
+    {
+     "method": "[Outside any known module]",
+     "seconds": 0.0,
+     "share": 0.0
+    }
+   ],
+   "kernels": [
+    {
+     "calls": 10,
+     "metrics": {
+      "Computing Task:Instance Count": 10.0,
+      "Computing Task:Total Time": 0.0125,
+      "GPU Utilization (%)": 87.5
+     },
+     "name": "mxm",
+     "time_ns": 12500000.0
+    },
+    {
+     "calls": 4,
+     "metrics": {
+      "Computing Task:Instance Count": 4.0,
+      "Computing Task:Total Time": 0.002
+     },
+     "name": "reduce",
+     "time_ns": 2000000.0
+    }
+   ]
+  }
+ },
+ "wrap": {
+  "cpu": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "osrt",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "tbp",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "hotspots",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  },
+  "cpu+options": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "cuda",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "assess",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "memory-access",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  },
+  "intel-gpu": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "osrt",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "tbp",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "gpu-hotspots",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  },
+  "intel-gpu+options": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "cuda",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "assess",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "memory-access",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  },
+  "ptx": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "cuda,nvtx,osrt",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "tbp",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "hotspots",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  },
+  "ptx+options": {
+   "nsight-systems": [
+    "/opt/nsys/bin/nsys",
+    "profile",
+    "--force-overwrite=true",
+    "-t",
+    "cuda",
+    "-o",
+    "/S/pass-1/nsys",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "perf": [
+    "perf",
+    "record",
+    "-g",
+    "-o",
+    "/S/pass-1/perf.data",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "rocprofv3": [
+    "rocprofv3",
+    "--kernel-trace",
+    "--stats",
+    "--output-format",
+    "csv",
+    "-d",
+    "/S/pass-1/rocprof",
+    "-o",
+    "run",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "uprof": [
+    "AMDuProfCLI",
+    "collect",
+    "--config",
+    "assess",
+    "-o",
+    "/S/pass-1/uprof",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ],
+   "vtune": [
+    "vtune",
+    "-collect",
+    "memory-access",
+    "-r",
+    "/S/pass-1/vtune",
+    "--",
+    "java",
+    "-cp",
+    "app.jar",
+    "demo.Main",
+    "512"
+   ]
+  }
+ }
+}
