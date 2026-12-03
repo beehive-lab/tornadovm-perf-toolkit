@@ -35,6 +35,8 @@ public final class Runner {
         public final String sessionId;
         volatile Process process;
         volatile boolean cancelled;
+        /** Trace: stop the application cleanly and collect. */
+        volatile boolean stopRequested;
         volatile Handle child;
         volatile Thread thread;
         private final List<String> log = Collections.synchronizedList(new ArrayList<>());
@@ -63,19 +65,24 @@ public final class Runner {
         }
     }
 
-    /** Stop a process and its children: a polite stop (SIGTERM: JFR and TornadoVM write their files), then a kill. */
+    /**
+     * Stop a process and its children: a polite stop (SIGTERM: JFR and TornadoVM write their files), then a kill.
+     * Through its ProcessHandle: Process.destroy() also closes our end of its output, so what the
+     * application prints while it shuts down would be lost.
+     */
     public static void stopTree(Process p, long waitS) {
         List<ProcessHandle> kids = p.descendants().toList();
-        p.destroy();
+        p.toHandle().destroy();
         kids.forEach(ProcessHandle::destroy);
         try {
             if (!p.waitFor(waitS, TimeUnit.SECONDS)) {
                 kids.forEach(ProcessHandle::destroyForcibly);
-                p.destroyForcibly();
+                p.toHandle().destroyForcibly();
+                p.waitFor(5, TimeUnit.SECONDS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            p.destroyForcibly();
+            p.toHandle().destroyForcibly();
         }
     }
 
@@ -358,7 +365,14 @@ public final class Runner {
         }
         RunConfig config = RunConfig.fromJson(cfg);
         switch (old.kind()) {
-            case "trace", "sweep", "attach" -> throw new IllegalArgumentException("Re-running a " + old.kind() + " is not in the Java edition yet.");
+            case "trace" -> {
+                if (old.config().has("collect") && !old.config().has("command")) {
+                    throw new IllegalArgumentException("This trace was collected from an application started elsewhere; "
+                            + "start it again with the same settings and collect.");
+                }
+                return Trace.start(this, env, Trace.Config.fromJson(cfg), false);
+            }
+            case "sweep", "attach" -> throw new IllegalArgumentException("Re-running a " + old.kind() + " is not in the Java edition yet.");
             case "comparison" -> {
                 List<Target> targets = new ArrayList<>();
                 for (String c : store.validIds(old.children())) {

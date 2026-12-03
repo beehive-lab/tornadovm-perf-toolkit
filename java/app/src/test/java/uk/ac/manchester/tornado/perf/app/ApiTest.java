@@ -4,6 +4,7 @@ package uk.ac.manchester.tornado.perf.app;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import uk.ac.manchester.tornado.perf.core.Command;
 import uk.ac.manchester.tornado.perf.core.Json;
 
 import java.nio.file.Files;
@@ -125,8 +126,33 @@ class ApiTest {
 
     @Test
     void unportedMethodsSaySo() throws Exception {
-        JsonNode out = api().invoke("start_trace", Json.array());
+        JsonNode out = api().invoke("start_sweep", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
+    }
+
+    @Test
+    void traceAProgramThroughTheBridge() throws Exception {
+        String python = Command.which("python3").or(() -> Command.which("python")).map(Path::toString).orElse(null);
+        assumeTrue(python != null, "the stand-in application needs Python");
+        Path app = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data/fake_app.py").normalize();
+        Api api = api();
+        String command = Command.IS_WINDOWS ? "\"" + python + "\" \"" + app + "\" program 3"
+                : uk.ac.manchester.tornado.perf.core.Shell.join(List.of(python, app.toString(), "program", "3"));
+        java.util.Map<String, Object> cfg = java.util.Map.of("name", "bridge trace", "command", command, "sources", List.of("tornado-profiler"));
+        String id = call(api, "start_trace", cfg).get("session").asText();
+        JsonNode status = call(api, "run_status", id);
+        for (int i = 0; i < 300 && status.get("running").asBoolean(); i++) {
+            Thread.sleep(100);
+            status = call(api, "run_status", id);
+        }
+        JsonNode session = status.get("session");
+        assertEquals("completed", session.get("status").asText(), session.get("message").asText());
+        assertEquals(3, session.get("summaries").get("tornado-profiler").get("executions").asInt());
+        assertTrue(call(api, "pulse_view", "", id, "ms", "", "light").get("figures").has("task_time_bar"));
+
+        JsonNode how = call(api, "prepare_collect", "from my IDE", List.of("tornado-profiler", "jfr")).get("instructions");
+        assertTrue(how.get("jvm_options").asText().contains("-XX:StartFlightRecording"));
+        if (Command.which("jcmd").isPresent()) assertTrue(call(api, "list_jvms").get("jvms").isArray());
     }
 
     @Test

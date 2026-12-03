@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-package uk.ac.manchester.tornado.perf.app;
+package uk.ac.manchester.tornado.perf.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import uk.ac.manchester.tornado.perf.core.Json;
-import uk.ac.manchester.tornado.perf.core.SessionStore;
 import uk.ac.manchester.tornado.perf.pulse.ProfileData;
 
 import java.io.IOException;
@@ -15,10 +13,10 @@ import java.util.List;
 import java.util.Map;
 
 /** Session summaries of the tools ported so far (the same JSON as the Python adapters). */
-final class Summaries {
+public final class Summaries {
     private Summaries() {}
 
-    static void register() {
+    public static void register() {
         SessionStore.SUMMARIZERS.putIfAbsent("tornado-profiler", Summaries::tornadoProfiler);
     }
 
