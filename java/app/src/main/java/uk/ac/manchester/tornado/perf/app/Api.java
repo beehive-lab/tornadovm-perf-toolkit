@@ -330,6 +330,46 @@ public final class Api {
             }
             return o;
         });
+        // reports and vendor tools
+        methods.put("save_report", a -> {
+            String dest = arg(a, 1, "");
+            if (dest.isEmpty()) throw new IllegalArgumentException("Choose where to save the report.");
+            Files.writeString(Path.of(dest), Report.renderSession(store, arg(a, 0, ""), null));
+            ObjectNode o = Json.object();
+            o.put("path", dest);
+            return o;
+        });
+        methods.put("open_artifact", a -> {
+            Path dir = store.path(arg(a, 0, "")).toAbsolutePath().normalize();
+            Path path = dir.resolve(arg(a, 1, "")).toAbsolutePath().normalize();
+            if (!path.startsWith(dir) || path.equals(dir)) throw new IllegalArgumentException("Artifact is outside the session folder");
+            String tool = arg(a, 2, "");
+            Tools.Status status = environment(false).tools.get(tool);
+            List<String> command = nativeCommand(tool, path, status != null ? status.path : "");
+            ObjectNode o = Json.object();
+            o.put("ok", true);
+            if (!command.isEmpty()) {
+                try {
+                    spawn(command);
+                    return o.put("how", command.get(0));
+                } catch (IOException e) {
+                    // fall back to the OS default application
+                }
+            }
+            desktop.open(path);
+            return o.put("how", "default application");
+        });
+        methods.put("launch_tool_gui", a -> {
+            String tool = arg(a, 0, "");
+            Tools.Status status = environment(false).tools.get(tool);
+            if (status == null || !status.installed) throw new IllegalArgumentException("Tool not installed");
+            Path exe = Path.of(status.path);
+            String gui = GUIS.get(tool);
+            Path candidate = gui != null ? exe.resolveSibling(gui + (Command.IS_WINDOWS ? ".exe" : "")) : exe;
+            spawn(List.of((Files.exists(candidate) ? candidate : exe).toString()));
+            return ok();
+        });
+
         // sweeps (sweeps.py)
         methods.put("start_sweep", a -> {
             Environment e = environment(false);
@@ -608,5 +648,26 @@ public final class Api {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    private static final Map<String, String> GUIS = Map.of("rgp", "RadeonDeveloperPanel", "nsight-systems", "nsys-ui", "vtune", "vtune-gui",
+            "uprof", "AMDuProf");
+
+    /** The command that opens an artifact in the vendor GUI (empty if not applicable); as the adapters' native_command. */
+    static List<String> nativeCommand(String tool, Path path, String toolPath) {
+        String p = path.toString();
+        return switch (tool) {
+            case "jfr" -> List.of("jmc", p);
+            case "nsight-systems" -> List.of(toolPath.isEmpty() ? "nsys-ui" : Path.of(toolPath).resolveSibling("nsys-ui").toString(), p);
+            case "vtune" -> List.of(toolPath.isEmpty() ? "vtune-gui" : Path.of(toolPath).resolveSibling("vtune-gui").toString(), p);
+            case "rgp" -> List.of(toolPath.isEmpty() ? "RadeonGPUProfiler" : toolPath, p);
+            default -> List.of();
+        };
+    }
+
+    /** Start a GUI program and leave it running on its own. */
+    private static void spawn(List<String> command) throws IOException {
+        new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD)
+                .redirectInput(ProcessBuilder.Redirect.PIPE).start().getOutputStream().close();
     }
 }

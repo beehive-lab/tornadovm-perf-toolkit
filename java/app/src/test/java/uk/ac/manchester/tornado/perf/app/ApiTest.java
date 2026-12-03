@@ -125,8 +125,26 @@ class ApiTest {
     }
 
     @Test
+    void saveAnHtmlReport() throws Exception {
+        Api api = api();
+        String sample = call(api, "examples").get("profile").asText();
+        String id = call(api, "import_into_session", sample).get("session").asText();
+        Path dest = tmp.resolve("report.html");
+        assertEquals(dest.toString(), call(api, "save_report", id, dest.toString()).get("path").asText());
+        String html = Files.readString(dest);
+        for (String part : List.of("<h2>Overview</h2>", "<h2>Findings</h2>", "<h2>TornadoVM tasks</h2>", "TornadoVM time by component (ms)",
+                "Plotly.newPlot(\"plot0\"", "<h2>Charts</h2>")) {
+            assertTrue(html.contains(part), part);
+        }
+        assertEquals(1, html.split("<h2>Charts</h2>", -1).length - 1);
+        assertTrue(api.invoke("open_artifact", Json.MAPPER.valueToTree(List.of(id, "../../settings.json", "jfr"))).get("error").asText()
+                .contains("outside the session folder"));
+        assertTrue(api.invoke("launch_tool_gui", Json.MAPPER.valueToTree(List.of("no-such-tool"))).get("error").asText().contains("Tool not installed"));
+    }
+
+    @Test
     void unportedMethodsSaySo() throws Exception {
-        JsonNode out = api().invoke("save_report", Json.array());
+        JsonNode out = api().invoke("save_app_values", Json.array());
         assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
     }
 
