@@ -173,9 +173,23 @@ class ApiTest {
     }
 
     @Test
-    void unportedMethodsSaySo() throws Exception {
-        JsonNode out = api().invoke("start_remote", Json.array());
-        assertTrue(out.get("error").asText().contains("not in the Java edition yet"));
+    void everyPythonBridgeMethodIsPorted() throws Exception {
+        Path py = Path.of(System.getProperty("user.dir")).resolve("../../app/src/tornadovm_perf_toolkit/api.py").normalize();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^    def ([a-z]\\w*)\\(self").matcher(Files.readString(py).substring(Files.readString(py).indexOf("\nclass Api")));
+        List<String> missing = new ArrayList<>();
+        Api api = api();
+        while (m.find()) if (!api.ported().contains(m.group(1))) missing.add(m.group(1));
+        assertEquals(List.of(), missing);
+        assertEquals("Unknown bridge method 'nope'.", api.invoke("nope", Json.array()).get("error").asText());
+    }
+
+    @Test
+    void gpuServersMustBeInSettings() throws Exception {
+        Api api = api();
+        assertEquals("gpu-box is not one of the GPU servers in Settings.",
+                api.invoke("start_remote", Json.MAPPER.valueToTree(List.of("gpu-box", List.of("run")))).get("error").asText());
+        assertEquals("Unknown job", api.invoke("job_status", Json.MAPPER.valueToTree(List.of("job-9"))).get("error").asText());
+        assertEquals("Invalid remote host.", api.invoke("remote_list", Json.MAPPER.valueToTree(List.of("-oProxyCommand=x"))).get("error").asText());
     }
 
     @Test
