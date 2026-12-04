@@ -67,6 +67,11 @@ public final class Api {
     private final Runner runner;
     private volatile Projects projects;
     private final Set<String> running;
+    private final Map<String, ObjectNode> jobs = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String remoteCommand() {
+        return settings.remoteCommand == null || settings.remoteCommand.isEmpty() ? "tornado-perf" : settings.remoteCommand;
+    }
 
     public Api(Path settingsFile, Desktop desktop) {
         this.settingsFile = settingsFile;
@@ -87,7 +92,7 @@ public final class Api {
     /** Run a bridge method; errors become {"error": message}, as in the Python edition. */
     public JsonNode invoke(String name, JsonNode args) {
         Method m = methods.get(name);
-        if (m == null) return error("'" + name + "' is not in the Java edition yet.");
+        if (m == null) return error("Unknown bridge method '" + name + "'.");
         try {
             Object out = m.call(args == null || !args.isArray() ? Json.array() : args);
             return out instanceof JsonNode n ? n : Json.MAPPER.valueToTree(out);
@@ -424,6 +429,49 @@ public final class Api {
             Path candidate = gui != null ? exe.resolveSibling(gui + (Command.IS_WINDOWS ? ".exe" : "")) : exe;
             spawn(List.of((Files.exists(candidate) ? candidate : exe).toString()));
             return ok();
+        });
+
+        // GPU servers (remote.py): ssh with the user's own configuration and keys
+        methods.put("start_remote", a -> {
+            String host = arg(a, 0, "");
+            if (!settings.remoteHosts.contains(host)) throw new IllegalArgumentException(host + " is not one of the GPU servers in Settings.");
+            List<String> args = list(a, 1);
+            String job;
+            ObjectNode state = Json.object();
+            state.put("running", true).put("session", "").put("error", "");
+            synchronized (jobs) {
+                job = "job-" + (jobs.size() + 1);
+                jobs.put(job, state);
+            }
+            Thread t = new Thread(() -> {
+                try {
+                    Session s = (Session) uk.ac.manchester.tornado.perf.core.Remote.remoteSession(host, args, store, remoteCommand())[0];
+                    synchronized (state) { state.put("session", s.id()); }
+                } catch (Exception e) {  // shown in the UI
+                    synchronized (state) { state.put("error", e.getMessage() == null ? e.toString() : e.getMessage()); }
+                } finally {
+                    synchronized (state) { state.put("running", false); }
+                }
+            }, "remote-" + job);
+            t.setDaemon(true);
+            t.start();
+            return Json.object().put("job", job);
+        });
+        methods.put("job_status", a -> {
+            ObjectNode state = jobs.get(arg(a, 0, ""));
+            if (state == null) throw new IllegalArgumentException("Unknown job");
+            synchronized (state) { return state.deepCopy(); }
+        });
+        methods.put("remote_list", a -> {
+            String host = arg(a, 0, "");
+            ObjectNode o = Json.object();
+            o.put("host", host);
+            o.set("sessions", uk.ac.manchester.tornado.perf.core.Remote.listRemote(host, remoteCommand()));
+            return o;
+        });
+        methods.put("remote_fetch", a -> {
+            Session s = uk.ac.manchester.tornado.perf.core.Remote.fetchById(arg(a, 0, ""), arg(a, 1, ""), store, remoteCommand());
+            return Json.object().put("session", s.id());
         });
 
         // sweeps (sweeps.py)
