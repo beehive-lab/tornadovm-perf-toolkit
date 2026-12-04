@@ -155,7 +155,9 @@ public final class ToolkitApp extends Application {
             engine.load(web.resolve("index.html").toUri().toString());
         }
 
-        Scene scene = new Scene(view, 1400, 900);
+        javafx.scene.layout.BorderPane root = new javafx.scene.layout.BorderPane(view);
+        root.setTop(Menus.menuBar(Menus.build(new Menus.Actions(api, new FxPage()), System.getProperty("os.name"))));
+        Scene scene = new Scene(root, 1400, 900);
         stage.setTitle("TornadoVM Performance Toolkit");
         stage.setMinWidth(900);
         stage.setMinHeight(600);
@@ -256,6 +258,36 @@ public final class ToolkitApp extends Application {
     @Override
     public void stop() {
         if (bridge != null) bridge.shutdown();
+    }
+
+    /** The page as the menu actions see it: scripts run on the JavaFX thread, the caller waits for the value. */
+    final class FxPage implements Menus.Page {
+        @Override
+        public Object js(String code) {
+            if (Platform.isFxApplicationThread()) return view.getEngine().executeScript(code);
+            CompletableFuture<Object> result = new CompletableFuture<>();
+            Platform.runLater(() -> {
+                try {
+                    result.complete(view.getEngine().executeScript(code));
+                } catch (RuntimeException e) {
+                    result.completeExceptionally(e);
+                }
+            });
+            try {
+                return result.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (ExecutionException e) {
+                throw new IllegalStateException(e.getCause());
+            }
+        }
+
+        @Override
+        public void quit() { Platform.runLater(Platform::exit); }
+
+        @Override
+        public void openUrl(String url) { getHostServices().showDocument(url); }
     }
 
     /** Native file dialogs (on the JavaFX thread) and opening files with the OS. */
