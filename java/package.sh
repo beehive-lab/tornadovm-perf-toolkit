@@ -30,6 +30,8 @@ ARGS=(--type "$TYPE" --name "$NAME" --app-version "$VERSION" --vendor "Beehive L
       --add-modules "$MODULES" --jlink-options "--strip-debug --no-header-files --no-man-pages --strip-native-commands")
 [ -f "$ICON" ] && ARGS+=(--icon "$ICON")
 [ "$OS" = linux ] && [ "$TYPE" != app-image ] && ARGS+=(--linux-shortcut --linux-menu-group Development)
+# deb: our control file and scripts (portable dependencies, tornado-perf on the PATH, works without a desktop)
+[ "$TYPE" = deb ] && ARGS+=(--resource-dir jpackage/linux)
 [ "$OS" = mac ] && ARGS+=(--mac-package-identifier uk.ac.manchester.tornado.perf)
 rm -rf target/dist
 jpackage "${ARGS[@]}"

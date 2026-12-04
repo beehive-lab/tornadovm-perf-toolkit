@@ -56,13 +56,19 @@ command line; otherwise it opens the window (which also takes `--settings FILE`)
 
 ```bash
 ./package.sh                # macOS / Linux: app image in java/target/dist
-./package.sh installer      # macOS .dmg, Linux .deb (TYPE_LINUX=rpm for .rpm)
+./package.sh installer      # macOS .dmg, Linux .deb (needs fakeroot; TYPE_LINUX=rpm for .rpm)
 package.cmd installer       # Windows .msi (needs the WiX Toolset)
 ```
 
 The Linux app image is about 175 MB, most of it JavaFX's WebKit. It has two launchers: the app, and
 `tornado-perf` (the command line; in `bin/` on Linux, `Contents/MacOS/` on macOS, next to the app's
 `.exe` on Windows, where it is a console program).
+
+The `.deb` (`sudo apt install ./tornadovm-performance-toolkit_0.1.0_amd64.deb`) installs into
+`/opt/tornadovm-performance-toolkit`, puts `tornado-perf` on the PATH (`/usr/bin`, through
+`update-alternatives`) and the app in the desktop menu (Development). It also installs on servers without
+a desktop. Its dependencies name both the Ubuntu 24.04 packages and the older ones (Ubuntu 22.04, Debian 12),
+including GTK 3 and OpenGL for the window. The control file and scripts are in `jpackage/linux`.
 
 ## Status
 

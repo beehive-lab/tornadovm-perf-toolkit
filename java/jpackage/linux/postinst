@@ -1,0 +1,45 @@
+#!/bin/sh
+# The TornadoVM Performance Toolkit's Debian package scripts: jpackage's templates (jpackage/linux,
+# see package.sh) with tornado-perf on the PATH and a desktop menu that may be missing (servers).
+# postinst script for APPLICATION_PACKAGE
+#
+# see: dh_installdeb(1)
+
+set -e
+
+# summary of how this script can be called:
+#        * <postinst> `configure' <most-recently-configured-version>
+#        * <old-postinst> `abort-upgrade' <new version>
+#        * <conflictor's-postinst> `abort-remove' `in-favour' <package>
+#          <new-version>
+#        * <postinst> `abort-remove'
+#        * <deconfigured's-postinst> `abort-deconfigure' `in-favour'
+#          <failed-install-package> <version> `removing'
+#          <conflicting-package> <version>
+# for details, see https://www.debian.org/doc/debian-policy/ or
+# the debian-policy package
+
+package_type=deb
+LAUNCHER_AS_SERVICE_SCRIPTS
+
+case "$1" in
+    configure)
+desktop_menu() {
+:
+DESKTOP_COMMANDS_INSTALL
+}
+desktop_menu || echo "APPLICATION_PACKAGE: no desktop menu entry (no desktop menu on this machine); the command line is tornado-perf."
+update-alternatives --install /usr/bin/tornado-perf tornado-perf /opt/APPLICATION_PACKAGE/bin/tornado-perf 50
+LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0
