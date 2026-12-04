@@ -25,6 +25,8 @@
     tornado-perf import FILE
     tornado-perf sessions [--project ID]
     tornado-perf validate [--out DIR] [-- APP]
+    tornado-perf mcp [--allow-root DIR] [--policy FILE]      # agent API: MCP server on stdin/stdout
+    tornado-perf agent tools   /   tornado-perf agent call TOOL '{"json": "arguments"}'
 
 ``--json`` (before the command) prints one JSON document on stdout instead of text; this is the
 contract used by TornadoInsight and CI scripts (see docs/CLI_CONTRACT.md).
@@ -616,6 +618,53 @@ def cmd_validate(ctx: Ctx) -> int:
     return 0
 
 
+def _agent_api(ctx: Ctx, wait_forever: bool = False):
+    from .agent import AgentApi, Policy
+    a = ctx.args
+    policy = Policy.load(a.policy, allowed_roots=a.allow_root, max_run_seconds=a.max_run_seconds,
+                         max_concurrent=a.max_concurrent)
+    return AgentApi(ctx.settings, policy, wait_forever=wait_forever)
+
+
+def cmd_mcp(ctx: Ctx) -> int:
+    """MCP server for AI agents on stdin/stdout (no network port)."""
+    from .agent.mcp import serve_stdio
+    return serve_stdio(_agent_api(ctx))
+
+
+def cmd_agent(ctx: Ctx) -> int:
+    """The agent API's tools from the command line: one call, waits until a started run has finished."""
+    from .agent import AGENT_API_VERSION, AgentError, tool_definitions
+    from .agent.api import trim
+    a = ctx.args
+    if a.action == "tools":
+        tools = tool_definitions()
+        ctx.out({"agent_api": AGENT_API_VERSION, "tools": tools},
+                "\n".join(f"{t['name']:<14} {t['description']}" for t in tools))
+        return 0
+    if not a.tool:
+        raise ValueError("Name the tool: tornado-perf agent call TOOL '{...}' (see `tornado-perf agent tools`).")
+    try:
+        arguments = json.loads(a.arguments) if a.arguments else {}
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"The arguments are not JSON: {exc}") from exc
+    api = _agent_api(ctx, wait_forever=True)
+    try:
+        result = api.call(a.tool, arguments)
+    except AgentError as exc:
+        detail = exc.to_dict()
+        if ctx.json:
+            print(json.dumps({"contract": CONTRACT_VERSION, "error": exc.message, "error_detail": detail}, indent=2))
+        else:
+            print(f"error [{exc.code}]: {exc.message}" + (f"\n  {exc.hint}" if exc.hint else ""), file=sys.stderr)
+        return 1
+    finally:
+        api.shutdown()
+    result = trim(result, api.policy.max_output_chars) if not a.full else result
+    ctx.out(result, json.dumps(result, indent=2, default=str))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornado-perf", description="TornadoVM Performance Toolkit")
     parser.add_argument("--settings", type=Path, help="settings.json to use (default: per-user settings)")
@@ -785,6 +834,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--include-unsupported", action="store_true", help="also try combinations the matrix rejects")
     app_args(p)
     p.set_defaults(func=cmd_validate)
+
+    def agent_policy_args(p):
+        p.add_argument("--policy", help="agent policy file (.toml or .json; see docs/AGENT_API.md)")
+        p.add_argument("--allow-root", action="append", metavar="DIR",
+                       help="allow programs given by path under this folder (repeatable); default: only projects "
+                            "and sessions recorded here")
+        p.add_argument("--max-run-seconds", type=float, help="time limit per launch of the program")
+        p.add_argument("--max-concurrent", type=int, help="profiles running at the same time (default 1)")
+
+    p = sub.add_parser("mcp", help="agent API: Model Context Protocol server on stdin/stdout (for AI agents)")
+    agent_policy_args(p)
+    p.set_defaults(func=cmd_mcp)
+
+    p = sub.add_parser("agent", help="agent API from the command line: list the tools, or call one")
+    p.add_argument("action", choices=["tools", "call"])
+    p.add_argument("tool", nargs="?", help="call: the tool name")
+    p.add_argument("arguments", nargs="?", help="call: the arguments as one JSON object")
+    p.add_argument("--full", action="store_true", help="do not trim long results")
+    agent_policy_args(p)
+    p.set_defaults(func=cmd_agent)
 
     args = parser.parse_args(argv)
     settings = Settings.load(args.settings)

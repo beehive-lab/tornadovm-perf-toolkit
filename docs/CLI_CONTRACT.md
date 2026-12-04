@@ -37,10 +37,15 @@ exit code 1.
 | `sessions [--project ID]` | `folder`, `sessions` |
 | `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |
 | `validate [--out DIR]` | `report`, `files` |
+| `agent tools` | `agent_api`, `tools` (name, description, inputSchema): the agent API's tools ([AGENT_API.md](AGENT_API.md)) |
+| `agent call TOOL [JSON] [--allow-root DIR]... [--policy FILE]` | `agent_api` and the tool's result; errors add `error_detail` (code, message, hint, valid, fix, retryable) |
 
 `--goal` and `--tool`/`--source` are alternatives: tools win when both are given. A goal that needs
 several devices (`devices`, `energy`) or a sweep (`size`) is an error for `run`; use `compare` or
 `sweep`.
+
+`tornado-perf mcp` serves the same tools as a Model Context Protocol server on stdin/stdout for AI
+agents; it prints no `--json` document (see [AGENT_API.md](AGENT_API.md)).
 
 Exit codes: `0` success, `1` error or failed run, `2` regression detected by `diff --fail-above`.
 
