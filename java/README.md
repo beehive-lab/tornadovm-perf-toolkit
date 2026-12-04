@@ -91,6 +91,9 @@ JMH results, and the vendor profilers that launch the application: Nsight System
 rocprofv3 (with their kernel and hot-function summaries), plus the guided Radeon GPU Profiler capture.
 Attaching to a running JVM works with JFR and async-profiler.
 
+The window has the Python edition's menu bar (File, View, Help; on macOS in the system menu bar, with "Go" for
+the pages).
+
 Every bridge method of the Python edition is ported (a test checks `api.py` against the Java bridge),
 and so is every `tornado-perf` command: `system`, `project`, `run`, `compare`, `sweep`, `app`, `trace`,
 `collect`, `jvms`, `attach`, `report`, `gate`, `remote`, `baseline`, `goals`, `rerun`, `advise`, `diff`,
