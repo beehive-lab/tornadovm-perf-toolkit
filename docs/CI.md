@@ -91,12 +91,14 @@ python3 tools/ci.py
 | `bundle` | Linux: the bundle (wheels + `install.sh`) installed into a temporary HOME, then `tornado-perf system` and `--self-test`; macOS/Windows: the PyInstaller app and `--self-test` |
 | `java` | 1 · Java profiling of a plain Java program: expects *Candidate for TornadoVM* |
 | `gpu` | 2 · TornadoVM profiling on the machine's first TornadoVM device (MatMul example): goals quick, kernels and breakdown with profiler data, and an energy comparison; skipped without TornadoVM |
+| `javafx` | the Java/JavaFX edition (`java/`): Maven build and its tests, its `tornado-perf` (Java profiling; with TornadoVM, the MatMul example on the first device and a comparison with plain Java), the window's `--self-test` (under `xvfb-run` on Linux without a display) and the jpackage app image with both launchers; skipped without JDK 21+ and Maven |
 
 - `--stages tests,gpu` runs only some stages; `env` always runs.
 - Work happens in `.ci/` (ignored by git); nothing is installed for the user.
 - The report is `.ci/report.md` (and `.json`); the exit code is 1 when a stage failed.
 
-Needs Python 3.10+, git, and Java for the `java` stage. For `gpu`: a TornadoVM SDK
+Needs Python 3.10+, git, and Java for the `java` stage; JDK 21+ (`JAVA_HOME` or `java` on `PATH`) and
+Maven for `javafx`. For `gpu`: a TornadoVM SDK
 (`TORNADOVM_HOME` or `tornado` on `PATH`). For the window check of the Linux bundle: WebKitGTK
 (`gir1.2-webkit2-4.1` on Debian/Ubuntu); without it, only the command line is checked. On a minimal
 Linux, Chromium may lack system libraries; the UI tests are then reported as skipped.
@@ -108,7 +110,8 @@ Linux, Chromium may lack system libraries; the UI tests are then reported as ski
 `self-hosted, linux, x64`; ours is called *thunder*), so it uses no Actions minutes. It starts
 only when asked: **Actions → CI → Run workflow**, or the label `ci` on a pull request. The report
 appears on the run's summary page. Ticking *hosted* (or the label `ci-hosted`) also runs the
-billed jobs on GitHub's macOS and Windows machines.
+billed jobs on GitHub's macOS and Windows machines, among them the `javafx` stage there (the Java
+edition's build, tests, window self-test and app image).
 
 Setting up a runner, in its folder after `config.sh`:
 

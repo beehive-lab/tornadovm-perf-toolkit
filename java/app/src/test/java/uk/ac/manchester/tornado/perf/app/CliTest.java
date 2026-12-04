@@ -71,8 +71,8 @@ class CliTest {
             Out out = args.equals(List.of("--settings")) ? cliRaw("--settings") : cli(settings, tmp.resolve("no-sdk"), args.toArray(String[]::new));
             String where = String.join(" ", args);
             String t = tmp.toString();
-            assertEquals(c.get("stdout").asText(), out.stdout.replace(t, "{TMP}").replace('\\', '/'), where + " (stdout)");
-            assertEquals(c.get("stderr").asText(), out.stderr.replace(t, "{TMP}").replace('\\', '/'), where + " (stderr)");
+            assertEquals(c.get("stdout").asText(), out.stdout.replace(t.replace("\\", "\\\\"), "{TMP}").replace(t, "{TMP}").replace("\\\\", "/").replace('\\', '/'), where + " (stdout)");
+            assertEquals(c.get("stderr").asText(), out.stderr.replace(t.replace("\\", "\\\\"), "{TMP}").replace(t, "{TMP}").replace("\\\\", "/").replace('\\', '/'), where + " (stderr)");
             assertEquals(c.get("code").asInt(), out.code, where + " (exit code)");
             n++;
         }
@@ -82,7 +82,7 @@ class CliTest {
     Out cliRaw(String... args) {
         ByteArrayOutputStream o = new ByteArrayOutputStream(), e = new ByteArrayOutputStream();
         int code = Cli.run(args, new PrintStream(o, true, StandardCharsets.UTF_8), new PrintStream(e, true, StandardCharsets.UTF_8));
-        return new Out(code, o.toString(StandardCharsets.UTF_8), e.toString(StandardCharsets.UTF_8));
+        return new Out(code, o.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"), e.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
     }
 
     @Test
@@ -99,6 +99,9 @@ class CliTest {
         assertTrue(Cli.isCommandLine(new String[]{"system"}));
         assertTrue(Cli.isCommandLine(new String[]{"--settings", "s.json", "--json", "goals"}));
         assertTrue(Cli.isCommandLine(new String[]{"--json"}));
+        assertTrue(Cli.isCommandLine(new String[]{"--settings", "s.json", "--json"}));
+        assertFalse(Cli.isCommandLine(new String[]{"--settings", "s.json", "--self-test"}));  // the window's options
+        assertFalse(Cli.isCommandLine(new String[]{"--settings", "s.json"}));
         assertTrue(Cli.isCommandLine(new String[]{"-h"}));
         assertEquals(0.5, Cli.days("12h"));
         assertEquals(14.0, Cli.days(" 2w "));
