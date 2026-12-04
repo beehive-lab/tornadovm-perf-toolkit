@@ -59,7 +59,10 @@ public final class Attach {
     }
 
     public static List<Jvm> listJvms(Environment env) {
-        return parseJcmdList(Command.run(List.of(jcmd(env, "attach"), "-l"), Duration.ofSeconds(30), null, null).stdout());
+        // not the toolkit itself: the Java edition is a JVM too (the Python edition never shows up here)
+        long self = ProcessHandle.current().pid();
+        return parseJcmdList(Command.run(List.of(jcmd(env, "attach"), "-l"), Duration.ofSeconds(30), null, null).stdout()).stream()
+                .filter(j -> j.pid() != self).toList();
     }
 
     static Target target(long pid, String main) {

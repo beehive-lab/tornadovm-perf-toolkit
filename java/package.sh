@@ -24,6 +24,8 @@ ARGS=(--type "$TYPE" --name "$NAME" --app-version "$VERSION" --vendor "Beehive L
       --input target/jpackage/input --main-jar tornado-perf-app-$VERSION.jar
       --main-class uk.ac.manchester.tornado.perf.app.Launcher
       --dest target/dist --java-options "-Xmx2g"
+      # the tornado-perf command line as a second launcher (bin/ on Linux, Contents/MacOS/ on macOS)
+      --add-launcher tornado-perf=cli-launcher.properties
       # only the Java modules the app needs (JavaFX runs from the classpath)
       --add-modules "$MODULES" --jlink-options "--strip-debug --no-header-files --no-man-pages --strip-native-commands")
 [ -f "$ICON" ] && ARGS+=(--icon "$ICON")

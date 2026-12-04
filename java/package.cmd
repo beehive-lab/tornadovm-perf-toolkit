@@ -20,6 +20,7 @@ if exist ..\packaging\windows\icon.ico set ICON=--icon ..\packaging\windows\icon
 jpackage --type %TYPE% --name "TornadoVM Performance Toolkit" --app-version %VERSION% --vendor "Beehive Lab" ^
   --input target\jpackage\input --main-jar tornado-perf-app-%VERSION%.jar ^
   --main-class uk.ac.manchester.tornado.perf.app.Launcher --dest target\dist --java-options "-Xmx2g" ^
+  --add-launcher tornado-perf=cli-launcher.properties ^
   --add-modules %MODULES% --jlink-options "--strip-debug --no-header-files --no-man-pages --strip-native-commands" ^
   %ICON% --win-menu --win-shortcut-prompt
 echo Built in java\target\dist

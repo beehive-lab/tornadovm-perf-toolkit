@@ -12,7 +12,6 @@
     <dependency><groupId>uk.ac.manchester.tornado.perf</groupId><artifactId>tornado-perf-viz</artifactId><version>${project.version}</version></dependency>
     <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId></dependency>
     <dependency><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-toml</artifactId></dependency>
-    <dependency><groupId>info.picocli</groupId><artifactId>picocli</artifactId></dependency>
   </dependencies>
   <build>
     <resources>
