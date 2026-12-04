@@ -45,6 +45,12 @@ if "--fail" in " ".join(args):
     sys.exit(3)
 
 joined = " ".join(args)
+# Stand-in for the program's code: flags in "demo.flags" in the classpath folder behave like the
+# program's arguments, so a test can "edit the code" and re-run the same command (agent API loop).
+if "-cp" in args and args.index("-cp") + 1 < len(args):
+    code = Path(args[args.index("-cp") + 1]) / "demo.flags"
+    if code.is_file():
+        joined += " " + code.read_text(encoding="utf-8").strip()
 heavy = "--heavy-transfers" in joined
 if "--bailout" in joined:
     print("[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.")
@@ -78,6 +84,9 @@ if "--printKernel" in args:
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
 if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")
+extra_ms = re.search(r"--extra-ms[= ](\d+)", joined)  # e.g. time spent copying data (agent API demo)
+if extra_ms:
+    time.sleep(int(extra_ms.group(1)) / 1000)
 size_match = re.search(r"--size[= ](\d+)", joined)
 size = int(size_match.group(1)) if size_match else 0
 # Gaps of 80+ ms between the cases the tests compare, so slow CI runners' start-up noise does not matter.
