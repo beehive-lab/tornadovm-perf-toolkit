@@ -593,12 +593,21 @@ public final class Cli {
         return sb.toString();
     }
 
-    /** A command, or tornado-perf's own options first (-h, --json, ...): the command line, not the desktop app. */
+    /**
+     * For the app's launcher: a command (after tornado-perf's own options), -h or --json is the command line.
+     * --settings and --tornado-sdk alone are not: the window takes --settings too.
+     */
     public static boolean isCommandLine(String[] args) {
         if (commandIndex(args) >= 0) return true;
         if (args.length == 0) return false;
-        String t = args[0];
-        return List.of("-h", "--help", "--json", "--settings", "--tornado-sdk").contains(t) || t.startsWith("--settings=") || t.startsWith("--tornado-sdk=");
+        if (args[0].equals("-h") || args[0].equals("--help")) return true;
+        for (int i = 0; i < args.length; i++) {
+            String t = args[i];
+            if (t.equals("--json")) return true;
+            if (t.equals("--settings") || t.equals("--tornado-sdk")) i++;
+            else if (!t.startsWith("--settings=") && !t.startsWith("--tornado-sdk=")) return false;
+        }
+        return false;
     }
 
     /** The index of the command name after the global options, or -1 (no command: the desktop app starts). */

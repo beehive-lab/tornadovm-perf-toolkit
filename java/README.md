@@ -46,8 +46,8 @@ mvn package                 # build and test (on Linux without a display: xvfb-r
 ./tornado-perf --json run --target ptx:0:0 -- -cp app.jar demo.Main 1024
 ```
 
-The launcher also takes a command (`./run.sh system`): with a command, or with `--json`,
-`--settings` or `--tornado-sdk` first, it is the command line; otherwise it opens the window.
+The launcher also takes a command (`./run.sh system`): with a command, `-h` or `--json` it is the
+command line; otherwise it opens the window (which also takes `--settings FILE`).
 
 ## Package
 
