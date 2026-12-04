@@ -4,11 +4,13 @@ package uk.ac.manchester.tornado.perf.app;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import uk.ac.manchester.tornado.perf.pulse.Charts;
 import uk.ac.manchester.tornado.perf.core.Advisor;
 import uk.ac.manchester.tornado.perf.core.Baselines;
 import uk.ac.manchester.tornado.perf.core.Command;
 import uk.ac.manchester.tornado.perf.core.Commands;
 import uk.ac.manchester.tornado.perf.core.Comparison;
+import uk.ac.manchester.tornado.perf.core.Correlation;
 import uk.ac.manchester.tornado.perf.core.Cleanup;
 import uk.ac.manchester.tornado.perf.core.Environment;
 import uk.ac.manchester.tornado.perf.core.Goals;
@@ -208,12 +210,16 @@ public final class Api {
             ObjectNode o = Json.object();
             o.set("session", s.json());
             o.put("folder", store.path(id).toString());
-            ObjectNode corr = o.putObject("correlation");
-            corr.put("has_tornado_data", false);
-            corr.putArray("rows");
-            corr.putArray("unmatched_device_kernels");
-            o.putObject("figures");
+            o.set("correlation", Correlation.correlate(s));
+            ObjectNode figures = o.putObject("figures");
             o.set("log_tail", Json.toArray(logTail(store.path(id).resolve("pass-1").resolve("stdout.log"))));
+            for (JsonNode art : s.artifacts()) {
+                if (art.path("tool").asText().equals("async-profiler") && art.path("kind").asText().equals("flamegraph")) {
+                    String collapsed = new String(Files.readAllBytes(store.path(id).resolve(art.path("path").asText())), StandardCharsets.UTF_8);
+                    figures.set("flame", Charts.themed(Charts.icicle(collapsed, 3000), arg(a, 1, "light")));
+                    break;
+                }
+            }
             return o;
         });
         methods.put("delete_session", a -> deleteSessions(List.of(arg(a, 0, ""))));

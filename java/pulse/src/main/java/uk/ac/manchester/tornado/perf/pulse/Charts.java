@@ -295,4 +295,49 @@ public final class Charts {
         ((ObjectNode) l.get("legend")).putObject("font").put("color", t.get("text"));
         return fig;
     }
+
+    /** Flame graph (icicle) from async-profiler collapsed stacks, limited to the heaviest frames (api.py _icicle). */
+    public static ObjectNode icicle(String collapsed, int maxNodes) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String line : collapsed.split("\\r?\\n|\\r")) {
+            int sp = line.lastIndexOf(' ');
+            if (sp <= 0) continue;
+            String stack = line.substring(0, sp), n = line.substring(sp + 1);
+            if (n.isEmpty() || !n.chars().allMatch(Character::isDigit)) continue;
+            long v = Long.parseLong(n);
+            String[] frames = stack.split(";", -1);
+            StringBuilder prefix = new StringBuilder();
+            for (int depth = 0; depth < frames.length; depth++) {
+                if (depth > 0) prefix.append(';');
+                prefix.append(frames[depth]);
+                counts.merge(prefix.toString(), v, Long::sum);
+            }
+        }
+        List<Map.Entry<String, Long>> sorted = new ArrayList<>(counts.entrySet());
+        sorted.sort(Map.Entry.<String, Long>comparingByValue().reversed());  // stable: ties in first-seen order, as Counter.most_common
+        Map<String, Long> keep = new LinkedHashMap<>();
+        for (Map.Entry<String, Long> e : sorted.subList(0, Math.min(maxNodes, sorted.size()))) keep.put(e.getKey(), e.getValue());
+        List<String> ids = new ArrayList<>(), labels = new ArrayList<>(), parents = new ArrayList<>();
+        List<Long> values = new ArrayList<>();
+        for (String k : keep.keySet()) {
+            int cut = k.lastIndexOf(';');
+            if (cut >= 0 && !keep.containsKey(k.substring(0, cut))) continue;
+            ids.add(k);
+            labels.add(k.substring(cut + 1));
+            parents.add(cut >= 0 ? k.substring(0, cut) : "");
+            values.add(keep.get(k));
+        }
+        ObjectNode fig = figure("async-profiler flame graph (heaviest frames)");
+        ObjectNode t = data(fig).addObject();
+        t.put("type", "icicle");
+        t.set("ids", arr(ids));
+        t.set("labels", arr(labels));
+        t.set("parents", arr(parents));
+        t.set("values", arr(values));
+        t.put("branchvalues", "total");
+        t.putObject("tiling").put("orientation", "v");
+        t.put("hovertemplate", "%{label}<br>%{value} samples<extra></extra>");
+        layout(fig).put("height", 600);
+        return fig;
+    }
 }

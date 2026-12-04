@@ -17,10 +17,11 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
   TornadoPulse statistics and analyses on two profiler logs, device parsing on three `tornado --devices`
   outputs, 660 compatibility-matrix answers, 36 advisor findings on 9 sessions recorded by the Python
   edition, the Compare table and hints, before/after, "Copy as command" (POSIX and Windows quoting), and TornadoViz
-  (metrics, tables and every chart's data) on six bytecode logs. Traces are tested against the Python
+  (metrics, tables and every chart's data) on six bytecode logs, the session view's per-task correlation
+  (TornadoVM tasks, device kernels of vendor tools, host methods) and the async-profiler flame graph. Traces are tested against the Python
   edition's stand-in application, and against a real JVM (copy its command, attach with JFR, trace it).
   Runs are tested against the same stand-in TornadoVM launcher as the Python edition's tests.
-  `tools/make_advisor_parity.py` and `tools/make_viz_parity.py` regenerate the fixtures.
+  `tools/make_*_parity.py` regenerate the fixtures.
 
 - **Same command line.** `tornado-perf` has the same commands, options, texts, `--json` documents
   (the contract used by TornadoInsight and CI scripts) and exit codes as the Python edition. Help, usage
