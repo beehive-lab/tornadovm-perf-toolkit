@@ -52,7 +52,8 @@ public final class Goals {
 
     public static Goal get(String id) {
         return GOALS.stream().filter(g -> g.id().equals(id)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown goal '" + id + "'"));
+                .orElseThrow(() -> new IllegalArgumentException("Unknown goal " + PyFormat.repr(id) + "; choose one of "
+                        + String.join(", ", GOALS.stream().map(Goal::id).toList())));
     }
 
     /** Data sources a goal records for a target kind; @device = an installed vendor profiler for the targets. */

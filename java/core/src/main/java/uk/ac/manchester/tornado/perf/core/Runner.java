@@ -235,6 +235,13 @@ public final class Runner {
         return s;
     }
 
+    /** Wait until the session started here has finished; returns it as saved. */
+    public Session waitFor(String sessionId) throws IOException {
+        Handle h = handles.get(sessionId);
+        if (h != null) join(h);
+        return store.get(sessionId);
+    }
+
     static void join(Handle h) {
         try {
             h.thread.join();
@@ -324,7 +331,7 @@ public final class Runner {
 
         UntrustedRerun(ObjectNode preview) {
             super(preview.get("session").asText() + " was recorded elsewhere (" + preview.get("origin").asText() + "). Its command:\n"
-                    + preview.get("text").asText() + "\nRe-run it only if you trust it.");
+                    + preview.get("text").asText() + "\nRe-run it only if you trust it (CLI: --trust).");
             this.preview = preview;
         }
     }

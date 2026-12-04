@@ -97,7 +97,7 @@ public final class PyFormat {
         if (!s.contains("E")) return s;
         BigDecimal b = new BigDecimal(s);
         int exp = b.precision() - b.scale() - 1;
-        if (exp >= -5 && exp < 16) return strip(b.toPlainString()) + (b.scale() <= 0 ? ".0" : "");
+        if (exp >= -4 && exp < 16) return strip(b.toPlainString()) + (b.scale() <= 0 ? ".0" : "");
         String mant = strip(b.movePointLeft(exp).toPlainString());
         return mant + "e" + (exp < 0 ? "-" : "+") + String.format(Locale.ROOT, "%02d", Math.abs(exp));
     }

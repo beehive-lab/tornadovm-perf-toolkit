@@ -22,12 +22,16 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
   Runs are tested against the same stand-in TornadoVM launcher as the Python edition's tests.
   `tools/make_advisor_parity.py` and `tools/make_viz_parity.py` regenerate the fixtures.
 
+- **Same command line.** `tornado-perf` has the same commands, options, texts, `--json` documents
+  (the contract used by TornadoInsight and CI scripts) and exit codes as the Python edition. Help, usage
+  errors and JSON formatting are compared with the Python edition's output (`tools/make_cli_parity.py`).
+
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `viz` (TornadoViz: bytecode log
 parser and charts), `core` (discovery, settings,
-sessions, cleanup, baselines), `app` (JavaFX window, bridge API).
+sessions, cleanup, baselines), `app` (JavaFX window, bridge API, the `tornado-perf` command line).
 
-Dependencies (runtime): OpenJFX 21 (GPLv2 with the Classpath Exception), Jackson, picocli
-(Apache-2.0), Plotly.js (MIT). Tests: JUnit 5 (EPL-2.0, not shipped).
+Dependencies (runtime): OpenJFX 21 (GPLv2 with the Classpath Exception), Jackson (Apache-2.0),
+Plotly.js (MIT). Tests: JUnit 5 (EPL-2.0, not shipped).
 
 ## Build, test, run
 
@@ -38,7 +42,12 @@ cd java
 mvn package                 # build and test (on Linux without a display: xvfb-run -a mvn package)
 ./run.sh                    # start the app from the build
 ./run.sh --self-test        # load the UI, call the bridge, print {"ok": true, ...}
+./tornado-perf system       # the command line (tornado-perf.cmd on Windows)
+./tornado-perf --json run --target ptx:0:0 -- -cp app.jar demo.Main 1024
 ```
+
+The launcher also takes a command (`./run.sh system`): with a command, or with `--json`,
+`--settings` or `--tornado-sdk` first, it is the command line; otherwise it opens the window.
 
 ## Package
 
@@ -50,7 +59,9 @@ mvn package                 # build and test (on Linux without a display: xvfb-r
 package.cmd installer       # Windows .msi (needs the WiX Toolset)
 ```
 
-The Linux app image is about 175 MB, most of it JavaFX's WebKit.
+The Linux app image is about 175 MB, most of it JavaFX's WebKit. It has two launchers: the app, and
+`tornado-perf` (the command line; in `bin/` on Linux, `Contents/MacOS/` on macOS, next to the app's
+`.exe` on Windows, where it is a console program).
 
 ## Status
 
@@ -79,5 +90,7 @@ JMH results, and the vendor profilers that launch the application: Nsight System
 rocprofv3 (with their kernel and hot-function summaries), plus the guided Radeon GPU Profiler capture.
 Attaching to a running JVM works with JFR and async-profiler.
 
-Every bridge method of the Python edition is ported (a test checks `api.py` against the Java bridge).
-Not ported yet: the `tornado-perf` command line (picocli).
+Every bridge method of the Python edition is ported (a test checks `api.py` against the Java bridge),
+and so is every `tornado-perf` command: `system`, `project`, `run`, `compare`, `sweep`, `app`, `trace`,
+`collect`, `jvms`, `attach`, `report`, `gate`, `remote`, `baseline`, `goals`, `rerun`, `advise`, `diff`,
+`import`, `sessions` (list and delete) and `validate`.

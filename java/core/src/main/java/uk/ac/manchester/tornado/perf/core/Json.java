@@ -20,7 +20,9 @@ import java.util.List;
 /** JSON helpers. Files are written like Python's json.dumps(indent=2), so both apps read each other's files. */
 public final class Json {
     public static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final DefaultPrettyPrinter PRETTY = new DefaultPrettyPrinter()
+    /** As Python's json.dump(indent=2): "key": value, [] and {} when empty. */
+    private static final DefaultPrettyPrinter PRETTY = new DefaultPrettyPrinter(com.fasterxml.jackson.core.util.Separators.createDefaultInstance()
+            .withObjectFieldValueSpacing(com.fasterxml.jackson.core.util.Separators.Spacing.AFTER).withObjectEmptySeparator("").withArrayEmptySeparator(""))
             .withObjectIndenter(new DefaultIndenter("  ", "\n")).withArrayIndenter(new DefaultIndenter("  ", "\n"));
 
     private Json() {}

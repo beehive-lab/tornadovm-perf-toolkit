@@ -193,7 +193,8 @@ public final class Probes {
             if (coresPhysical == null) o.putNull("cores_physical"); else o.put("cores_physical", coresPhysical);
             ArrayNode g = o.putArray("gpus");
             gpus.forEach(x -> g.addObject().put("name", x.name).put("vendor", x.vendor).put("source", x.source));
-            o.putNull("numa_nodes");
+            Integer numa = numaNodes(os);
+            if (numa == null) o.putNull("numa_nodes"); else o.put("numa_nodes", numa);
             return o;
         }
     }
@@ -236,9 +237,55 @@ public final class Probes {
                 }
             }
         }
-        return new Hardware(os, System.getProperty("os.version", ""), System.getProperty("os.arch", ""), cpu,
-                Devices.normalizeVendor(cpu), Runtime.getRuntime().availableProcessors(), null,
+        return new Hardware(os, System.getProperty("os.version", ""), arch(os, System.getProperty("os.arch", "")), cpu,
+                Devices.normalizeVendor(cpu), Runtime.getRuntime().availableProcessors(), physicalCores(os),
                 new ArrayList<>(new LinkedHashSet<>(gpus)));
+    }
+
+    /** As Python's platform.machine().lower(): x86_64 on Linux and macOS, amd64 on Windows, arm64 on Apple silicon. */
+    static String arch(String os, String javaArch) {
+        String a = javaArch.toLowerCase(Locale.ROOT);
+        if (a.equals("amd64") && !os.equals("windows")) return "x86_64";
+        if (a.equals("aarch64") && !os.equals("linux")) return "arm64";
+        return a;
+    }
+
+    /** Physical cores: distinct (physical id, core id) pairs in /proc/cpuinfo, sysctl on macOS, CIM on Windows. */
+    static Integer physicalCores(String os) {
+        try {
+            if (os.equals("linux")) {
+                java.util.Set<String> pairs = new java.util.HashSet<>();
+                String phys = null, core = null;
+                for (String line : Files.readAllLines(Path.of("/proc/cpuinfo"), java.nio.charset.StandardCharsets.ISO_8859_1)) {
+                    if (line.startsWith("physical id")) phys = line.split(":", 2)[1].strip();
+                    else if (line.startsWith("core id")) core = line.split(":", 2)[1].strip();
+                    else if (line.isBlank() && core != null) {
+                        pairs.add(phys + "/" + core);
+                        phys = core = null;
+                    }
+                }
+                if (core != null) pairs.add(phys + "/" + core);
+                return pairs.isEmpty() ? null : pairs.size();
+            }
+            Command.Result r = os.equals("macos") ? Command.run(List.of("sysctl", "-n", "hw.physicalcpu"))
+                    : os.equals("windows") ? Command.run(List.of("powershell", "-NoProfile", "-Command",
+                            "(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum")) : null;
+            if (r != null && r.ok() && r.stdout().strip().matches("\\d+")) return Integer.valueOf(r.stdout().strip());
+        } catch (IOException | RuntimeException ignored) {
+            // unknown
+        }
+        return null;
+    }
+
+    static Integer numaNodes(String os) {
+        if (!os.equals("linux")) return null;
+        try (var dirs = Files.newDirectoryStream(Path.of("/sys/devices/system/node"), "node[0-9]*")) {
+            int n = 0;
+            for (Path ignored : dirs) n++;
+            return n == 0 ? null : n;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private static String cpuModel(String os) {

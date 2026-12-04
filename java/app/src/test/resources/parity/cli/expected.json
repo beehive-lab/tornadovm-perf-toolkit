@@ -1,0 +1,675 @@
+{
+ "cases": [
+  {
+   "args": [
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\n\nTornadoVM Performance Toolkit\n\npositional arguments:\n  {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate}\n    system              show hardware, TornadoVM devices and tool availability\n    project             create, list or show projects\n    run                 run the application on one target\n    compare             run the application on several targets and compare\n    sweep               run over a list of input sizes or parameter values\n                        (and devices)\n    app                 profile a known application (jitLLM, ...) with its\n                        recipe\n    trace               run YOUR start command with TornadoVM's profiler\n                        injected, collect a session\n    collect             for apps started elsewhere: prepare settings, then\n                        collect the files\n    jvms                list running JVMs (for attach), or print the start\n                        command of one\n    attach              record a running JVM with JFR and/or async-profiler\n    report              write a self-contained HTML report of a session\n    gate                CI: run, compare with a baseline, fail with exit code\n                        2 on regression\n    remote              run on a remote GPU server over SSH and copy the\n                        session here\n    baseline            pin a session as the reference for its project/trace\n                        and device\n    goals               list the goals (what to find out) and where they apply\n    rerun               run a session again with the same setup and compare\n                        with it\n    advise              optimization findings for a session\n    diff                before/after comparison of two runs\n    import              import a profiler output file into a new session\n    sessions            list sessions, or delete them (sessions delete ...)\n    validate            Phase 0: check every tool/target combination on this\n                        machine\n\noptions:\n  -h, --help            show this help message and exit\n  --settings SETTINGS   settings.json to use (default: per-user settings)\n  --tornado-sdk TORNADO_SDK\n                        TornadoVM SDK folder (overrides settings and\n                        TORNADO_SDK)\n  --json                print a JSON document instead of text\n",
+   "stderr": ""
+  },
+  {
+   "args": [],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: the following arguments are required: command\n"
+  },
+  {
+   "args": [
+    "bogus"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: argument command: invalid choice: 'bogus' (choose from 'system', 'project', 'run', 'compare', 'sweep', 'app', 'trace', 'collect', 'jvms', 'attach', 'report', 'gate', 'remote', 'baseline', 'goals', 'rerun', 'advise', 'diff', 'import', 'sessions', 'validate')\n"
+  },
+  {
+   "args": [
+    "--bogus",
+    "system"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: unrecognized arguments: --bogus\n"
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: the following arguments are required: command\n"
+  },
+  {
+   "args": [
+    "--settings"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: argument --settings: expected one argument\n"
+  },
+  {
+   "args": [
+    "goals"
+   ],
+   "code": 0,
+   "stdout": "quick      Quick check                [code, app, jvm]  Is it running on the accelerator, and what should I look at?\nbreakdown  Where does the time go?    [code, app]  Kernels, data transfers, dispatch or compilation?\ndevices    Which device?              [code]  Plain Java, the multi-core CPU or a GPU: where should it run?\nsize       From which input size?     [code]  When does the GPU start to pay off?\nkernels    Why is this kernel slow?   [code, app]  Occupancy, stalls, memory bandwidth, precision.\njava       Java side                  [code, app, jvm]  Hot methods, GC, JIT and threads waiting for the GPU.\nenergy     Energy                     [code]  Which device uses the least energy?\ncustom     Custom                     [code, app, jvm]  Choose the data sources yourself.\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "goals"
+   ],
+   "code": 0,
+   "stdout": "{\n  \"contract\": 1,\n  \"goals\": [\n    {\n      \"id\": \"quick\",\n      \"name\": \"Quick check\",\n      \"question\": \"Is it running on the accelerator, and what should I look at?\",\n      \"description\": \"TornadoVM profiler and JFR. The findings recommend the next goal.\",\n      \"targets\": [\n        \"code\",\n        \"app\",\n        \"jvm\"\n      ],\n      \"mode\": \"run\",\n      \"code\": [\n        \"tornado-profiler\",\n        \"jfr\"\n      ],\n      \"app\": [\n        \"tornado-profiler\",\n        \"jfr\"\n      ],\n      \"jvm\": [\n        \"jfr\"\n      ]\n    },\n    {\n      \"id\": \"breakdown\",\n      \"name\": \"Where does the time go?\",\n      \"question\": \"Kernels, data transfers, dispatch or compilation?\",\n      \"description\": \"TornadoVM profiler and bytecode log: time per task, transfers and allocations over time.\",\n      \"targets\": [\n        \"code\",\n        \"app\"\n      ],\n      \"mode\": \"run\",\n      \"code\": [\n        \"tornado-profiler\",\n        \"tornado-bytecodes\"\n      ],\n      \"app\": [\n        \"tornado-profiler\",\n        \"tornado-bytecodes\"\n      ],\n      \"jvm\": []\n    },\n    {\n      \"id\": \"devices\",\n      \"name\": \"Which device?\",\n      \"question\": \"Plain Java, the multi-core CPU or a GPU: where should it run?\",\n      \"description\": \"Runs on every selected device and compares speedups and time breakdowns.\",\n      \"targets\": [\n        \"code\"\n      ],\n      \"mode\": \"compare\",\n      \"code\": [\n        \"tornado-profiler\"\n      ],\n      \"app\": [],\n      \"jvm\": []\n    },\n    {\n      \"id\": \"size\",\n      \"name\": \"From which input size?\",\n      \"question\": \"When does the GPU start to pay off?\",\n      \"description\": \"Sweeps input sizes on the selected devices and finds the crossover points.\",\n      \"targets\": [\n        \"code\"\n      ],\n      \"mode\": \"sweep\",\n      \"code\": [\n        \"tornado-profiler\"\n      ],\n      \"app\": [],\n      \"jvm\": []\n    },\n    {\n      \"id\": \"kernels\",\n      \"name\": \"Why is this kernel slow?\",\n      \"question\": \"Occupancy, stalls, memory bandwidth, precision.\",\n      \"description\": \"Generated kernels plus the vendor profiler for the device (Nsight Systems, VTune, uProf, rocprofv3).\",\n      \"targets\": [\n        \"code\",\n        \"app\"\n      ],\n      \"mode\": \"run\",\n      \"code\": [\n        \"tornado-profiler\",\n        \"tornado-kernels\",\n        \"@device\"\n      ],\n      \"app\": [\n        \"tornado-profiler\",\n        \"tornado-kernels\"\n      ],\n      \"jvm\": []\n    },\n    {\n      \"id\": \"java\",\n      \"name\": \"Java side\",\n      \"question\": \"Hot methods, GC, JIT and threads waiting for the GPU.\",\n      \"description\": \"JFR and async-profiler on the host side.\",\n      \"targets\": [\n        \"code\",\n        \"app\",\n        \"jvm\"\n      ],\n      \"mode\": \"run\",\n      \"code\": [\n        \"jfr\",\n        \"async-profiler\"\n      ],\n      \"app\": [\n        \"jfr\"\n      ],\n      \"jvm\": [\n        \"jfr\",\n        \"async-profiler\"\n      ]\n    },\n    {\n      \"id\": \"energy\",\n      \"name\": \"Energy\",\n      \"question\": \"Which device uses the least energy?\",\n      \"description\": \"Runs on every selected device; power from NVML / Level Zero, energy per run.\",\n      \"targets\": [\n        \"code\"\n      ],\n      \"mode\": \"compare\",\n      \"code\": [\n        \"tornado-profiler\"\n      ],\n      \"app\": [],\n      \"jvm\": []\n    },\n    {\n      \"id\": \"custom\",\n      \"name\": \"Custom\",\n      \"question\": \"Choose the data sources yourself.\",\n      \"description\": \"Advanced: pick every tool by hand.\",\n      \"targets\": [\n        \"code\",\n        \"app\",\n        \"jvm\"\n      ],\n      \"mode\": \"run\",\n      \"code\": [],\n      \"app\": [],\n      \"jvm\": []\n    }\n  ]\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "goals",
+    "--json"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: unrecognized arguments: --json\n"
+  },
+  {
+   "args": [
+    "run"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\ntornado-perf run: error: the following arguments are required: --target\n"
+  },
+  {
+   "args": [
+    "run",
+    "--target",
+    "java",
+    "--repeat",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\ntornado-perf run: error: argument --repeat: invalid int value: 'x'\n"
+  },
+  {
+   "args": [
+    "run",
+    "--target"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\ntornado-perf run: error: argument --target: expected one argument\n"
+  },
+  {
+   "args": [
+    "run",
+    "--target",
+    "java",
+    "--lau=x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\ntornado-perf run: error: argument --launcher: invalid choice: 'x' (choose from 'tornado', 'java', 'plain')\n"
+  },
+  {
+   "args": [
+    "run",
+    "--target",
+    "java",
+    "--warmup",
+    "1.5"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\ntornado-perf run: error: argument --warmup: invalid int value: '1.5'\n"
+  },
+  {
+   "args": [
+    "gate",
+    "--target",
+    "java",
+    "--bas",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf gate [-h] --target TARGET [--baseline BASELINE]\n                         [--threshold THRESHOLD] [--report REPORT]\n                         [--save-baseline SAVE_BASELINE] [--project PROJECT]\n                         [--goal GOAL] [--tool TOOL] [--task TASK] [--jvm JVM]\n                         [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                         [--combine] [--launcher {tornado,java,plain}]\n                         [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                         ...\ntornado-perf gate: error: ambiguous option: --bas could match --baseline, --baseline-arg\n"
+  },
+  {
+   "args": [
+    "gate",
+    "--target",
+    "java",
+    "--threshold",
+    "abc"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf gate [-h] --target TARGET [--baseline BASELINE]\n                         [--threshold THRESHOLD] [--report REPORT]\n                         [--save-baseline SAVE_BASELINE] [--project PROJECT]\n                         [--goal GOAL] [--tool TOOL] [--task TASK] [--jvm JVM]\n                         [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                         [--combine] [--launcher {tornado,java,plain}]\n                         [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                         ...\ntornado-perf gate: error: argument --threshold: invalid float value: 'abc'\n"
+  },
+  {
+   "args": [
+    "sessions",
+    "delete",
+    "--older-than",
+    "3q"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf sessions [-h] [--project PROJECT] [--failed]\n                             [--older-than AGE] [--dry-run] [--yes]\n                             [{list,delete}] [ID ...]\ntornado-perf sessions: error: argument --older-than: '3q': use e.g. 30d, 12h or 2w\n"
+  },
+  {
+   "args": [
+    "sessions",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf sessions [-h] [--project PROJECT] [--failed]\n                             [--older-than AGE] [--dry-run] [--yes]\n                             [{list,delete}] [ID ...]\ntornado-perf sessions: error: argument action: invalid choice: 'x' (choose from 'list', 'delete')\n"
+  },
+  {
+   "args": [
+    "sessions",
+    "delete"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "error: Say what to delete: session ids, --failed and/or --older-than (e.g. 30d).\n"
+  },
+  {
+   "args": [
+    "--json",
+    "sessions",
+    "delete"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"Say what to delete: session ids, --failed and/or --older-than (e.g. 30d).\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "sessions",
+    "list",
+    "a"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "error: Session ids go with 'sessions delete'.\n"
+  },
+  {
+   "args": [
+    "project",
+    "bogus"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf project [-h] [--name NAME] [--no-build-tool]\n                            {create,list,show} [path]\ntornado-perf project: error: argument action: invalid choice: 'bogus' (choose from 'create', 'list', 'show')\n"
+  },
+  {
+   "args": [
+    "trace",
+    "--stop",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf trace [-h] [--name NAME] [--command COMMAND] [--shell]\n                          [--cwd CWD] [--goal GOAL]\n                          [--source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}]\n                          [--ready-url READY_URL] [--ready-port READY_PORT]\n                          [--ready-log READY_LOG] [--workload WORKLOAD]\n                          [--stop {exit,after-workload,after-time,manual}]\n                          [--duration DURATION] [--group GROUP]\n                          ...\ntornado-perf trace: error: argument --stop: invalid choice: 'x' (choose from 'exit', 'after-workload', 'after-time', 'manual')\n"
+  },
+  {
+   "args": [
+    "trace",
+    "--source",
+    "perf"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf trace [-h] [--name NAME] [--command COMMAND] [--shell]\n                          [--cwd CWD] [--goal GOAL]\n                          [--source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}]\n                          [--ready-url READY_URL] [--ready-port READY_PORT]\n                          [--ready-log READY_LOG] [--workload WORKLOAD]\n                          [--stop {exit,after-workload,after-time,manual}]\n                          [--duration DURATION] [--group GROUP]\n                          ...\ntornado-perf trace: error: argument --source: invalid choice: 'perf' (choose from 'tornado-profiler', 'tornado-bytecodes', 'tornado-kernels', 'jfr')\n"
+  },
+  {
+   "args": [
+    "remote",
+    "h"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf remote [-h] host action ...\ntornado-perf remote: error: the following arguments are required: action\n"
+  },
+  {
+   "args": [
+    "remote",
+    "-x",
+    "list"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf remote [-h] host action ...\ntornado-perf remote: error: the following arguments are required: action\n"
+  },
+  {
+   "args": [
+    "diff",
+    "a"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf diff [-h] [--fail-above FAIL_ABOVE] before after\ntornado-perf diff: error: the following arguments are required: after\n"
+  },
+  {
+   "args": [
+    "attach",
+    "--pid",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf attach [-h] --pid PID [--goal GOAL]\n                           [--tool {jfr,async-profiler}] [--duration DURATION]\ntornado-perf attach: error: argument --pid: invalid int value: 'x'\n"
+  },
+  {
+   "args": [
+    "attach",
+    "--pid",
+    "1",
+    "--tool",
+    "perf"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf attach [-h] --pid PID [--goal GOAL]\n                           [--tool {jfr,async-profiler}] [--duration DURATION]\ntornado-perf attach: error: argument --tool: invalid choice: 'perf' (choose from 'jfr', 'async-profiler')\n"
+  },
+  {
+   "args": [
+    "baseline",
+    "show",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "error: [Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\n"
+  },
+  {
+   "args": [
+    "--json",
+    "baseline",
+    "show",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "advise",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "app",
+    "record",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"Choose an app: jitllm\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "app",
+    "record",
+    "x",
+    "--set",
+    "novalue"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "error: Choose an app: jitllm\n"
+  },
+  {
+   "args": [
+    "--json",
+    "run",
+    "--target",
+    "java",
+    "--goal",
+    "nope",
+    "--",
+    "M"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"Unknown goal 'nope'; choose one of quick, breakdown, devices, size, kernels, java, energy, custom\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "run",
+    "--target",
+    "nope",
+    "--",
+    "-cp",
+    "a",
+    "M"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Unknown target 'nope'; run `tornado-perf system` to list targets.\n"
+  },
+  {
+   "args": [
+    "--json",
+    "run",
+    "--target",
+    "nope",
+    "M"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "Unknown target 'nope'; run `tornado-perf system` to list targets.\n"
+  },
+  {
+   "args": [
+    "sessions"
+   ],
+   "code": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "sessions"
+   ],
+   "code": 0,
+   "stdout": "{\n  \"contract\": 1,\n  \"folder\": \"{TMP}/sessions\",\n  \"sessions\": []\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "project",
+    "list"
+   ],
+   "code": 0,
+   "stdout": "{\n  \"contract\": 1,\n  \"projects\": []\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "project",
+    "list"
+   ],
+   "code": 0,
+   "stdout": "No projects.\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "report",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf report [-h] --html HTML session\ntornado-perf report: error: the following arguments are required: --html\n"
+  },
+  {
+   "args": [
+    "collect",
+    "start"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf collect [-h] [--goal GOAL]\n                            [--source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}]\n                            {prepare,finish} [target]\ntornado-perf collect: error: argument action: invalid choice: 'start' (choose from 'prepare', 'finish')\n"
+  },
+  {
+   "args": [
+    "jvms",
+    "--command-of",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf jvms [-h] [--command-of PID]\ntornado-perf jvms: error: argument --command-of: invalid int value: 'x'\n"
+  },
+  {
+   "args": [
+    "--json",
+    "rerun",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "system",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf system [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "project",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf project [-h] [--name NAME] [--no-build-tool]\n                            {create,list,show} [path]\n\npositional arguments:\n  {create,list,show}\n  path                create: Maven/Gradle folder, JAR or classes folder;\n                      show: project id\n\noptions:\n  -h, --help          show this help message and exit\n  --name NAME\n  --no-build-tool     do not call Maven/Gradle to get the classpath\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "run",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf run [-h] --target TARGET [--project PROJECT] [--goal GOAL]\n                        [--tool TOOL] [--task TASK] [--jvm JVM]\n                        [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                        [--combine] [--launcher {tornado,java,plain}]\n                        [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                        ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --target TARGET       target key from `system`, e.g. ptx:0:0 or java\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "compare",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf compare [-h] --target TARGET [--project PROJECT]\n                            [--goal GOAL] [--tool TOOL] [--task TASK]\n                            [--jvm JVM] [--repeat REPEAT] [--warmup WARMUP]\n                            [--positional] [--combine]\n                            [--launcher {tornado,java,plain}]\n                            [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                            ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --target TARGET\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "sweep",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf sweep [-h] --target TARGET [--param PARAM] --values VALUES\n                          [--where {arg,jvm,setting}] [--template TEMPLATE]\n                          [--project PROJECT] [--goal GOAL] [--tool TOOL]\n                          [--task TASK] [--jvm JVM] [--repeat REPEAT]\n                          [--warmup WARMUP] [--positional] [--combine]\n                          [--launcher {tornado,java,plain}]\n                          [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                          ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --target TARGET\n  --param PARAM         placeholder name in the app arguments ({size}), or a\n                        label\n  --values VALUES       comma/space separated, or a range like 128..4096x2\n  --where {arg,jvm,setting}\n  --template TEMPLATE   jvm: option with {value}; setting: warmup_runs or\n                        repetitions\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "app",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf app [-h] [--depth DEPTH] [--set KEY=VALUE] [--name NAME]\n                        {list,record} [app]\n\npositional arguments:\n  {list,record}\n  app              app id (see `tornado-perf app list`)\n\noptions:\n  -h, --help       show this help message and exit\n  --depth DEPTH    overview | detailed | java (see the recipe)\n  --set KEY=VALUE  a recipe setting, e.g. model=~/models/x.gguf\n  --name NAME      session name (default: the app's name)\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "trace",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf trace [-h] [--name NAME] [--command COMMAND] [--shell]\n                          [--cwd CWD] [--goal GOAL]\n                          [--source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}]\n                          [--ready-url READY_URL] [--ready-port READY_PORT]\n                          [--ready-log READY_LOG] [--workload WORKLOAD]\n                          [--stop {exit,after-workload,after-time,manual}]\n                          [--duration DURATION] [--group GROUP]\n                          ...\n\npositional arguments:\n  command_args          -- YOUR START COMMAND\n\noptions:\n  -h, --help            show this help message and exit\n  --name NAME           name of the trace (traces with the same name form a\n                        history)\n  --command COMMAND     the start command as one string (or give it after --)\n  --shell               run the command through the shell (pipes, &&)\n  --cwd CWD             working directory\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the sources\n  --source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}\n                        what to record (overrides --goal; default: profiler +\n                        JFR)\n  --ready-url READY_URL\n                        ready when this URL answers\n  --ready-port READY_PORT\n                        ready when this port accepts connections ([host:]port)\n  --ready-log READY_LOG\n                        ready when this text/regex appears in the output\n  --workload WORKLOAD   command to run once ready (through the shell)\n  --stop {exit,after-workload,after-time,manual}\n  --duration DURATION   seconds after ready, for --stop after-time\n  --group GROUP         group traces under this id for history (default: from\n                        the name)\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "collect",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf collect [-h] [--goal GOAL]\n                            [--source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}]\n                            {prepare,finish} [target]\n\npositional arguments:\n  {prepare,finish}\n  target                prepare: a name; finish: the session id\n\noptions:\n  -h, --help            show this help message and exit\n  --goal GOAL           what to find out (see `tornado-perf goals`)\n  --source {tornado-profiler,tornado-bytecodes,tornado-kernels,jfr}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "jvms",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf jvms [-h] [--command-of PID]\n\noptions:\n  -h, --help        show this help message and exit\n  --command-of PID  print a runnable start command for this JVM (to paste into\n                    trace)\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "attach",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf attach [-h] --pid PID [--goal GOAL]\n                           [--tool {jfr,async-profiler}] [--duration DURATION]\n\noptions:\n  -h, --help            show this help message and exit\n  --pid PID\n  --goal GOAL           quick or java (see `tornado-perf goals`)\n  --tool {jfr,async-profiler}\n  --duration DURATION   seconds to record\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "report",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf report [-h] --html HTML session\n\npositional arguments:\n  session\n\noptions:\n  -h, --help   show this help message and exit\n  --html HTML\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "gate",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf gate [-h] --target TARGET [--baseline BASELINE]\n                         [--threshold THRESHOLD] [--report REPORT]\n                         [--save-baseline SAVE_BASELINE] [--project PROJECT]\n                         [--goal GOAL] [--tool TOOL] [--task TASK] [--jvm JVM]\n                         [--repeat REPEAT] [--warmup WARMUP] [--positional]\n                         [--combine] [--launcher {tornado,java,plain}]\n                         [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                         ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --target TARGET\n  --baseline BASELINE   baseline session id or exported session .zip\n  --threshold THRESHOLD\n                        allowed wall-time growth (fraction)\n  --report REPORT       write an HTML report here\n  --save-baseline SAVE_BASELINE\n                        export this run as a .zip to use as the next baseline\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "remote",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf remote [-h] host action ...\n\npositional arguments:\n  host        ssh destination, e.g. me@gpu-server (uses your ssh config and\n              keys)\n  action      run | compare | sweep | attach | validate | list | fetch\n  rest        arguments for the remote tornado-perf command\n\noptions:\n  -h, --help  show this help message and exit\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "baseline",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf baseline [-h] {set,clear,show} session\n\npositional arguments:\n  {set,clear,show}\n  session\n\noptions:\n  -h, --help        show this help message and exit\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "goals",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf goals [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "rerun",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf rerun [-h] [--trust] session\n\npositional arguments:\n  session\n\noptions:\n  -h, --help  show this help message and exit\n  --trust     re-run a session recorded elsewhere (imported zip, fetched from\n              a server); without it its command is shown and nothing runs\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "advise",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf advise [-h] session\n\npositional arguments:\n  session\n\noptions:\n  -h, --help  show this help message and exit\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "diff",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf diff [-h] [--fail-above FAIL_ABOVE] before after\n\npositional arguments:\n  before\n  after                 session id, or 'latest' for the newest run of the same\n                        project and device\n\noptions:\n  -h, --help            show this help message and exit\n  --fail-above FAIL_ABOVE\n                        exit with code 2 if wall time grows by more than this\n                        fraction (e.g. 0.05), for CI regression checks\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "import",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf import [-h] [--tool TOOL] file\n\npositional arguments:\n  file\n\noptions:\n  -h, --help   show this help message and exit\n  --tool TOOL  tool that produced the file (auto-detected when omitted)\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "sessions",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf sessions [-h] [--project PROJECT] [--failed]\n                             [--older-than AGE] [--dry-run] [--yes]\n                             [{list,delete}] [ID ...]\n\ntornado-perf sessions [--project ID] | tornado-perf sessions delete [ID ...]\n[--failed] [--older-than 30d] [--dry-run] [--yes]\n\npositional arguments:\n  {list,delete}\n  ID                 delete: these sessions (a comparison or sweep with its\n                     runs)\n\noptions:\n  -h, --help         show this help message and exit\n  --project PROJECT\n  --failed           delete: failed and cancelled sessions\n  --older-than AGE   delete: sessions older than AGE (30d, 12h, 2w)\n  --dry-run          delete: show what would go, delete nothing\n  --yes, -y          delete: do not ask\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "validate",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf validate [-h] [--out OUT] [--include-unsupported]\n                             [--project PROJECT] [--goal GOAL] [--tool TOOL]\n                             [--task TASK] [--jvm JVM] [--repeat REPEAT]\n                             [--warmup WARMUP] [--positional] [--combine]\n                             [--launcher {tornado,java,plain}]\n                             [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                             ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --out OUT             folder for the report\n  --include-unsupported\n                        also try combinations the matrix rejects\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  }
+ ],
+ "sample": {
+  "text": "a \"quoted\" \\ path\twith\ncontrol \u0001 chars, ünïcödé · → ✔ and 𝄞",
+  "ints": [
+   0,
+   -1,
+   12345678901234
+  ],
+  "floats": [
+   0.1,
+   1.0,
+   -2.5,
+   1e-05,
+   1.5e-07,
+   1e+16,
+   123456789.0,
+   0.30000000000000004,
+   1e+22,
+   3e-310
+  ],
+  "empty": {
+   "list": [],
+   "object": {}
+  },
+  "nested": [
+   {
+    "a": null,
+    "b": true,
+    "c": false
+   },
+   [
+    []
+   ]
+  ]
+ },
+ "sample_dumps": "{\n  \"text\": \"a \\\"quoted\\\" \\\\ path\\twith\\ncontrol \\u0001 chars, \\u00fcn\\u00efc\\u00f6d\\u00e9 \\u00b7 \\u2192 \\u2714 and \\ud834\\udd1e\",\n  \"ints\": [\n    0,\n    -1,\n    12345678901234\n  ],\n  \"floats\": [\n    0.1,\n    1.0,\n    -2.5,\n    1e-05,\n    1.5e-07,\n    1e+16,\n    123456789.0,\n    0.30000000000000004,\n    1e+22,\n    3e-310\n  ],\n  \"empty\": {\n    \"list\": [],\n    \"object\": {}\n  },\n  \"nested\": [\n    {\n      \"a\": null,\n      \"b\": true,\n      \"c\": false\n    },\n    [\n      []\n    ]\n  ]\n}",
+ "sample_compact": "{\"text\": \"a \\\"quoted\\\" \\\\ path\\twith\\ncontrol \\u0001 chars, \\u00fcn\\u00efc\\u00f6d\\u00e9 \\u00b7 \\u2192 \\u2714 and \\ud834\\udd1e\", \"ints\": [0, -1, 12345678901234], \"floats\": [0.1, 1.0, -2.5, 1e-05, 1.5e-07, 1e+16, 123456789.0, 0.30000000000000004, 1e+22, 3e-310], \"empty\": {\"list\": [], \"object\": {}}, \"nested\": [{\"a\": null, \"b\": true, \"c\": false}, [[]]]}"
+}

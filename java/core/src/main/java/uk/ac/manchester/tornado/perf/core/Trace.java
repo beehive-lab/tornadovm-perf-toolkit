@@ -210,6 +210,23 @@ public final class Trace {
     static Path outputDir() throws IOException {
         for (Path base : outputBases()) {
             if (base.toString().chars().noneMatch(Character::isWhitespace) && Files.isDirectory(base)) {
+                // as Python's tempfile.mkdtemp: a short random name, created only by us
+                String letters = "abcdefghijklmnopqrstuvwxyz0123456789_";
+                java.security.SecureRandom random = new java.security.SecureRandom();
+                for (int attempt = 0; attempt < 100; attempt++) {
+                    StringBuilder name = new StringBuilder(OUTPUT_PREFIX);
+                    for (int i = 0; i < 8; i++) name.append(letters.charAt(random.nextInt(letters.length())));
+                    try {
+                        Path dir = base.resolve(name.toString());
+                        Files.createDirectory(dir);
+                        if (!Command.IS_WINDOWS) Files.setPosixFilePermissions(dir, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+                        return dir;
+                    } catch (java.nio.file.FileAlreadyExistsException e) {
+                        // try another name
+                    } catch (UnsupportedOperationException e) {
+                        return base.resolve(name.toString());
+                    }
+                }
                 return Files.createTempDirectory(base, OUTPUT_PREFIX);
             }
         }
