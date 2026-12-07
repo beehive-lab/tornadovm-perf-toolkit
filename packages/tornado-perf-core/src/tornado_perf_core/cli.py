@@ -51,6 +51,14 @@ from .settings import Settings
 from .sweeps import SweepSpec, parse_values, sweep_result
 from .validation import DEFAULT_APP, validate, write_report
 
+class CliError(ValueError):
+    """An error for the user, with a stable code for ``--json`` (``error_code``)."""
+
+    def __init__(self, message: str, code: str = "error"):
+        super().__init__(message)
+        self.code = code
+
+
 STATE_ICON = {"ready": "✔", "partial": "◐", "incompatible": "✖", "not_installed": "○"}
 CONTRACT_VERSION = 1
 
@@ -94,7 +102,8 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         elif rest:
             cfg.main_class, cfg.app_args = rest[0], rest[1:]
         else:
-            raise SystemExit("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID")
+            raise CliError("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID",
+                           "app-missing")
     if args.task:
         cfg.device_tasks = args.task
     if args.jvm:
@@ -134,7 +143,7 @@ def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
 def _target(env, key):
     target = env.target(key)
     if not target:
-        raise SystemExit(f"Unknown target {key!r}; run `tornado-perf system` to list targets.")
+        raise CliError(f"Unknown target {key!r}; run `tornado-perf system` to list targets.", "unknown-target")
     return target
 
 
@@ -534,7 +543,7 @@ def cmd_diff(ctx: Ctx) -> int:
         candidates = [s for s in ctx.sessions.list() if s.project == before.project and s.kind == "run"
                       and s.target.get("key") == before.target.get("key") and s.id != before.id]
         if not candidates:
-            raise SystemExit("No later run of the same project and device.")
+            raise CliError("No later run of the same project and device.", "nothing-to-compare")
         after = candidates[0]
     result = diff(before, after)
     def cell(v):
@@ -621,8 +630,9 @@ def cmd_validate(ctx: Ctx) -> int:
 def _agent_api(ctx: Ctx, wait_forever: bool = False):
     from .agent import AgentApi, Policy
     a = ctx.args
-    policy = Policy.load(a.policy, allowed_roots=a.allow_root, max_run_seconds=a.max_run_seconds,
-                         max_concurrent=a.max_concurrent)
+    policy = Policy.load(a.policy, default_root=str(Path.cwd()), allowed_roots=a.allow_root,
+                         max_run_seconds=a.max_run_seconds, projects_only=a.projects_only or None,
+                         remote_hosts=a.allow_host)
     return AgentApi(ctx.settings, policy, wait_forever=wait_forever)
 
 
@@ -654,7 +664,8 @@ def cmd_agent(ctx: Ctx) -> int:
     except AgentError as exc:
         detail = exc.to_dict()
         if ctx.json:
-            print(json.dumps({"contract": CONTRACT_VERSION, "error": exc.message, "error_detail": detail}, indent=2))
+            print(json.dumps({"contract": CONTRACT_VERSION, "error": exc.message, "error_code": exc.code,
+                              "error_detail": detail}, indent=2))
         else:
             print(f"error [{exc.code}]: {exc.message}" + (f"\n  {exc.hint}" if exc.hint else ""), file=sys.stderr)
         return 1
@@ -838,10 +849,13 @@ def main(argv: list[str] | None = None) -> int:
     def agent_policy_args(p):
         p.add_argument("--policy", help="agent policy file (.toml or .json; see docs/AGENT_API.md)")
         p.add_argument("--allow-root", action="append", metavar="DIR",
-                       help="allow programs given by path under this folder (repeatable); default: only projects "
-                            "and sessions recorded here")
+                       help="allow programs given by path under this folder (repeatable); default: the current "
+                            "folder")
+        p.add_argument("--projects-only", action="store_true",
+                       help="run only registered projects and sessions recorded here, no programs given by path")
+        p.add_argument("--allow-host", action="append", metavar="HOST",
+                       help="let the agent run on this ssh destination (repeatable; see `tornado-perf remote`)")
         p.add_argument("--max-run-seconds", type=float, help="time limit per launch of the program")
-        p.add_argument("--max-concurrent", type=int, help="profiles running at the same time (default 1)")
 
     p = sub.add_parser("mcp", help="agent API: Model Context Protocol server on stdin/stdout (for AI agents)")
     agent_policy_args(p)
@@ -859,14 +873,66 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.load(args.settings)
     if args.tornado_sdk:
         settings.tornado_sdk = args.tornado_sdk
+    if args.command != "mcp":  # the MCP server handles its own end
+        _stop_on_signals()
     try:
         return args.func(Ctx(args, settings))
     except (ValueError, FileNotFoundError) as exc:
-        if args.json:
-            print(json.dumps({"contract": CONTRACT_VERSION, "error": str(exc)}))
-        else:
-            print(f"error: {exc}", file=sys.stderr)
-        return 1
+        return _error(args, *_described(exc))
+    except KeyboardInterrupt:
+        from .runner import Runner
+        stopped = Runner.cancel_all()
+        return _error(args, "Interrupted" + (f": stopped {stopped} running session(s) and their programs."
+                                             if stopped else "."), "interrupted")
+
+
+def _error(args, message: str, code: str) -> int:
+    if args.json:
+        print(json.dumps({"contract": CONTRACT_VERSION, "error": message, "error_code": code}))
+    else:
+        print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+def _described(exc: Exception) -> tuple[str, str]:
+    """(message, error_code) for an error, in words rather than errno texts."""
+    from .runner import UntrustedRerun
+    if isinstance(exc, CliError):
+        return str(exc), exc.code
+    if isinstance(exc, UntrustedRerun):
+        return str(exc), "untrusted-session"
+    if isinstance(exc, FileNotFoundError) and exc.filename:
+        path = Path(exc.filename)
+        if path.name == "session.json":
+            return f"No session {path.parent.name!r}; see `tornado-perf sessions`.", "unknown-session"
+        if path.suffix == ".json" and path.parent.name == "projects":
+            return f"No project {path.stem!r}; see `tornado-perf project list`.", "unknown-project"
+        return f"File not found: {exc.filename}", "file-not-found"
+    text = str(exc)
+    if text.startswith("Unknown goal"):
+        return text, "unknown-goal"
+    if "needs `tornado-perf" in text:
+        return text, "goal-needs-command"
+    return text, "error"
+
+
+def _stop_on_signals() -> None:
+    """Terminated (SIGTERM, SIGHUP) like Ctrl-C: the running sessions are cancelled, which stops the
+    programs they started (in their own process groups, so they would otherwise keep running)."""
+    import signal
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        return
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), interrupt)
+            except (ValueError, OSError):
+                pass
 
 
 if __name__ == "__main__":

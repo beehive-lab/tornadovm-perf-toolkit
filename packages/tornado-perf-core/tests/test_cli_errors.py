@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+"""--json errors are always the error document, with a stable error_code; an interrupted run stops
+the program it started."""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tornado_perf_core.cli import main
+from tornado_perf_core.sessions import SessionStore
+
+DATA = Path(__file__).parent / "data"
+SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+@pytest.fixture
+def base(tmp_path):
+    sdk = tmp_path / "sdk"
+    (sdk / "bin").mkdir(parents=True)
+    for name in ("devices_mixed.txt", "bytecodes.txt"):
+        shutil.copy(DATA / name, sdk / "bin" / name)
+    shutil.copy(DATA / "fake_tornado.py", sdk / "bin" / "tornado.py")
+    settings = tmp_path / "s.json"
+    settings.write_text(json.dumps({"sessions_dir": str(tmp_path / "sessions")}), encoding="utf-8")
+    return ["--settings", str(settings), "--tornado-sdk", str(sdk), "--json"]
+
+
+@pytest.mark.parametrize("argv,code", [
+    (["run", "--target", "bogus", "--", "-cp", "a", "M"], "unknown-target"),
+    (["run", "--target", "java"], "app-missing"),
+    (["advise", "nope"], "unknown-session"),
+    (["diff", "nope", "latest"], "unknown-session"),
+    (["project", "show", "nope"], "unknown-project"),
+    (["run", "--target", "java", "--goal", "nope", "--", "M"], "unknown-goal"),
+    (["run", "--target", "ptx:2:0", "--goal", "devices", "--", "-cp", "a", "M"], "goal-needs-command"),
+    (["sessions", "delete"], "error"),
+])
+def test_json_errors_have_a_code(base, capsys, argv, code):
+    assert main([*base, *argv]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["contract"] == 1 and out["error_code"] == code and out["error"]
+    assert "Errno" not in out["error"]
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX signals")
+def test_terminated_cli_stops_its_program(base, tmp_path):
+    env = {k: v for k, v in os.environ.items() if k not in ("TORNADO_SDK", "TORNADOVM_HOME")}
+    env["PYTHONPATH"] = str(SRC)
+    proc = subprocess.Popen([sys.executable, "-m", "tornado_perf_core.cli", *base, "run", "--target", "ptx:2:0",
+                             "--", "-cp", "a", "demo.Main", "--size", "900000"],
+                            stdout=subprocess.PIPE, text=True, env=env)
+    store = SessionStore(tmp_path / "sessions")
+    deadline = time.time() + 30
+    while time.time() < deadline and not any((p / "pass-1" / "command.txt").is_file()
+                                             for p in (tmp_path / "sessions").glob("*")):
+        time.sleep(0.1)
+    time.sleep(0.3)
+    proc.send_signal(signal.SIGTERM)
+    out, _ = proc.communicate(timeout=30)
+    assert proc.returncode == 1 and json.loads(out)["error_code"] == "interrupted"
+    [session] = store.list()
+    assert session.status == "cancelled"

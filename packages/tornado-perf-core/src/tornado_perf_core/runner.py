@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
@@ -27,7 +28,7 @@ from .adapters import ADAPTERS, Artifact, RunContext
 from .compat import evaluate
 from .discovery import Environment
 from .models import Target
-from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, RunConfig, Session, SessionStore
+from .sessions import CANCELLED, COMPLETED, FAILED, PENDING, RUNNING, RunConfig, Session, SessionStore
 
 IS_WINDOWS = sys.platform.startswith("win")
 
@@ -175,10 +176,29 @@ def usable_tools(env: Environment, tools: list[str], target: Target) -> list[str
 class Runner:
     """Runs sessions in background threads; one handle per running session."""
 
+    _all: "weakref.WeakSet[Runner]" = weakref.WeakSet()
+
     def __init__(self, store: SessionStore, on_update: Callable[[Session], None] | None = None):
         self.store = store
         self.on_update = on_update or (lambda s: None)
         self.handles: dict[str, RunHandle] = {}
+        Runner._all.add(self)
+
+    @classmethod
+    def cancel_all(cls, timeout: float = 15.0) -> int:
+        """Cancel every running session of every runner in this process (the process is ending) and
+        wait for them to be saved as cancelled. Returns the number of sessions cancelled."""
+        runners = list(cls._all)
+        handles = [h for r in runners for h in list(r.handles.values())]
+        for h in handles:
+            h.cancel()
+        # Wait until each session is saved: a runner drops a handle right after saving its session.
+        # (Not Thread.join: before Python 3.12 an interrupted join can leave a running thread marked
+        # as stopped, so a later join returns at once.)
+        deadline = time.time() + timeout
+        while time.time() < deadline and any(h.session_id in r.handles for r in runners for h in handles):
+            time.sleep(0.05)
+        return len({h.session_id for h in handles})
 
     def start(self, env: Environment, config: RunConfig, target: Target, tools: list[str],
               wait: bool = False) -> Session:
@@ -320,8 +340,38 @@ class Runner:
         if handle:
             handle.cancel()
 
+    def acquire_measurement(self, session: Session, handle: RunHandle):
+        """Wait until nobody else measures on this machine (see :mod:`measure_lock`), then take the
+        measurement lock and note the machine's load. Returns the lock, or None if cancelled while
+        waiting (the session is then saved as cancelled)."""
+        from .measure_lock import MeasureLock, machine_load
+        lock = MeasureLock(self.store.root)
+
+        def waiting(holder: dict) -> None:
+            who = holder.get("session") or "another measurement"
+            where = f" (process {holder['pid']})" if holder.get("pid") else ""
+            session.status = PENDING
+            session.message = f"Waiting for {who}{where} to finish: one measurement at a time on this machine."
+            handle.log.append("[tornado-perf] " + session.message)
+            self._save(session)
+
+        if not lock.acquire(session.id, on_wait=waiting, cancelled=lambda: handle.cancelled):
+            session.status, session.message = CANCELLED, "Cancelled while waiting for another measurement."
+            self._save(session)
+            self.handles.pop(session.id, None)
+            return None
+        if session.message.startswith("Waiting for "):
+            session.message = ""
+        load = machine_load()
+        if load:
+            session.environment = {**session.environment, "load": load}
+        return lock
+
     def _run(self, handle: RunHandle, session: Session, env: Environment, config: RunConfig, target: Target,
              passes: list[Pass]) -> None:
+        lock = self.acquire_measurement(session, handle)
+        if lock is None:
+            return
         session.status = RUNNING
         self._save(session)
         base, alias = _spaceless(self.store.path(session.id))
@@ -395,6 +445,7 @@ class Runner:
         except Exception as exc:  # report, never crash the UI thread
             session.status, session.message = FAILED, str(exc)
         finally:
+            lock.release()
             if alias:
                 try:  # the link and its temporary folder only; the session itself stays
                     (alias / "session").unlink()
