@@ -533,6 +533,8 @@ def _snapshot(env: Environment, tools: list[str]) -> dict:
 
 
 _HINTS = (
+    ("error: unrecognized arguments", "The tornado launcher read the program's arguments as its own options: pass "
+     "them with --params (the default; leave out --positional)."),
     ("Could not find or load main class", "Java cannot find the main class: check the classpath (was the code compiled?)."),
     ("ClassNotFoundException", "A class is missing from the classpath."),
     ("NoClassDefFoundError", "A class is missing at run time: check the classpath and the TornadoVM jars."),

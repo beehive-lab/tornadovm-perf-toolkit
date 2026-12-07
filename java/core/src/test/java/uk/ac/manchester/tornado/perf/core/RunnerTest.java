@@ -149,4 +149,11 @@ class RunnerTest {
         assertEquals(List.of("`tornado --devices` listed no devices. It printed: Error: this TornadoVM build needs JDK 22 or later",
                 "`tornado --version` printed no version. It printed: Error: this TornadoVM build needs JDK 22 or later"), t.errors);
     }
+
+    @Test
+    void aLauncherThatRejectsTheProgramArgumentsSaysWhy(@TempDir Path dir) throws Exception {
+        Path log = dir.resolve("out.log");
+        Files.writeString(log, "usage: tornado.py [-h] ...\ntornado.py: error: unrecognized arguments: --transfers=once\n");
+        assertTrue(Runner.outputHint(log).contains("pass them with --params"));
+    }
 }

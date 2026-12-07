@@ -9,9 +9,11 @@ A small TornadoVM program used by the [getting-started guide](../../docs/GETTING
   advisor suggests.
 - Task graph `s0`, task `t0`.
 
-Build with the TornadoVM API on the classpath:
+Build with the TornadoVM API on the classpath. `TORNADO_SDK` must point to the TornadoVM SDK; with
+SDKMAN it may not be set, and `tornado-perf --json system | grep '"sdk"'` prints the one the toolkit uses:
 
 ```bash
+export TORNADO_SDK=/path/to/tornadovm-sdk   # if it is not set
 javac -cp "$TORNADO_SDK/share/java/tornado/*" -d classes MatMul.java
 ```
 

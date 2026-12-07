@@ -104,3 +104,11 @@ def test_a_launcher_that_lists_no_devices_says_what_it_printed(tmp_path):
     assert install.errors == [
         "`tornado --devices` listed no devices. It printed: Error: this TornadoVM build needs JDK 22 or later",
         "`tornado --version` printed no version. It printed: Error: this TornadoVM build needs JDK 22 or later"]
+
+
+def test_a_launcher_that_rejects_the_program_arguments_says_why(tmp_path):
+    from tornado_perf_core.runner import _output_hint
+    log = tmp_path / "out.log"
+    log.write_text("usage: tornado.py [-h] ...\ntornado.py: error: unrecognized arguments: --transfers=once\n",
+                   encoding="utf-8")
+    assert "pass them with --params" in _output_hint(log)
