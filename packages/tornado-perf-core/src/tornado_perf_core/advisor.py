@@ -241,22 +241,28 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
         # 7b. The kernel itself takes the time (no vendor kernel profile to say why) ------------------
         vendor = any(session.summaries.get(tool, {}).get("kernels") for tool in DEVICE_KERNEL_TOOLS)
         tiled = bool(session.summaries.get("tornado-kernels", {}).get("local_memory"))
+        matrix = bool(session.summaries.get("tornado-kernels", {}).get("matrix_units"))
         if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor and tiled:
             findings.append(Finding(
                 id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
                 impact_share=kernel / tg,
                 explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
                             f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. The "
-                            "generated kernel already uses local memory (KernelContext), so the next gains come "
+                            "generated kernel already uses local memory (KernelContext)"
+                            + (" and the device's matrix units" if matrix else "") + ", so the next gains come "
                             "from how much work each thread does with what it loads.",
-                fix="Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so "
-                    "each value loaded feeds more operations; step through more of the shared dimension per tile "
-                    "so there are fewer barriers; use the device's matrix units where TornadoVM exposes them "
-                    "(KernelContext simdgroup operations on Metal); sweep the tile and work-group size. Where the "
-                    "device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which "
-                    "limit the kernel hits.",
+                fix=("Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with "
+                     "matrix units, more accumulator tiles per thread group) so each value loaded feeds more "
+                     "operations; step through more of the shared dimension per tile so there are fewer barriers; "
+                     "sweep the tile and work-group size." if matrix else
+                     "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so "
+                     "each value loaded feeds more operations; step through more of the shared dimension per tile "
+                     "so there are fewer barriers; use the device's matrix units where TornadoVM exposes them "
+                     "(KernelContext simdgroup operations on Metal); sweep the tile and work-group size.")
+                    + " Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels "
+                    "says which limit the kernel hits.",
                 evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
-                          "local memory": True},
+                          "local memory": True, "matrix units": matrix},
                 snippet=("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
                          "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
                          "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"

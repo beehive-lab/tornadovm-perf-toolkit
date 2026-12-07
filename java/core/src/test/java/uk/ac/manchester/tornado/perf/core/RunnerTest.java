@@ -201,5 +201,11 @@ class RunnerTest {
                 && !Adapters.LOCAL_MEMORY.matcher(opencl).find());
         assertTrue(Adapters.LOCAL_MEMORY.matcher(metal.replace("{\n", "{\n  threadgroup float v0[256];\n")).find()); // as on an M4 Pro
         assertTrue(Adapters.LOCAL_MEMORY.matcher(opencl.replace("{\n", "{\n  __local float ul_0[256];\n")).find());
+        String prelude = "static inline simdgroup_float8x8 tc_simdgroup_load(device const float *p, int base) {\n"
+                + "  simdgroup_float8x8 m;\n  simdgroup_load(m, p + base);\n  return m;\n}\n";
+        assertTrue(!Adapters.usesMatrixUnits(prelude + metal)); // helpers before the kernel, not used by it
+        assertTrue(Adapters.usesMatrixUnits(prelude + metal.replace("{\n", "{\n  simdgroup_float8x8 acc = tc_simdgroup_load(arg1, 0);\n")));
+        assertTrue(Adapters.usesMatrixUnits("extern \"C\" __global__ void k(half *a) { wmma::mma_sync(c, a, b, c); }"));
+        assertTrue(Adapters.usesMatrixUnits(".entry k() {\n  wmma.mma.sync.aligned.row.col.m16n16k16.f32.f16 {%f1}, {%r1}, {%r2}, {%f1};\n}"));
     }
 }

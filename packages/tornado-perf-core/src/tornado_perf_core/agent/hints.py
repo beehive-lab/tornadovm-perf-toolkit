@@ -199,6 +199,12 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
                                "// rewrite with KernelContext: tiles of the inputs in local memory, reused by the "
                                "work-group (see the finding's snippet); launch it with a WorkerGrid2D and setLocalWork",
                                "the kernel reads every input element from global memory each time it uses it"))
+        elif fid == "kernel-bound" and "simdgroup" in text.lower():
+            edits.append(_edit(path, root_of[path], k["line"], files[path][k["line"] - 1],
+                               "// already tiled, with matrix operations: more accumulator tiles per thread group, a "
+                               "deeper step through the shared dimension per tile; sweep the tile and work-group size",
+                               "the kernel already uses KernelContext and the device's matrix units; the next gains "
+                               "come from more work per loaded value"))
         elif fid == "kernel-bound":
             edits.append(_edit(path, root_of[path], k["line"], files[path][k["line"] - 1],
                                "// already tiled: compute a block of outputs per thread (registers), a deeper step "

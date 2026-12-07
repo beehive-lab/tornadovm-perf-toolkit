@@ -114,6 +114,22 @@ public final class Adapters {
      * pointer in its signature (__local / threadgroup uchar *_local_region), and Metal helpers take threadgroup pointers.
      */
     static final Pattern LOCAL_MEMORY = Pattern.compile("\\b(__local|threadgroup)\\s+\\w+\\s+\\w+\\s*\\[|\\b__shared__\\b|\\.shared\\b|\\bWorkgroup\\b");
+    /** The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA wmma / mma, PTX, SPIR-V, Intel. */
+    static final Pattern MATRIX_UNITS = Pattern.compile("\\bsimdgroup_(float|half|bfloat)\\d+x\\d+\\b|\\bsimdgroup_multiply(_accumulate)?\\b|"
+            + "\\btc_simdgroup_\\w+\\s*\\(|\\bwmma[.:]|\\bmma\\.sync\\b|\\bmma_sync\\b|OpCooperativeMatrixMulAdd\\w*|\\bjoint_matrix\\w*|\\bdpas\\w*");
+
+    /** Matrix operations in a kernel's body: from the first kernel declaration on (TornadoVM may put helpers using them before it). */
+    static boolean usesMatrixUnits(String text) {
+        Matcher m = KERNEL_MARKERS.matcher(text);
+        int from = 0;
+        while (m.find()) {
+            if (!m.group().toLowerCase(java.util.Locale.ROOT).startsWith("#pragma")) {
+                from = m.start();
+                break;
+            }
+        }
+        return MATRIX_UNITS.matcher(text.substring(from)).find();
+    }
     static final Pattern FP64 = Pattern.compile("\\bdouble\\d*\\b|\\.f64\\b|OpTypeFloat 64");
 
     public static final Adapter KERNELS = new Adapter() {
@@ -156,6 +172,7 @@ public final class Adapters {
         out.put("fp64", !fp64.isEmpty());
         out.set("fp64_examples", Json.toArray(fp64.subList(0, Math.min(5, fp64.size()))));
         out.put("local_memory", LOCAL_MEMORY.matcher(text).find());
+        out.put("matrix_units", usesMatrixUnits(text));
         return out;
     }
 
