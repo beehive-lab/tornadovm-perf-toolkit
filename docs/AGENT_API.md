@@ -289,6 +289,16 @@ staging or barriers: kernel 743 → 352 ms (about 2.3 → 4.9 TFLOP/s), wall tim
 and 5 launches). It compared two designs by hand first, passing the program's options with
 `--params` as the `environment` tool says, and kept the one that was faster and gave identical output.
 
+On CUDA (RTX 5080 Laptop, TornadoVM 8.1.0, the Linux `.deb`), the same request on the original
+program went in two steps. First the copies: A and B copied once instead of 100 times (242 ms of
+copies) and the kernel compiled before the timed loop. Then, with the kernel at 81% of the time
+(`kernel-bound`), a 32x32 `KernelContext` tiled kernel in shared memory: kernel 880 → 588 ms
+(−33%), wall time −8% (p = 0.011, "a real change"), energy 33.7 → 22.1 J (−34%, NVML); from the first
+profile, time inside TornadoVM 1913 → 798 ms. It kept the naive kernel behind `--kernel=naive`, fell
+back to it for sizes that are not a multiple of 32, and named the next steps the advisor gives (more
+outputs per thread; copying C back only when needed). Its correctness check was weaker than on Metal:
+one checksum element, not the whole matrix, which it said.
+
 ## 9. Decisions and what is still open
 
 Decided (December 2026), as recommended in the review of the open questions:
@@ -320,8 +330,9 @@ Still open:
 
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
-2. **More real agent sessions**: two sessions (Metal, section 8) led to good changes; CUDA (with
-   Nsight Systems) and programs other than matrix multiplication are not tried yet. The agent compared
+2. **More real agent sessions**: three sessions (two on Metal, one on CUDA, section 8) led to good
+   changes; a session that uses Nsight Systems' kernel metrics, and programs other than matrix
+   multiplication, are not tried yet. The agent compared
    design variants by hand; a sweep already does this for variants the program selects with an
    argument (`args: ["--kernel={kernel}"]`, `sweep.param: "kernel"`, `values: ["simd", "tiled"]`), and
    the `start_profile` description now says so.
