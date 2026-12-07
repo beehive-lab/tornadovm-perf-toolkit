@@ -105,9 +105,11 @@ _KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+void|\.entry\s+\w+|O
                              r"(?<!\w)kernel\s+void", re.I)
 # Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
 _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
-# Local (on-chip) memory, as KernelContext's allocate*LocalArray generates it: OpenCL C, CUDA C, PTX,
-# Metal Shading Language and SPIR-V.
-_LOCAL_MEMORY = re.compile(r"\b__local\b|\b__shared__\b|\.shared\b|\bthreadgroup\b|\bWorkgroup\b")
+# Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them: OpenCL C
+# (__local float v0[256];), Metal (threadgroup float v0[256];), CUDA C, PTX and SPIR-V. Declarations
+# only: every TornadoVM kernel has a local-memory pointer in its signature (__local / threadgroup
+# uchar *_local_region), and Metal helpers take threadgroup pointers.
+_LOCAL_MEMORY = re.compile(r"\b(__local|threadgroup)\s+\w+\s+\w+\s*\[|\b__shared__\b|\.shared\b|\bWorkgroup\b")
 
 
 class TornadoKernelsAdapter(ProfilerAdapter):

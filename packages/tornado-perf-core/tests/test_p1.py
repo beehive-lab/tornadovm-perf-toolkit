@@ -154,8 +154,13 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
             "kernel void b(device float* x [[buffer(0)]]) { threadgroup float t[256]; }\n"
             'extern "C" __global__ void c(float *x) { }\n')
     assert len(_KERNEL_MARKERS.findall(code)) == 3
-    assert _LOCAL_MEMORY.search("kernel void b() { threadgroup float t[16]; }")
-    assert not _LOCAL_MEMORY.search("__kernel void a(__global float *x) { float s = 0; }")
+    # TornadoVM's signatures always carry a local-memory pointer; only array declarations count
+    metal = "kernel void MatMul_mxm(device long *_kernel_context [[buffer(0)]], threadgroup uchar *_local_region [[threadgroup(2)]], uint3 _thread_position_in_threadgroup [[thread_position_in_threadgroup]]) {\n  threadgroup_barrier(mem_flags::mem_threadgroup);\n}"
+    helper = "static inline void st(simdgroup_float8x8 m, threadgroup float *p, int base) { }"
+    opencl = "__kernel void mxm(__global long *_kernel_context, __constant uchar *_constant_region, __local uchar *_local_region, __global int *_atomics) {\n  barrier(CLK_LOCAL_MEM_FENCE);\n}"
+    assert not _LOCAL_MEMORY.search(metal) and not _LOCAL_MEMORY.search(helper) and not _LOCAL_MEMORY.search(opencl)
+    assert _LOCAL_MEMORY.search(metal.replace("{\n", "{\n  threadgroup float v0[256];\n"))  # as on an M4 Pro
+    assert _LOCAL_MEMORY.search(opencl.replace("{\n", "{\n  __local float ul_0[256];\n"))
 
 def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])

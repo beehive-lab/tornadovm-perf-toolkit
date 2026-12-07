@@ -108,8 +108,12 @@ public final class Adapters {
     /** OpenCL C, PTX, SPIR-V, CUDA C and Metal Shading Language (kernel void ..., not the OpenCL __kernel). */
     static final Pattern KERNEL_MARKERS = Pattern.compile("(?i)__kernel\\s+void|__global__\\s+void|\\.entry\\s+\\w+|OpEntryPoint|#pragma OPENCL|"
             + "(?<!\\w)kernel\\s+void");
-    /** Local (on-chip) memory, as KernelContext's allocate*LocalArray generates it: OpenCL C, CUDA C, PTX, Metal, SPIR-V. */
-    static final Pattern LOCAL_MEMORY = Pattern.compile("\\b__local\\b|\\b__shared__\\b|\\.shared\\b|\\bthreadgroup\\b|\\bWorkgroup\\b");
+    /**
+     * Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them: OpenCL C (__local float v0[256];),
+     * Metal (threadgroup float v0[256];), CUDA C, PTX and SPIR-V. Declarations only: every TornadoVM kernel has a local-memory
+     * pointer in its signature (__local / threadgroup uchar *_local_region), and Metal helpers take threadgroup pointers.
+     */
+    static final Pattern LOCAL_MEMORY = Pattern.compile("\\b(__local|threadgroup)\\s+\\w+\\s+\\w+\\s*\\[|\\b__shared__\\b|\\.shared\\b|\\bWorkgroup\\b");
     static final Pattern FP64 = Pattern.compile("\\bdouble\\d*\\b|\\.f64\\b|OpTypeFloat 64");
 
     public static final Adapter KERNELS = new Adapter() {
