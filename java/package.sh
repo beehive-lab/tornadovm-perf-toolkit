@@ -20,10 +20,14 @@ TYPE=app-image
 if [ "${1:-}" = "installer" ]; then
   if [ "$OS" = mac ]; then TYPE=dmg; else TYPE=${TYPE_LINUX:-deb}; fi
 fi
-ARGS=(--type "$TYPE" --name "$NAME" --app-version "$VERSION" --vendor "Beehive Lab"
+# jpackage on macOS refuses a version that starts with 0 (CFBundleVersion): there it builds the app with a
+# stand-in version, then the real one goes into Info.plist and the .dmg is made from that app (below)
+IMAGE=target/jpackage/image
+if [ "$OS" = mac ]; then JP_TYPE=app-image; JP_VERSION=1.0.0; JP_DEST=$IMAGE; else JP_TYPE=$TYPE; JP_VERSION=$VERSION; JP_DEST=target/dist; fi
+ARGS=(--type "$JP_TYPE" --name "$NAME" --app-version "$JP_VERSION" --vendor "Beehive Lab"
       --input target/jpackage/input --main-jar tornado-perf-app-$VERSION.jar
       --main-class uk.ac.manchester.tornado.perf.app.Launcher
-      --dest target/dist --java-options "-Xmx2g"
+      --dest "$JP_DEST" --java-options "-Xmx2g"
       # the tornado-perf command line as a second launcher (bin/ on Linux, Contents/MacOS/ on macOS)
       --add-launcher tornado-perf=cli-launcher.properties
       # only the Java modules the app needs (JavaFX runs from the classpath)
@@ -32,8 +36,21 @@ ARGS=(--type "$TYPE" --name "$NAME" --app-version "$VERSION" --vendor "Beehive L
 [ "$OS" = linux ] && [ "$TYPE" != app-image ] && ARGS+=(--linux-shortcut --linux-menu-group Development)
 # deb: our control file and scripts (portable dependencies, tornado-perf on the PATH, works without a desktop)
 [ "$TYPE" = deb ] && ARGS+=(--resource-dir jpackage/linux)
-[ "$OS" = mac ] && ARGS+=(--mac-package-identifier uk.ac.manchester.tornado.perf)
 rm -rf target/dist
-jpackage "${ARGS[@]}"
+if [ "$OS" = mac ]; then
+  APP="$IMAGE/$NAME.app"; PLIST="$APP/Contents/Info.plist"
+  jpackage "${ARGS[@]}" --mac-package-identifier uk.ac.manchester.tornado.perf
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PLIST"
+  codesign --force --deep --sign - "$APP"  # Info.plist changed: sign again (ad hoc)
+  mkdir -p target/dist
+  if [ "$TYPE" = dmg ]; then
+    jpackage --type dmg --app-image "$APP" --name "$NAME" --app-version 1.0.0 --vendor "Beehive Lab" --dest target/dist
+    mv "target/dist/$NAME-1.0.0.dmg" "target/dist/$NAME-$VERSION.dmg"
+  else
+    mv "$APP" target/dist/
+  fi
+else
+  jpackage "${ARGS[@]}"
+fi
 echo "Built in java/target/dist:"
 ls target/dist
