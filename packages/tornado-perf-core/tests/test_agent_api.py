@@ -795,3 +795,12 @@ def test_adaptive_repetitions(api, app):
     assert noisy["repetitions"] == 5 and adaptive == {"max_repetitions": 5, "target_sem": 0.01, "stopped": "limit"}
     plan = api.call("start_profile", {**program(app, repeat=2, max_repeat=6), "targets": ["ptx:2:0"], "dry_run": True})
     assert plan["launches"] == 6 and "--repeat 2 --max-repeat 6" in plan["equivalent_command"]
+
+
+def test_a_sweep_compares_variants_the_program_selects_with_an_argument(api, app):
+    sweep = api.call("start_profile", {**program(app), "kind": "sweep", "targets": ["ptx:2:0"],
+                                       "args": ["--kernel={kernel}", "--size", "512"],
+                                       "sweep": {"param": "kernel", "values": ["simd", "tiled"]}, "wait_s": 60})
+    assert sweep["status"] == "completed", sweep
+    rows = sweep["sweep"]["rows"]
+    assert [r["value"] for r in rows] == ["simd", "tiled"] and all(r.get("fastest") == "ptx:2:0" for r in rows), rows
