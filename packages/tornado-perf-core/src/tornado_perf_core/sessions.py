@@ -187,7 +187,7 @@ class SessionStore:
 
     def create(self, name: str, kind: str = "run", **fields) -> Session:
         stamp = datetime.now(timezone.utc)
-        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, "session")}-{uuid.uuid4().hex[:4]}"
+        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, 'session')}-{uuid.uuid4().hex[:4]}"
         session = Session(id=session_id, name=name, kind=kind, created=stamp.isoformat(timespec="microseconds"), **fields)
         self.path(session_id).mkdir(parents=True)
         self.save(session)
