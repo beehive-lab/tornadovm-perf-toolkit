@@ -720,6 +720,12 @@ def test_kernel_bound_hint_points_at_the_kernel(tmp_path):
         encoding="utf-8")
     [tiled] = code_hints(finding, [tmp_path])["edits"]  # already tiled with KernelContext: the next step
     assert tiled["line"] == 3 and "already tiled" in tiled["suggested"] and "simdgroup" in tiled["suggested"]
+    (tmp_path / "MatMul.java").write_text(
+        "package demo;\npublic class MatMul {\n"
+        "    public static void matrixMultiplication(KernelContext context, FloatArray a) {\n"
+        "        context.simdgroupMatrixMultiplyAccumulate(acc, ma, mb, acc);\n    }\n}\n", encoding="utf-8")
+    [simd] = code_hints(finding, [tmp_path])["edits"]
+    assert "with matrix operations" in simd["suggested"] and "simdgroup" not in simd["suggested"]
 
 def test_attach_to_a_real_jvm(api, tmp_path):
     import subprocess

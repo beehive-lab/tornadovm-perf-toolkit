@@ -82,6 +82,8 @@ if "--printBytecodes" in args:
 if "--printKernel" in args:
     kind = "double" if "--fp64" in joined else "float"
     tile = "  __local float tile[256];\n" if "--local-memory" in joined else ""  # a KernelContext kernel
+    if "--matrix-units" in joined:  # e.g. Metal simdgroup matrices
+        tile += "  simdgroup_multiply_accumulate(acc, ma, mb, acc);\n"
     print(f"#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n__kernel void matrixMultiplication(__global {kind} *a) {{\n"
           f"{tile}  {kind} sum = 0;\n}}")
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)

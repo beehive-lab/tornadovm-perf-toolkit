@@ -147,6 +147,12 @@ def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
     assert s.summaries["tornado-kernels"]["local_memory"] and not naive["kernel-bound"].evidence.get("local memory")
     assert "already uses local memory" in tiled["kernel-bound"].explanation
     assert "outputs per thread" in tiled["kernel-bound"].fix and "s00" in tiled["kernel-bound"].snippet
+    assert "matrix units where TornadoVM exposes them" in tiled["kernel-bound"].fix
+    simd, s = _findings(env, store, ["--naive-kernel", "--local-memory", "--matrix-units"], tools=tools)
+    f = simd["kernel-bound"]
+    assert s.summaries["tornado-kernels"]["matrix_units"] and f.evidence["matrix units"]
+    assert "local memory (KernelContext) and the device's matrix units" in f.explanation
+    assert "where TornadoVM exposes them" not in f.fix and "accumulator tiles" in f.fix
 
 def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     from tornado_perf_core.adapters.tornado_native import _KERNEL_MARKERS, _LOCAL_MEMORY
@@ -161,6 +167,13 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     assert not _LOCAL_MEMORY.search(metal) and not _LOCAL_MEMORY.search(helper) and not _LOCAL_MEMORY.search(opencl)
     assert _LOCAL_MEMORY.search(metal.replace("{\n", "{\n  threadgroup float v0[256];\n"))  # as on an M4 Pro
     assert _LOCAL_MEMORY.search(opencl.replace("{\n", "{\n  __local float ul_0[256];\n"))
+    from tornado_perf_core.adapters.tornado_native import uses_matrix_units
+    prelude = ("static inline simdgroup_float8x8 tc_simdgroup_load(device const float *p, int base) {\n"
+               "  simdgroup_float8x8 m;\n  simdgroup_load(m, p + base);\n  return m;\n}\n")
+    assert not uses_matrix_units(prelude + metal)  # helpers before the kernel, not used by it
+    assert uses_matrix_units(prelude + metal.replace("{\n", "{\n  simdgroup_float8x8 acc = tc_simdgroup_load(arg1, 0);\n"))
+    assert uses_matrix_units('extern "C" __global__ void k(half *a) { wmma::mma_sync(c, a, b, c); }')
+    assert uses_matrix_units(".entry k() {\n  wmma.mma.sync.aligned.row.col.m16n16k16.f32.f16 {%f1}, {%r1}, {%r2}, {%f1};\n}")
 
 def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])

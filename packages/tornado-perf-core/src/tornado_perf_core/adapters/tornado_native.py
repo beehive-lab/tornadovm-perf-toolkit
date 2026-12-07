@@ -110,6 +110,18 @@ _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
 # only: every TornadoVM kernel has a local-memory pointer in its signature (__local / threadgroup
 # uchar *_local_region), and Metal helpers take threadgroup pointers.
 _LOCAL_MEMORY = re.compile(r"\b(__local|threadgroup)\s+\w+\s+\w+\s*\[|\b__shared__\b|\.shared\b|\bWorkgroup\b")
+# The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA
+# wmma / mma, PTX wmma / mma.sync, SPIR-V cooperative matrices, Intel joint_matrix / DPAS.
+_MATRIX_UNITS = re.compile(r"\bsimdgroup_(float|half|bfloat)\d+x\d+\b|\bsimdgroup_multiply(_accumulate)?\b|"
+                           r"\btc_simdgroup_\w+\s*\(|\bwmma[.:]|\bmma\.sync\b|\bmma_sync\b|"
+                           r"OpCooperativeMatrixMulAdd\w*|\bjoint_matrix\w*|\bdpas\w*")
+
+
+def uses_matrix_units(text: str) -> bool:
+    """Matrix operations in a kernel's body: searched from the first kernel declaration on, since
+    TornadoVM may put helper functions that use them before every kernel."""
+    first = next((m for m in _KERNEL_MARKERS.finditer(text) if not m.group().lower().startswith("#pragma")), None)
+    return bool(_MATRIX_UNITS.search(text[first.start():] if first else text))
 
 
 class TornadoKernelsAdapter(ProfilerAdapter):
@@ -138,7 +150,8 @@ class TornadoKernelsAdapter(ProfilerAdapter):
         lines = text.splitlines()
         fp64 = [ln.strip() for ln in lines if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
         return {"metrics": {"kernels": len(_KERNEL_MARKERS.findall(text)), "fp64_lines": len(fp64)},
-                "fp64": bool(fp64), "fp64_examples": fp64[:5], "local_memory": bool(_LOCAL_MEMORY.search(text))}
+                "fp64": bool(fp64), "fp64_examples": fp64[:5], "local_memory": bool(_LOCAL_MEMORY.search(text)),
+                "matrix_units": uses_matrix_units(text)}
 
 
 _BYTECODE_HEADER = re.compile(r"running\s+bytecodes\s+for", re.IGNORECASE)
