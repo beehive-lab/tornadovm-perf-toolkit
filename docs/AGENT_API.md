@@ -271,7 +271,9 @@ previous kernel) and said what it could not check. Two gaps it showed, now close
 the advisor had no finding for a run where the kernel itself takes the time (the agent got there on
 its own; now `kernel-bound`, with a code hint at the kernel), and the agent ran the `tornado`
 launcher by hand for the plain-Java check, which rejected `--sequential` (the `environment` tool now
-says to run plain Java with `start_profile` and the target `java`).
+says to run plain Java with `start_profile` and the target `java`). Checked afterwards on the M4 Pro with goal
+kernels: the original kernel gets the tiling advice (kernel 96% of the time), the simdgroup kernel the
+next-step advice (93%; the generated Metal code declares `threadgroup` arrays).
 
 ## 9. Decisions and what is still open
 
