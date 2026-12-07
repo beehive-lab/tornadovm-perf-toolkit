@@ -39,7 +39,7 @@ ARGS=(--type "$JP_TYPE" --name "$NAME" --app-version "$JP_VERSION" --vendor "Bee
 rm -rf target/dist
 if [ "$OS" = mac ]; then
   APP="$IMAGE/$NAME.app"; PLIST="$APP/Contents/Info.plist"
-  jpackage "${ARGS[@]}" --mac-package-identifier uk.ac.manchester.tornado.perf
+  jpackage "${ARGS[@]}" --mac-package-identifier uk.ac.manchester.tornado.perf --mac-package-name "TornadoVM Perf"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$PLIST"
   codesign --force --deep --sign - "$APP"  # Info.plist changed: sign again (ad hoc)
   mkdir -p target/dist
