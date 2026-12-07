@@ -245,6 +245,20 @@ on Python 3.10 and 3.13, including the official MCP Python client. Java: `AgentA
 either edition's server. Not yet: Windows (not run; the lock uses `msvcrt` / `LockFileEx` there),
 and a session with a real agent host on a TornadoVM machine.
 
+On real hardware (December 2026), with the command line and the example in `examples/matmul`
+(`--transfers=every` against `--transfers=once`, 3 launches each):
+
+| Machine | Edition | Result |
+|---|---|---|
+| Linux, RTX 5080 Laptop, TornadoVM 8.1.0 (CUDA) | Java (`.deb`) | Copy-in −99% (485 ms → 4 ms); wall time −7% to −13%, "a real change" (p = 0.002). |
+| macOS, M4 Pro, TornadoVM 8.2.0 (Metal) | Java (`.app`) and Python | Copy-in −87% (7.5 ms → 1 ms, shared memory); wall time −4.7% (p = 0.035), mostly run-to-run variation. |
+
+What this changed in the toolkit: `diff` on the command line gives the statistical verdict (not only
+the agent's `diff`); the `tornado` launcher runs with the JDK the toolkit reports (a shell or Settings
+JDK of another version made a JDK 22+ TornadoVM refuse to start); a JDK home given with a
+`Contents/Home` it does not have is corrected, and Settings refuse a JDK home without `bin/java`; a
+launcher that rejects the program's arguments (`--positional` with options) says to use `--params`.
+
 ## 9. Decisions and what is still open
 
 Decided (December 2026), as recommended in the review of the open questions:
@@ -276,7 +290,8 @@ Still open:
 
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
-2. **A real agent on a TornadoVM machine**: whether the results and next actions lead to good changes.
+2. **A real agent on a TornadoVM machine**: the command line is checked on CUDA and Metal (section 8);
+   whether an agent's results and next actions lead to good changes is not checked yet.
 3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
    different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
    shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.
