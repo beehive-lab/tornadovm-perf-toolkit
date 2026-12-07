@@ -110,7 +110,7 @@ A finished run's result (about 2–3 KB):
   one GPU thread: the hint marks its outer loop. For `not-accelerated`, kernel parameters that are
   arrays of objects or collections are named, with TornadoVM's types to use instead. For `kernel-bound`
   (a GPU kernel with 80% or more of the time and no vendor profile), the kernel's declaration, unless
-  it already uses `KernelContext`: rewrite it with tiles in local memory. The sources are the project's
+  it already uses `KernelContext`: rewrite it with tiles in local memory. A kernel that already uses `KernelContext` gets the next step instead (more outputs per thread, deeper tiles, the device's matrix operations); the finding's own text does the same when the generated kernel (`tornado-kernels`) uses local memory. The sources are the project's
   folder, the program's working folder, or `sources` (inside the allowed folders).
 - **Machine load.** A result warns when the machine was busy before the measurement (load average
   above half the CPUs), as other programs may have disturbed the numbers.

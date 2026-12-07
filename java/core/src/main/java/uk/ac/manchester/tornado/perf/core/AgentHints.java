@@ -279,6 +279,12 @@ public final class AgentHints {
                         "// rewrite with KernelContext: tiles of the inputs in local memory, reused by the work-group (see the finding's "
                                 + "snippet); launch it with a WorkerGrid2D and setLocalWork",
                         "the kernel reads every input element from global memory each time it uses it"));
+            } else if (fid.equals("kernel-bound")) {
+                int line = loc.get("line").asInt();
+                edits.add(edit(path, rootOf.get(path), line, ls.get(line - 1),
+                        "// already tiled: compute a block of outputs per thread (registers), a deeper step through the shared dimension "
+                                + "per tile, or the device's matrix operations (KernelContext simdgroup on Metal); sweep the tile and work-group size",
+                        "the kernel already uses KernelContext; the next gains come from more work per loaded value"));
             }
             if (fid.equals("not-accelerated")) {
                 for (Object[] p : parameters(body)) {

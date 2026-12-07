@@ -297,7 +297,29 @@ public final class Advisor {
                 JsonNode vk = session.summaries().path(tool).path("kernels");
                 if (vk.isArray() && !vk.isEmpty()) vendor = true;
             }
-            if ("gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor) {
+            boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
+            boolean kernelBound = "gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor;
+            if (kernelBound && tiled) {
+                findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
+                        "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
+                                + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. The generated kernel already "
+                                + "uses local memory (KernelContext), so the next gains come from how much work each thread does with what it loads.",
+                        "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds "
+                                + "more operations; step through more of the shared dimension per tile so there are fewer barriers; use the "
+                                + "device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the "
+                                + "tile and work-group size. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal "
+                                + "kernels says which limit the kernel hits.")
+                        .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions).ev("local memory", true)
+                        .snippet("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
+                                + "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
+                                + "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
+                                + "for (int k = 0; k < TILE; k++) {\n"
+                                + "    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n"
+                                + "    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n"
+                                + "    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n"
+                                + "}")
+                        .tasks(taskRefs).docs(DOCS + "programming.html"));
+            } else if (kernelBound) {
                 findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
                         "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
                                 + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "

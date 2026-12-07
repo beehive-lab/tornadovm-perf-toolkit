@@ -105,7 +105,11 @@ public final class Adapters {
     };
 
     /** OpenCL C, PTX, SPIR-V and CUDA C (TornadoVM's CUDA backend). */
-    static final Pattern KERNEL_MARKERS = Pattern.compile("(?i)__kernel\\s+void|__global__\\s+void|\\.entry\\s+\\w+|OpEntryPoint|#pragma OPENCL");
+    /** OpenCL C, PTX, SPIR-V, CUDA C and Metal Shading Language (kernel void ..., not the OpenCL __kernel). */
+    static final Pattern KERNEL_MARKERS = Pattern.compile("(?i)__kernel\\s+void|__global__\\s+void|\\.entry\\s+\\w+|OpEntryPoint|#pragma OPENCL|"
+            + "(?<!\\w)kernel\\s+void");
+    /** Local (on-chip) memory, as KernelContext's allocate*LocalArray generates it: OpenCL C, CUDA C, PTX, Metal, SPIR-V. */
+    static final Pattern LOCAL_MEMORY = Pattern.compile("\\b__local\\b|\\b__shared__\\b|\\.shared\\b|\\bthreadgroup\\b|\\bWorkgroup\\b");
     static final Pattern FP64 = Pattern.compile("\\bdouble\\d*\\b|\\.f64\\b|OpTypeFloat 64");
 
     public static final Adapter KERNELS = new Adapter() {
@@ -147,6 +151,7 @@ public final class Adapters {
         out.putObject("metrics").put("kernels", kernels).put("fp64_lines", fp64.size());
         out.put("fp64", !fp64.isEmpty());
         out.set("fp64_examples", Json.toArray(fp64.subList(0, Math.min(5, fp64.size()))));
+        out.put("local_memory", LOCAL_MEMORY.matcher(text).find());
         return out;
     }
 

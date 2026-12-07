@@ -324,7 +324,7 @@ fields mean automatic detection. The theme switch (**Auto / Light / Dark**) is a
 | `first-run-cost` | First execution much slower | first / warm execution > 5× |
 | `plan-rebuilt` | Kernels compiled again and again | compilation in more than half of the executions |
 | `dispatch-overhead` | Many small kernels | dispatch > 20%, or every kernel < 20 µs per execution |
-| `kernel-bound` | The kernel itself takes most of the time | on a GPU, kernel ≥ 80% of steady-state TornadoVM time and no vendor kernel profile (tiling with `KernelContext`; goal kernels) |
+| `kernel-bound` | The kernel itself takes most of the time | on a GPU, kernel ≥ 80% of steady-state TornadoVM time and no vendor kernel profile. Advice: tiles in local memory with `KernelContext`; if the generated kernel already uses local memory (`tornado-kernels`), more outputs per thread, deeper tiles, matrix units |
 | `wrong-default-device` | Default device is not the fastest | in a comparison, another device is ≥10% faster |
 | `java-faster` | Plain Java faster than every device | in a comparison |
 | `energy` | Fastest device not the most energy-efficient | ≥15% less energy on another device |

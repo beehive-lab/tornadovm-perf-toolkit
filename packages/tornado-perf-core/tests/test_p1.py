@@ -141,6 +141,21 @@ def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
     assert "kernel-bound" not in plain  # the kernel is a small part there
     on_cpu, _ = _findings(env, store, ["--naive-kernel"], target="opencl:1:1")
     assert "kernel-bound" not in on_cpu  # GPUs only
+    tools = ("tornado-profiler", "tornado-kernels")
+    naive, _ = _findings(env, store, ["--naive-kernel"], tools=tools)
+    tiled, s = _findings(env, store, ["--naive-kernel", "--local-memory"], tools=tools)
+    assert s.summaries["tornado-kernels"]["local_memory"] and not naive["kernel-bound"].evidence.get("local memory")
+    assert "already uses local memory" in tiled["kernel-bound"].explanation
+    assert "outputs per thread" in tiled["kernel-bound"].fix and "s00" in tiled["kernel-bound"].snippet
+
+def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
+    from tornado_perf_core.adapters.tornado_native import _KERNEL_MARKERS, _LOCAL_MEMORY
+    code = ("__kernel void a(__global float *x) { __local float t[256]; }\n"
+            "kernel void b(device float* x [[buffer(0)]]) { threadgroup float t[256]; }\n"
+            'extern "C" __global__ void c(float *x) { }\n')
+    assert len(_KERNEL_MARKERS.findall(code)) == 3
+    assert _LOCAL_MEMORY.search("kernel void b() { threadgroup float t[16]; }")
+    assert not _LOCAL_MEMORY.search("__kernel void a(__global float *x) { float s = 0; }")
 
 def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])
