@@ -54,11 +54,11 @@ Tool definitions are data: [`agent/tools.json`](../packages/tornado-perf-core/sr
 | `record_app` | `app`, `depth`, `settings`, `wait_s`, `dry_run` | records the app with its recipe; the result adds the app's own metrics and phases |
 | `jvms` | – | running JVMs of this user (pid, main class, TornadoVM or not) |
 | `attach` | `pid`, `goal` (`quick`/`java`), `duration_s`, `wait_s` | records the JVM with JFR for `duration_s` (at most the time limit); returns like `start_profile` |
-| `start_profile` | `kind`, `targets`, `goal` or `tools`; one of `project` / `app` / `from_session`; `args`, `tasks`, `repeat` (default 3, 1 for sweeps), `warmup`, `sweep`; `build`; `host`; `wait_s`; `dry_run` | the result (below) if it finishes within `wait_s`, else `status: running` + progress. `dry_run`: launches, time limit, the program, and the equivalent `tornado-perf` command |
+| `start_profile` | `kind`, `targets`, `goal` or `tools`; one of `project` / `app` / `from_session`; `args`, `tasks`, `repeat` (default 3, 1 for sweeps), `max_repeat` (adaptive), `warmup`, `sweep`; `build`; `host`; `wait_s`; `dry_run` | the result (below) if it finishes within `wait_s`, else `status: running` + progress. `dry_run`: launches, time limit, the program, and the equivalent `tornado-perf` command |
 | `job_status` | `session`, `wait_s`, `log_lines` | progress (`done`/`total`, current launch, recent output) or the result |
 | `cancel` | `session` | stops the session and its program |
 | `findings` | `session`, `min_severity`, `limit`, or `finding` (+ `sources`) | one line per finding (id, severity, impact, fix, methods); with `finding`: the full finding incl. `explanation`, `evidence`, `snippet`, `prompt_context`, and `code`: the lines to change in the program's Java sources (below) |
-| `rerun` | `session`, `changes` (`args`, `jvm_options`, `tasks`, `repeat`, `warmup`), `build`, `compare_with` | as `start_profile`; the result has `diff` against the original session (or the pinned baseline, or `compare_with`). A session from a remote host runs there again; an app recording is recorded again |
+| `rerun` | `session`, `changes` (`args`, `jvm_options`, `tasks`, `repeat`, `max_repeat`, `warmup`), `build`, `compare_with` | as `start_profile`; the result has `diff` against the original session (or the pinned baseline, or `compare_with`). A session from a remote host runs there again; an app recording is recorded again |
 | `diff` | `after`, `before` (default: baseline or previous run) | before/after metrics, per task, `wall_change`, `significant`, `test` (below) |
 | `sessions` | `project`, `kind`, `limit` | recent sessions |
 | `baseline` | `session`, `action` | pin/clear/show the reference run |
@@ -105,7 +105,10 @@ A finished run's result (about 2–3 KB):
   `wrong-default-device` (`plan.withDevice(TornadoExecutionPlan.getDevice(d, i))` with the fastest
   device), `fp64-on-gpu` (`double`/`DoubleArray` in the kernel) and `low-occupancy`/`device-idle`
   (`setLocalWork(wg, …)` with the work-group size from the program's arguments, or a `WorkerGrid` and
-  `withGridScheduler` where there is none; the next action sweeps `wg`). The sources are the project's
+  `withGridScheduler` where there is none; the next action sweeps `wg`). For `low-occupancy`,
+  `device-idle` and `java-faster`, a kernel with no `@Parallel` loop (and no `KernelContext`) runs as
+  one GPU thread: the hint marks its outer loop. For `not-accelerated`, kernel parameters that are
+  arrays of objects or collections are named, with TornadoVM's types to use instead. The sources are the project's
   folder, the program's working folder, or `sources` (inside the allowed folders).
 - **Machine load.** A result warns when the machine was busy before the measurement (load average
   above half the CPUs), as other programs may have disturbed the numbers.
@@ -177,9 +180,13 @@ flags file next to it):
   apart too: other users, other settings files. The folder lock is always taken first, so two
   processes never wait for each other. `TORNADO_PERF_MACHINE_LOCK` (Java also the system property
   `tornado.perf.machineLock`) names another file, or turns it off when empty; the tests use their own.
+- **Adaptive repetitions.** `max_repeat` (CLI `--max-repeat N`): after `repeat` measured launches,
+  the run keeps launching, up to `max_repeat`, until the mean wall time is known within 1% (standard
+  error / mean); the pass records `adaptive` (`stopped`: `precise` or `limit`). The launch budget
+  counts `max_repeat`.
 - **Inconclusive before/after.** When a change is not significant yet (p < 0.2, fewer than 9 launches)
   or was measured with single launches, the first next action re-measures the new version with more
-  launches and compares it with the same reference (`rerun` with `compare_with`).
+  launches (adaptively, 5 to 15) and compares it with the same reference (`rerun` with `compare_with`).
 - **Attach.** `jvms` and `attach` record a running JVM of the same user with JFR, which loads no code
   into it; async-profiler (goal `java`) loads a native agent and is left out unless the policy sets
   `attach_agents`. The recording lasts at most the time limit; `allow_attach: false` turns it off.
@@ -262,10 +269,14 @@ Decided next (December 2026), as conservative defaults that are easy to change:
 | Adaptive repetitions | Not inside one run: an inconclusive before/after proposes re-measuring with 9 launches against the same reference (`compare_with`). |
 | More code hints | Work-group sizes (`setLocalWork`, `WorkerGrid`, `GridScheduler`) and a `wg` sweep. |
 
+Then: adaptive repetitions within one run (`max_repeat`, the 1% rule above) and code hints for
+`@Parallel` loops and kernel parameter types.
+
 Still open:
 
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
 2. **A real agent on a TornadoVM machine**: whether the results and next actions lead to good changes.
-3. **Adaptive repetitions within one run**: stop launching when the interval is narrow enough.
-4. **More code hints**: `@Parallel` loops, memory layout (arrays of objects vs. `FloatArray`).
+3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
+   different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
+   shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.

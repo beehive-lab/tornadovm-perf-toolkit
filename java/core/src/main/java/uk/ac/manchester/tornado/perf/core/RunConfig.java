@@ -27,6 +27,8 @@ public final class RunConfig {
     public boolean combinePasses;
     public ObjectNode toolOptions = Json.object();
     public int repetitions = 1, warmupRuns = 0;
+    /** Adaptive: launch more (up to this) until the mean is precise ({@link Runner#precise}); 0: off. */
+    public int maxRepetitions = 0;
     public String project = "", sweepValue = "";
     public List<String> jmhArgs = new ArrayList<>();
 
@@ -54,6 +56,7 @@ public final class RunConfig {
         if (n.path("tool_options").isObject()) c.toolOptions = (ObjectNode) n.get("tool_options").deepCopy();
         c.repetitions = Math.max(1, n.path("repetitions").asInt(1));
         c.warmupRuns = Math.max(0, n.path("warmup_runs").asInt(0));
+        c.maxRepetitions = Math.max(0, n.path("max_repetitions").asInt(0));
         c.project = text(n, "project", "");
         c.sweepValue = text(n, "sweep_value", "");
         c.jmhArgs = Json.strings(n.get("jmh_args"));
@@ -82,7 +85,8 @@ public final class RunConfig {
         env.forEach(e::put);
         o.put("timeout_s", timeoutS).put("combine_passes", combinePasses);
         o.set("tool_options", toolOptions);
-        o.put("repetitions", repetitions).put("warmup_runs", warmupRuns).put("project", project).put("sweep_value", sweepValue);
+        o.put("repetitions", repetitions).put("warmup_runs", warmupRuns).put("max_repetitions", maxRepetitions).put("project", project)
+                .put("sweep_value", sweepValue);
         o.set("jmh_args", Json.toArray(jmhArgs));
         return o;
     }

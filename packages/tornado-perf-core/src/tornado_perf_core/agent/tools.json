@@ -305,6 +305,11 @@
             "minimum": 1,
             "description": "Measured launches (median wall time). Default 3 for run and compare (before/after is then tested statistically), 1 for sweep."
           },
+          "max_repeat": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Adaptive: after repeat launches, keep launching (up to max_repeat) until the mean wall time is known within 1%."
+          },
           "warmup": {
             "type": "integer",
             "minimum": 0
@@ -515,6 +520,11 @@
               "warmup": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "max_repeat": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Adaptive: after repeat launches, keep launching (up to max_repeat) until the mean wall time is known within 1%."
               }
             },
             "additionalProperties": false

@@ -20,6 +20,12 @@ LOOP = re.compile(r"^\s*(for|while)\s*\(|\.forEach\s*\(")
 DOUBLE = re.compile(r"\bDoubleArray\b|\bdouble\b")
 WORKER_GRID = re.compile(r"new\s+WorkerGrid[123]D\s*\(")
 LOCAL_WORK = re.compile(r"\.setLocalWork\s*\(")
+FOR_LOOP = re.compile(r"\bfor\s*\(\s*(int|long)\s+\w+\s*=")
+# what TornadoVM compiles in a kernel's parameters: primitives, primitive arrays and its own types
+TORNADO_TYPE = re.compile(r"^(final\s+)?((byte|short|char|int|long|float|double|boolean)(\s*\[\s*\])*|"
+                          r"(Byte|Short|Char|Int|Long|Float|Double|HalfFloat)Array|Vector\w+|Matrix\w+|Tensor\w*|"
+                          r"(Float|Int|Double|Half|Short|Byte)\d+|KernelContext|String)$")
+PARALLEL_FINDINGS = ("low-occupancy", "device-idle", "java-faster")
 
 
 def java_files(roots: list[Path]):
@@ -72,6 +78,40 @@ def _method_location(files: dict[Path, list[str]], method: str) -> dict | None:
                     "(")[0]:
                 return {"method": method, "path": str(path), "line": i}
     return None
+
+
+def _method_body(lines: list[str], start: int) -> list[tuple[int, str]]:
+    """The lines of the method declared at ``start`` (1-based), by counting braces."""
+    out, depth, opened = [], 0, False
+    for i in range(start - 1, min(len(lines), start + 400)):
+        line = re.sub(r'"(\\.|[^"\\])*"|//.*$', "", lines[i])
+        out.append((i + 1, lines[i]))
+        depth += line.count("{") - line.count("}")
+        opened = opened or "{" in line
+        if opened and depth <= 0:
+            break
+    return out
+
+
+def _parameters(body: list[tuple[int, str]]) -> list[tuple[int, str, str]]:
+    """(line, type, name) of the method's parameters."""
+    text, owner = "", []
+    for number, line in body:
+        text += line + " "
+        owner += [number] * (len(line) + 1)
+        if ")" in line:
+            break
+    start, end = text.find("("), text.find(")")
+    if start < 0 or end < start:
+        return []
+    out, pos = [], start + 1
+    for part in re.split(r",(?![^<]*>)", text[start + 1:end]):
+        words = re.sub(r"@\w+(\([^)]*\))?", "", part).strip()
+        if words and " " in words:
+            kind, name = words.rsplit(" ", 1)
+            out.append((owner[pos] if pos < len(owner) else body[0][0], kind.strip(), name.strip()))
+        pos += len(part) + 1
+    return out
 
 
 def code_hints(finding: dict, roots: list[Path]) -> dict:
@@ -145,10 +185,30 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
     kernels = [loc for t in finding.get("tasks") or [] if (loc := _method_location(files, t.get("method") or ""))]
     for k in kernels:
         path = Path(k["path"])
+        body = _method_body(files[path], k["line"])
+        text = "\n".join(x for _, x in body)
+        if fid in PARALLEL_FINDINGS and "@Parallel" not in text and "KernelContext" not in text:
+            loop = next(((n, x) for n, x in body if FOR_LOOP.search(x)), None)
+            if loop:  # no parallel loop: the kernel runs as one GPU thread
+                edits.insert(0, _edit(path, root_of[path], loop[0], loop[1],
+                                      re.sub(r"for\s*\(\s*(int|long)\b", r"for (@Parallel \1", loop[1], count=1),
+                                      "the kernel has no @Parallel loop, so it runs as one thread; mark the loop "
+                                      "whose iterations are independent (each writes its own elements)"))
+        if fid == "not-accelerated":
+            for number, kind, name in _parameters(body):
+                if not TORNADO_TYPE.match(kind):
+                    edits.append(_edit(path, root_of[path], number, files[path][number - 1],
+                                       f"// {name}: a {kind} cannot go to the device: use FloatArray/IntArray/..., "
+                                       "VectorFloat3/Matrix2DFloat, or one primitive array per field",
+                                       "TornadoVM compiles primitive arrays and its own types, not arrays of objects "
+                                       "or collections"))
+    for k in kernels:
+        path = Path(k["path"])
         k["file"] = str(path.relative_to(root_of[path])) if root_of[path] in path.parents else str(path)
     out = {"edits": edits[:20], "kernels": kernels, "searched": [str(r) for r in roots], "files": len(files)}
     if not edits and fid in ("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
-                             "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle"):
+                             "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle", "java-faster",
+                             "not-accelerated"):
         out["note"] = "No matching code found in the sources; use the snippet in the finding."
     return out
 

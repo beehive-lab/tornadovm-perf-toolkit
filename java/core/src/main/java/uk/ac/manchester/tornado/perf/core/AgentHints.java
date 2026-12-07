@@ -39,8 +39,55 @@ public final class AgentHints {
     static final Pattern DOUBLE = Pattern.compile("\\bDoubleArray\\b|\\bdouble\\b");
     static final Pattern WORKER_GRID = Pattern.compile("new\\s+WorkerGrid[123]D\\s*\\(");
     static final Pattern LOCAL_WORK = Pattern.compile("\\.setLocalWork\\s*\\(");
+    static final Pattern FOR_LOOP = Pattern.compile("\\bfor\\s*\\(\\s*(int|long)\\s+\\w+\\s*=");
+    /** What TornadoVM compiles in a kernel's parameters: primitives, primitive arrays and its own types. */
+    static final Pattern TORNADO_TYPE = Pattern.compile("^(final\\s+)?((byte|short|char|int|long|float|double|boolean)(\\s*\\[\\s*\\])*|"
+            + "(Byte|Short|Char|Int|Long|Float|Double|HalfFloat)Array|Vector\\w+|Matrix\\w+|Tensor\\w*|(Float|Int|Double|Half|Short|Byte)\\d+|"
+            + "KernelContext|String)$");
+    static final List<String> PARALLEL_FINDINGS = List.of("low-occupancy", "device-idle", "java-faster");
+
+    /** The lines (number, text) of the method declared at {@code start} (1-based), by counting braces. */
+    static List<Object[]> methodBody(List<String> lines, int start) {
+        List<Object[]> out = new ArrayList<>();
+        int depth = 0;
+        boolean opened = false;
+        for (int i = start - 1; i < Math.min(lines.size(), start + 400); i++) {
+            String line = lines.get(i).replaceAll("\"(\\\\.|[^\"\\\\])*\"|//.*$", "");
+            out.add(new Object[]{i + 1, lines.get(i)});
+            depth += line.chars().filter(c -> c == '{').count() - line.chars().filter(c -> c == '}').count();
+            opened = opened || line.contains("{");
+            if (opened && depth <= 0) break;
+        }
+        return out;
+    }
+
+    /** {line, type, name} of the method's parameters. */
+    static List<Object[]> parameters(List<Object[]> body) {
+        StringBuilder text = new StringBuilder();
+        List<Integer> owner = new ArrayList<>();
+        for (Object[] l : body) {
+            String line = (String) l[1];
+            text.append(line).append(' ');
+            for (int i = 0; i <= line.length(); i++) owner.add((Integer) l[0]);
+            if (line.contains(")")) break;
+        }
+        int start = text.indexOf("("), end = text.indexOf(")");
+        List<Object[]> out = new ArrayList<>();
+        if (start < 0 || end < start) return out;
+        int pos = start + 1;
+        for (String part : text.substring(start + 1, end).split(",(?![^<]*>)", -1)) {
+            String words = part.replaceAll("@\\w+(\\([^)]*\\))?", "").strip();
+            int space = words.lastIndexOf(' ');
+            if (!words.isEmpty() && space > 0) {
+                out.add(new Object[]{pos < owner.size() ? owner.get(pos) : (Integer) body.get(0)[0], words.substring(0, space).strip(),
+                        words.substring(space + 1).strip()});
+            }
+            pos += part.length() + 1;
+        }
+        return out;
+    }
     static final List<String> API_FINDINGS = List.of("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
-            "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle");
+            "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle", "java-faster", "not-accelerated");
 
     static List<Path> javaFiles(List<Path> roots) {
         List<Path> out = new ArrayList<>();
@@ -211,6 +258,32 @@ public final class AgentHints {
             ObjectNode loc = methodLocation(files, t.path("method").asText(""));
             if (loc == null) continue;
             Path path = Path.of(loc.get("path").asText());
+            List<String> ls = files.get(path);
+            List<Object[]> body = methodBody(ls, loc.get("line").asInt());
+            StringBuilder text = new StringBuilder();
+            body.forEach(l -> text.append(l[1]).append('\n'));
+            if (PARALLEL_FINDINGS.contains(fid) && !text.toString().contains("@Parallel") && !text.toString().contains("KernelContext")) {
+                for (Object[] l : body) {
+                    String line = (String) l[1];
+                    if (FOR_LOOP.matcher(line).find()) {  // no parallel loop: the kernel runs as one GPU thread
+                        edits.add(0, edit(path, rootOf.get(path), (Integer) l[0], line, line.replaceFirst("for\\s*\\(\\s*(int|long)\\b", "for (@Parallel $1"),
+                                "the kernel has no @Parallel loop, so it runs as one thread; mark the loop whose iterations are independent "
+                                        + "(each writes its own elements)"));
+                        break;
+                    }
+                }
+            }
+            if (fid.equals("not-accelerated")) {
+                for (Object[] p : parameters(body)) {
+                    String kind = (String) p[1], name = (String) p[2];
+                    if (!TORNADO_TYPE.matcher(kind).matches()) {
+                        edits.add(edit(path, rootOf.get(path), (Integer) p[0], ls.get((Integer) p[0] - 1),
+                                "// " + name + ": a " + kind + " cannot go to the device: use FloatArray/IntArray/..., VectorFloat3/Matrix2DFloat, "
+                                        + "or one primitive array per field",
+                                "TornadoVM compiles primitive arrays and its own types, not arrays of objects or collections"));
+                    }
+                }
+            }
             loc.put("file", shown(path, rootOf.get(path)));
             kernels.add(loc);
         }
