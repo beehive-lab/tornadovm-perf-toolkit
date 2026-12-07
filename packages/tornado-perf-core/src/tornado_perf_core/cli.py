@@ -657,7 +657,9 @@ def cmd_agent(ctx: Ctx) -> int:
     try:
         arguments = json.loads(a.arguments) if a.arguments else {}
     except json.JSONDecodeError as exc:
-        raise ValueError(f"The arguments are not JSON: {exc}") from exc
+        raise ValueError("The arguments are not one JSON object (see `tornado-perf agent tools` for each tool's arguments).") from exc
+    if not isinstance(arguments, dict):
+        raise ValueError("The arguments are not one JSON object (see `tornado-perf agent tools` for each tool's arguments).")
     api = _agent_api(ctx, wait_forever=True)
     try:
         result = api.call(a.tool, arguments)

@@ -56,10 +56,10 @@ public final class Cli {
     static final Map<String, String> STATE_ICON = Map.of("ready", "✔", "partial", "◐", "incompatible", "✖", "not_installed", "○");
     static final List<String> SOURCES = List.of("tornado-profiler", "tornado-bytecodes", "tornado-kernels", "jfr");
 
-    private final PrintStream out, err;
-    private final Map<String, Object> a;
-    private final boolean json;
-    private final Settings settings;
+    final PrintStream out, err;
+    final Map<String, Object> a;
+    final boolean json;
+    final Settings settings;
     private final SessionStore sessions;
     private final Projects projects;
     /** Reads the answer to "Delete ...? [y/N]"; null when there is no terminal. */
@@ -88,9 +88,14 @@ public final class Cli {
         }
     }
 
-    /** SystemExit("message"): the message on stderr, exit code 1, also with --json (as in Python). */
-    static final class Exit extends RuntimeException {
-        Exit(String message) { super(message); }
+    /** An error for the user with a stable code for --json ("error_code"), as Python's CliError. */
+    static final class Exit extends IllegalArgumentException {
+        final String code;
+
+        Exit(String message, String code) {
+            super(message);
+            this.code = code;
+        }
     }
 
     /** -h: the help was printed. */
@@ -564,6 +569,22 @@ public final class Cli {
         appArgs(sub("validate", "Phase 0: check every tool/target combination on this machine")
                 .opt("--out", Kind.VALUE, "str", "validation", null, false, null, "folder for the report")
                 .flag("--include-unsupported", "also try combinations the matrix rejects"));
+        agentPolicyArgs(sub("mcp", "agent API: Model Context Protocol server on stdin/stdout (for AI agents)"));
+        agentPolicyArgs(sub("agent", "agent API from the command line: list the tools, or call one")
+                .pos("action", "1", List.of("tools", "call"), null)
+                .pos("tool", "?", null, "call: the tool name")
+                .pos("arguments", "?", null, "call: the arguments as one JSON object")
+                .flag("--full", "do not trim long results"));
+    }
+
+    private static Parser agentPolicyArgs(Parser p) {
+        return p.value("--policy", "agent policy file (.toml or .json; see docs/AGENT_API.md)")
+                .opt("--allow-root", Kind.APPEND, "str", null, null, false, "DIR",
+                        "allow programs given by path under this folder (repeatable); default: the current folder")
+                .flag("--projects-only", "run only registered projects and sessions recorded here, no programs given by path")
+                .opt("--allow-host", Kind.APPEND, "str", null, null, false, "HOST",
+                        "let the agent run on this ssh destination (repeatable; see `tornado-perf remote`)")
+                .opt("--max-run-seconds", Kind.VALUE, "float", null, null, false, null, "time limit per launch of the program");
     }
 
     static String mainUsage() {
@@ -623,8 +644,33 @@ public final class Cli {
     }
 
     public static void main(String[] args) {
-        System.exit(run(args, stdout(System.out), stdout(System.err)));
+        PrintStream out = stdout(System.out), err = stdout(System.err);
+        // Ctrl-C, SIGTERM, SIGHUP: cancel the running sessions, which stops the programs they started (they would
+        // otherwise keep running) and saves them as cancelled; then report "interrupted" with exit code 1.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (!Runner.anyRunning() || "mcp".equals(currentCommand)) {
+                if ("mcp".equals(currentCommand)) Runner.cancelAll(15_000);
+                return;
+            }
+            int stopped = Runner.cancelAll(15_000);
+            String msg = "Interrupted" + (stopped > 0 ? ": stopped " + stopped + " running session(s) and their programs." : ".");
+            if (currentJson) {
+                ObjectNode o = Json.object();
+                o.put("contract", CONTRACT_VERSION).put("error", msg).put("error_code", "interrupted");
+                out.println(pyJson(o, -1));
+            } else {
+                err.println("error: " + msg);
+            }
+            out.flush();
+            err.flush();
+            Runtime.getRuntime().halt(1);
+        }, "interrupted"));
+        System.exit(run(args, out, err));
     }
+
+    /** The command and --json of this process, for the interrupt hook. */
+    static volatile String currentCommand = "";
+    static volatile boolean currentJson;
 
     /**
      * Without a locale (the C/POSIX locale: containers, ssh, CI) Java writes "?" for every character outside ASCII;
@@ -692,33 +738,55 @@ public final class Cli {
         if (args.get("tornado_sdk") != null && !((String) args.get("tornado_sdk")).isEmpty()) settings.tornadoSdk = (String) args.get("tornado_sdk");
         Adapters.init();
         Cli ctx = new Cli(args, settings, out, err);
+        currentCommand = (String) args.get("_command");
+        currentJson = ctx.json;
         try {
             return ctx.dispatch((String) args.get("_command"));
-        } catch (Exit e) {
-            err.println(e.getMessage());
-            return 1;
         } catch (UsageError e) {
             err.println(COMMANDS.get(e.prog.substring("tornado-perf ".length())).usage());
             err.println(e.prog + ": error: " + e.getMessage());
             return 2;
         } catch (IllegalArgumentException | IOException | UncheckedIOException e) {
-            String msg = message(e);
+            String[] described = described(e);
             if (ctx.json) {
                 ObjectNode o = Json.object();
-                o.put("contract", CONTRACT_VERSION).put("error", msg);
+                o.put("contract", CONTRACT_VERSION).put("error", described[0]).put("error_code", described[1]);
                 out.println(pyJson(o, -1));
             } else {
-                err.println("error: " + msg);
+                err.println("error: " + described[0]);
             }
             return 1;
         }
     }
 
+    /** {message, error_code} of an error, in words rather than errno texts (as Python's _described). */
+    static String[] described(Exception e) {
+        Throwable t = e instanceof UncheckedIOException u && u.getCause() != null ? u.getCause() : e;
+        if (t instanceof Exit x) return new String[]{x.getMessage(), x.code};
+        if (t instanceof Runner.UntrustedRerun) return new String[]{t.getMessage(), "untrusted-session"};
+        if (t instanceof NoSuchFileException n && n.getFile() != null) {
+            Path path = Path.of(n.getFile());
+            String name = path.getFileName().toString();
+            Path parent = path.getParent();
+            if (name.equals("session.json") && parent != null) {
+                return new String[]{"No session " + PyFormat.repr(parent.getFileName().toString()) + "; see `tornado-perf sessions`.",
+                        "unknown-session"};
+            }
+            if (name.endsWith(".json") && parent != null && parent.getFileName().toString().equals("projects")) {
+                return new String[]{"No project " + PyFormat.repr(name.substring(0, name.length() - 5)) + "; see `tornado-perf project list`.",
+                        "unknown-project"};
+            }
+            return new String[]{"File not found: " + n.getFile(), "file-not-found"};
+        }
+        String text = String.valueOf(t.getMessage());
+        if (text.startsWith("Unknown goal")) return new String[]{text, "unknown-goal"};
+        if (text.contains("needs `tornado-perf")) return new String[]{text, "goal-needs-command"};
+        return new String[]{text, "error"};
+    }
+
     /** As Python's str() of ValueError / FileNotFoundError. */
     static String message(Exception e) {
-        Throwable t = e instanceof UncheckedIOException u && u.getCause() != null ? u.getCause() : e;
-        if (t instanceof NoSuchFileException n) return "[Errno 2] No such file or directory: " + PyFormat.repr(n.getFile());
-        return String.valueOf(t.getMessage());
+        return described(e)[0];
     }
 
     private int dispatch(String command) throws IOException {
@@ -744,6 +812,8 @@ public final class Cli {
             case "import" -> importCmd();
             case "sessions" -> sessionsCmd();
             case "validate" -> validate();
+            case "mcp" -> AgentCli.mcp(this);
+            case "agent" -> AgentCli.agent(this);
             default -> throw new IllegalStateException(command);
         };
     }
@@ -830,7 +900,7 @@ public final class Cli {
                 cfg.mainClass = first;
                 cfg.appArgs = new ArrayList<>(rest.subList(1, rest.size()));
             } else {
-                throw new Exit("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID");
+                throw new Exit("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID", "app-missing");
             }
         }
         if (given("task")) cfg.deviceTasks = new ArrayList<>(strs("task"));
@@ -862,7 +932,7 @@ public final class Cli {
 
     private static Target target(Environment env, String key) {
         Target t = env.target(key);
-        if (t == null) throw new Exit("Unknown target " + PyFormat.repr(key) + "; run `tornado-perf system` to list targets.");
+        if (t == null) throw new Exit("Unknown target " + PyFormat.repr(key) + "; run `tornado-perf system` to list targets.", "unknown-target");
         return t;
     }
 
@@ -1414,7 +1484,7 @@ public final class Cli {
             String key = before.target() == null ? "" : Json.text(before.target(), "key");
             after = sessions.list().stream().filter(s -> s.project().equals(before.project()) && s.kind().equals("run")
                     && (s.target() == null ? "" : Json.text(s.target(), "key")).equals(key) && !s.id().equals(before.id())).findFirst()
-                    .orElseThrow(() -> new Exit("No later run of the same project and device."));
+                    .orElseThrow(() -> new Exit("No later run of the same project and device.", "nothing-to-compare"));
         }
         ObjectNode result = Comparison.diff(before, after);
         List<String> lines = new ArrayList<>();

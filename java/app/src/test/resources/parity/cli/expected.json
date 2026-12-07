@@ -5,14 +5,14 @@
     "-h"
    ],
    "code": 0,
-   "stdout": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\n\nTornadoVM Performance Toolkit\n\npositional arguments:\n  {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate}\n    system              show hardware, TornadoVM devices and tool availability\n    project             create, list or show projects\n    run                 run the application on one target\n    compare             run the application on several targets and compare\n    sweep               run over a list of input sizes or parameter values\n                        (and devices)\n    app                 profile a known application (jitLLM, ...) with its\n                        recipe\n    trace               run YOUR start command with TornadoVM's profiler\n                        injected, collect a session\n    collect             for apps started elsewhere: prepare settings, then\n                        collect the files\n    jvms                list running JVMs (for attach), or print the start\n                        command of one\n    attach              record a running JVM with JFR and/or async-profiler\n    report              write a self-contained HTML report of a session\n    gate                CI: run, compare with a baseline, fail with exit code\n                        2 on regression\n    remote              run on a remote GPU server over SSH and copy the\n                        session here\n    baseline            pin a session as the reference for its project/trace\n                        and device\n    goals               list the goals (what to find out) and where they apply\n    rerun               run a session again with the same setup and compare\n                        with it\n    advise              optimization findings for a session\n    diff                before/after comparison of two runs\n    import              import a profiler output file into a new session\n    sessions            list sessions, or delete them (sessions delete ...)\n    validate            Phase 0: check every tool/target combination on this\n                        machine\n\noptions:\n  -h, --help            show this help message and exit\n  --settings SETTINGS   settings.json to use (default: per-user settings)\n  --tornado-sdk TORNADO_SDK\n                        TornadoVM SDK folder (overrides settings and\n                        TORNADO_SDK)\n  --json                print a JSON document instead of text\n",
+   "stdout": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\n\nTornadoVM Performance Toolkit\n\npositional arguments:\n  {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent}\n    system              show hardware, TornadoVM devices and tool availability\n    project             create, list or show projects\n    run                 run the application on one target\n    compare             run the application on several targets and compare\n    sweep               run over a list of input sizes or parameter values\n                        (and devices)\n    app                 profile a known application (jitLLM, ...) with its\n                        recipe\n    trace               run YOUR start command with TornadoVM's profiler\n                        injected, collect a session\n    collect             for apps started elsewhere: prepare settings, then\n                        collect the files\n    jvms                list running JVMs (for attach), or print the start\n                        command of one\n    attach              record a running JVM with JFR and/or async-profiler\n    report              write a self-contained HTML report of a session\n    gate                CI: run, compare with a baseline, fail with exit code\n                        2 on regression\n    remote              run on a remote GPU server over SSH and copy the\n                        session here\n    baseline            pin a session as the reference for its project/trace\n                        and device\n    goals               list the goals (what to find out) and where they apply\n    rerun               run a session again with the same setup and compare\n                        with it\n    advise              optimization findings for a session\n    diff                before/after comparison of two runs\n    import              import a profiler output file into a new session\n    sessions            list sessions, or delete them (sessions delete ...)\n    validate            Phase 0: check every tool/target combination on this\n                        machine\n    mcp                 agent API: Model Context Protocol server on\n                        stdin/stdout (for AI agents)\n    agent               agent API from the command line: list the tools, or\n                        call one\n\noptions:\n  -h, --help            show this help message and exit\n  --settings SETTINGS   settings.json to use (default: per-user settings)\n  --tornado-sdk TORNADO_SDK\n                        TornadoVM SDK folder (overrides settings and\n                        TORNADO_SDK)\n  --json                print a JSON document instead of text\n",
    "stderr": ""
   },
   {
    "args": [],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: the following arguments are required: command\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
   },
   {
    "args": [
@@ -20,7 +20,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: argument command: invalid choice: 'bogus' (choose from 'system', 'project', 'run', 'compare', 'sweep', 'app', 'trace', 'collect', 'jvms', 'attach', 'report', 'gate', 'remote', 'baseline', 'goals', 'rerun', 'advise', 'diff', 'import', 'sessions', 'validate')\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: argument command: invalid choice: 'bogus' (choose from 'system', 'project', 'run', 'compare', 'sweep', 'app', 'trace', 'collect', 'jvms', 'attach', 'report', 'gate', 'remote', 'baseline', 'goals', 'rerun', 'advise', 'diff', 'import', 'sessions', 'validate', 'mcp', 'agent')\n"
   },
   {
    "args": [
@@ -29,7 +29,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: unrecognized arguments: --bogus\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --bogus\n"
   },
   {
    "args": [
@@ -37,7 +37,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: the following arguments are required: command\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
   },
   {
    "args": [
@@ -45,7 +45,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: argument --settings: expected one argument\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: argument --settings: expected one argument\n"
   },
   {
    "args": [
@@ -71,7 +71,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate} ...\ntornado-perf: error: unrecognized arguments: --json\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --json\n"
   },
   {
    "args": [
@@ -185,7 +185,7 @@
     "delete"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"Say what to delete: session ids, --failed and/or --older-than (e.g. 30d).\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"Say what to delete: session ids, --failed and/or --older-than (e.g. 30d).\", \"error_code\": \"error\"}\n",
    "stderr": ""
   },
   {
@@ -285,7 +285,7 @@
    ],
    "code": 1,
    "stdout": "",
-   "stderr": "error: [Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\n"
+   "stderr": "error: No session 'nope'; see `tornado-perf sessions`.\n"
   },
   {
    "args": [
@@ -295,7 +295,7 @@
     "nope"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"No session 'nope'; see `tornado-perf sessions`.\", \"error_code\": \"unknown-session\"}\n",
    "stderr": ""
   },
   {
@@ -305,7 +305,7 @@
     "nope"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"No session 'nope'; see `tornado-perf sessions`.\", \"error_code\": \"unknown-session\"}\n",
    "stderr": ""
   },
   {
@@ -316,7 +316,7 @@
     "nope"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"Choose an app: jitllm\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"Choose an app: jitllm\", \"error_code\": \"error\"}\n",
    "stderr": ""
   },
   {
@@ -343,7 +343,7 @@
     "M"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"Unknown goal 'nope'; choose one of quick, breakdown, devices, size, kernels, java, energy, custom\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"Unknown goal 'nope'; choose one of quick, breakdown, devices, size, kernels, java, energy, custom\", \"error_code\": \"unknown-goal\"}\n",
    "stderr": ""
   },
   {
@@ -358,7 +358,7 @@
    ],
    "code": 1,
    "stdout": "",
-   "stderr": "Unknown target 'nope'; run `tornado-perf system` to list targets.\n"
+   "stderr": "error: Unknown target 'nope'; run `tornado-perf system` to list targets.\n"
   },
   {
    "args": [
@@ -369,8 +369,8 @@
     "M"
    ],
    "code": 1,
-   "stdout": "",
-   "stderr": "Unknown target 'nope'; run `tornado-perf system` to list targets.\n"
+   "stdout": "{\"contract\": 1, \"error\": \"Unknown target 'nope'; run `tornado-perf system` to list targets.\", \"error_code\": \"unknown-target\"}\n",
+   "stderr": ""
   },
   {
    "args": [
@@ -443,8 +443,117 @@
     "nope"
    ],
    "code": 1,
-   "stdout": "{\"contract\": 1, \"error\": \"[Errno 2] No such file or directory: '{TMP}/sessions/nope/session.json'\"}\n",
+   "stdout": "{\"contract\": 1, \"error\": \"No session 'nope'; see `tornado-perf sessions`.\", \"error_code\": \"unknown-session\"}\n",
    "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "diff",
+    "nope",
+    "latest"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"No session 'nope'; see `tornado-perf sessions`.\", \"error_code\": \"unknown-session\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "project",
+    "show",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"No project 'nope'; see `tornado-perf project list`.\", \"error_code\": \"unknown-project\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "run",
+    "--target",
+    "java"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID\", \"error_code\": \"app-missing\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "agent",
+    "call"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"Name the tool: tornado-perf agent call TOOL '{...}' (see `tornado-perf agent tools`).\", \"error_code\": \"error\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "agent",
+    "call",
+    "nope"
+   ],
+   "code": 1,
+   "stdout": "{\n  \"contract\": 1,\n  \"error\": \"No tool 'nope'.\",\n  \"error_code\": \"unknown-tool\",\n  \"error_detail\": {\n    \"code\": \"unknown-tool\",\n    \"message\": \"No tool 'nope'.\",\n    \"retryable\": false,\n    \"valid\": [\n      \"apps\",\n      \"baseline\",\n      \"cancel\",\n      \"diff\",\n      \"environment\",\n      \"findings\",\n      \"goals\",\n      \"job_status\",\n      \"projects\",\n      \"read_output\",\n      \"record_app\",\n      \"rerun\",\n      \"sessions\",\n      \"start_profile\"\n    ]\n  }\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "agent",
+    "call",
+    "goals",
+    "{bad"
+   ],
+   "code": 1,
+   "stdout": "{\"contract\": 1, \"error\": \"The arguments are not one JSON object (see `tornado-perf agent tools` for each tool's arguments).\", \"error_code\": \"error\"}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "agent",
+    "call",
+    "start_profile",
+    "{}"
+   ],
+   "code": 1,
+   "stdout": "{\n  \"contract\": 1,\n  \"error\": \"Give exactly one of project, app or from_session.\",\n  \"error_code\": \"app-missing\",\n  \"error_detail\": {\n    \"code\": \"app-missing\",\n    \"message\": \"Give exactly one of project, app or from_session.\",\n    \"retryable\": false,\n    \"hint\": \"See the projects tool, or an earlier session id from sessions.\"\n  }\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "--json",
+    "agent",
+    "call",
+    "job_status",
+    "{\"session\": \"x\"}"
+   ],
+   "code": 1,
+   "stdout": "{\n  \"contract\": 1,\n  \"error\": \"No session 'x'.\",\n  \"error_code\": \"unknown-session\",\n  \"error_detail\": {\n    \"code\": \"unknown-session\",\n    \"message\": \"No session 'x'.\",\n    \"retryable\": false,\n    \"hint\": \"See the sessions tool.\"\n  }\n}\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "agent",
+    "bogus"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf agent [-h] [--full] [--policy POLICY] [--allow-root DIR]\n                          [--projects-only] [--allow-host HOST]\n                          [--max-run-seconds MAX_RUN_SECONDS]\n                          {tools,call} [tool] [arguments]\ntornado-perf agent: error: argument action: invalid choice: 'bogus' (choose from 'tools', 'call')\n"
+  },
+  {
+   "args": [
+    "mcp",
+    "--max-run-seconds",
+    "x"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "usage: tornado-perf mcp [-h] [--policy POLICY] [--allow-root DIR]\n                        [--projects-only] [--allow-host HOST]\n                        [--max-run-seconds MAX_RUN_SECONDS]\ntornado-perf mcp: error: argument --max-run-seconds: invalid float value: 'x'\n"
   },
   {
    "args": [
@@ -633,6 +742,24 @@
    ],
    "code": 0,
    "stdout": "usage: tornado-perf validate [-h] [--out OUT] [--include-unsupported]\n                             [--project PROJECT] [--goal GOAL] [--tool TOOL]\n                             [--task TASK] [--jvm JVM] [--repeat REPEAT]\n                             [--warmup WARMUP] [--positional] [--combine]\n                             [--launcher {tornado,java,plain}]\n                             [--baseline-arg BASELINE_ARG] [--jmh JAR]\n                             ...\n\npositional arguments:\n  app                   -- File.java|File.class ARGS | -cp CP MAIN ARGS | -jar\n                        JAR ARGS | -m MODULE ARGS\n\noptions:\n  -h, --help            show this help message and exit\n  --out OUT             folder for the report\n  --include-unsupported\n                        also try combinations the matrix rejects\n  --project PROJECT     use the application setup of this project\n  --goal GOAL           what to find out (see `tornado-perf goals`); decides\n                        the tools\n  --tool TOOL           tool id (repeatable); overrides --goal\n  --task TASK           graph.task to place on the target device (repeatable)\n  --jvm JVM             extra JVM option (repeatable)\n  --repeat REPEAT       measured launches (median wall time)\n  --warmup WARMUP       warm-up launches before measuring\n  --positional          pass app arguments positionally, not --params\n  --combine             run vendor tools in the same launch\n  --launcher {tornado,java,plain}\n                        tornado: the TornadoVM launcher (default); java: plain\n                        java + TornadoVM's JVM flags; plain: plain java\n                        without TornadoVM (Java profiling, target java)\n  --baseline-arg BASELINE_ARG\n                        extra app argument for the plain-Java run\n                        (repeatable), e.g. --baseline-arg=--sequential\n  --jmh JAR             run JMH benchmarks from this JAR; JMH options after --\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "mcp",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf mcp [-h] [--policy POLICY] [--allow-root DIR]\n                        [--projects-only] [--allow-host HOST]\n                        [--max-run-seconds MAX_RUN_SECONDS]\n\noptions:\n  -h, --help            show this help message and exit\n  --policy POLICY       agent policy file (.toml or .json; see\n                        docs/AGENT_API.md)\n  --allow-root DIR      allow programs given by path under this folder\n                        (repeatable); default: the current folder\n  --projects-only       run only registered projects and sessions recorded\n                        here, no programs given by path\n  --allow-host HOST     let the agent run on this ssh destination (repeatable;\n                        see `tornado-perf remote`)\n  --max-run-seconds MAX_RUN_SECONDS\n                        time limit per launch of the program\n",
+   "stderr": ""
+  },
+  {
+   "args": [
+    "agent",
+    "-h"
+   ],
+   "code": 0,
+   "stdout": "usage: tornado-perf agent [-h] [--full] [--policy POLICY] [--allow-root DIR]\n                          [--projects-only] [--allow-host HOST]\n                          [--max-run-seconds MAX_RUN_SECONDS]\n                          {tools,call} [tool] [arguments]\n\npositional arguments:\n  {tools,call}\n  tool                  call: the tool name\n  arguments             call: the arguments as one JSON object\n\noptions:\n  -h, --help            show this help message and exit\n  --full                do not trim long results\n  --policy POLICY       agent policy file (.toml or .json; see\n                        docs/AGENT_API.md)\n  --allow-root DIR      allow programs given by path under this folder\n                        (repeatable); default: the current folder\n  --projects-only       run only registered projects and sessions recorded\n                        here, no programs given by path\n  --allow-host HOST     let the agent run on this ssh destination (repeatable;\n                        see `tornado-perf remote`)\n  --max-run-seconds MAX_RUN_SECONDS\n                        time limit per launch of the program\n",
    "stderr": ""
   }
  ],

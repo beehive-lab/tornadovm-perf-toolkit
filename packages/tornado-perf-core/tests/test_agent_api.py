@@ -530,13 +530,23 @@ def test_terminated_server_leaves_no_program_running(sdk, app, tmp_path):
     assert store.get(sid).status == "cancelled"  # cancelled = the program's process tree was stopped
 
 
-def test_end_to_end_loop_over_stdio(tmp_path):
+JAVA_JAR = ROOT / "java" / "app" / "target" / "tornado-perf-app-0.1.0.jar"
+
+
+@pytest.mark.parametrize("edition", ["python", "java"])
+def test_end_to_end_loop_over_stdio(tmp_path, edition):
     """examples/agent/mcp_loop.py: a quick profile, the suggested next goal, the finding in full, a code
-    change verified by a re-run (before/after), a baseline, and an input-size sweep."""
+    change verified by a re-run (before/after), a baseline, and an input-size sweep. The same loop drives
+    the Java edition's server when it has been built (java/: mvn package)."""
+    server = None
+    if edition == "java":
+        if sys.platform.startswith("win") or not JAVA_JAR.is_file() or not shutil.which("java"):
+            pytest.skip("the Java edition is not built here (cd java && mvn package)")
+        server = [str(ROOT / "java" / "tornado-perf")]
     spec = importlib.util.spec_from_file_location("mcp_loop", ROOT / "examples" / "agent" / "mcp_loop.py")
     loop = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loop)
-    out = loop.run_loop(tmp_path, log=lambda *_: None)
+    out = loop.run_loop(tmp_path, log=lambda *_: None, server=server)
     assert out["exit_code"] == 0
     assert out["first"]["findings"][0]["id"] == "transfers-dominate" and out["progress"]
     assert out["follow"]["status"] == "completed"
