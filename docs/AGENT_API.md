@@ -273,7 +273,12 @@ its own; now `kernel-bound`, with a code hint at the kernel), and the agent ran 
 launcher by hand for the plain-Java check, which rejected `--sequential` (the `environment` tool now
 says to run plain Java with `start_profile` and the target `java`). Checked afterwards on the M4 Pro with goal
 kernels: the original kernel gets the tiling advice (kernel 96% of the time), the simdgroup kernel the
-next-step advice (93%; the generated Metal code declares `threadgroup` arrays).
+next-step advice (93%; the generated Metal code declares `threadgroup` arrays). A second session on the
+simdgroup version, with that advice (local memory and matrix units already used), made each
+simdgroup compute 32x32 of C from 8x8 tiles read directly from device memory, with no local-memory
+staging or barriers: kernel 743 → 352 ms (about 2.3 → 4.9 TFLOP/s), wall time −29% (p < 0.001, 3
+and 5 launches). It compared two designs by hand first, passing the program's options with
+`--params` as the `environment` tool says, and kept the one that was faster and gave identical output.
 
 ## 9. Decisions and what is still open
 
@@ -306,8 +311,10 @@ Still open:
 
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
-2. **More real agent sessions**: one session (Metal, section 8) led to good changes; CUDA and
-   programs other than matrix multiplication are not tried yet.
+2. **More real agent sessions**: two sessions (Metal, section 8) led to good changes; CUDA (with
+   Nsight Systems) and programs other than matrix multiplication are not tried yet. Agents compare
+   design variants by hand; a sweep over program variants (e.g. `--kernel=…`) would keep that in the
+   toolkit.
 3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
    different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
    shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.
