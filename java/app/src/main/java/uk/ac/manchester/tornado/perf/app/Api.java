@@ -111,6 +111,22 @@ public final class Api {
         return o;
     }
 
+    /**
+     * The settings with their JDK home as the JDK folder (with bin/java); a folder that is no JDK is refused, since
+     * TornadoVM would then pick a Java of its own. Empty: use JAVA_HOME / the java on PATH.
+     */
+    static JsonNode checkedJavaHome(JsonNode data) {
+        String given = data == null ? "" : data.path("java_home").asText("").strip();
+        if (given.isEmpty()) return data;
+        if (given.startsWith("~")) given = System.getProperty("user.home") + given.substring(1);
+        String home = uk.ac.manchester.tornado.perf.core.Probes.jdkHome(given);
+        if (home.isEmpty()) {
+            throw new IllegalArgumentException("JDK home: " + given + " is not a JDK (it has no bin/java). Choose the JDK folder, the one "
+                    + "with bin/ inside, or leave it empty to use JAVA_HOME.");
+        }
+        return ((ObjectNode) data.deepCopy()).put("java_home", home);
+    }
+
     static ObjectNode ok() {
         ObjectNode o = Json.object();
         o.put("ok", true);
@@ -158,7 +174,7 @@ public final class Api {
         methods.put("save_settings", a -> {
             Path oldRoot = settings.sessionsPath();
             String oldDir = settings.sessionsDir;
-            settings.update(a.get(0));
+            settings.update(checkedJavaHome(a.get(0)));
             if (!settings.sessionsPath().equals(oldRoot) && !running.isEmpty()) {
                 settings.sessionsDir = oldDir;
                 throw new IllegalArgumentException("A run is in progress: change the sessions folder after it has finished.");
