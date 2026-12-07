@@ -63,9 +63,28 @@ public final class Probes {
         return new Object[]{version, feature, vendor};
     }
 
+    /**
+     * {@code home} if it is a JDK folder (with bin/java); the same JDK given as its macOS bundle (".jdk", with
+     * Contents/Home inside) or with a "Contents/Home" it does not have; else "" (then the java on PATH).
+     */
+    public static String jdkHome(String home) {
+        if (home == null || home.isBlank()) return "";
+        Path path = Path.of(home);
+        List<Path> candidates = new ArrayList<>(List.of(path, path.resolve("Contents").resolve("Home")));
+        if (path.getFileName() != null && path.getFileName().toString().equals("Home") && path.getParent() != null
+                && path.getParent().getFileName() != null && path.getParent().getFileName().toString().equals("Contents")
+                && path.getParent().getParent() != null) {
+            candidates.add(path.getParent().getParent());
+        }
+        for (Path c : candidates) {
+            if (Files.exists(c.resolve("bin").resolve("java")) || Files.exists(c.resolve("bin").resolve("java.exe"))) return c.toString();
+        }
+        return "";
+    }
+
     public static JdkInfo detectJdk(String javaHome) {
-        String home = javaHome != null && !javaHome.isBlank() ? javaHome
-                : Optional.ofNullable(System.getenv("JAVA_HOME")).orElse("");
+        String home = jdkHome(javaHome != null && !javaHome.isBlank() ? javaHome
+                : Optional.ofNullable(System.getenv("JAVA_HOME")).orElse(""));
         Optional<Path> java = Command.which("java", home.isEmpty() ? List.of() : List.of(Path.of(home, "bin")), true);
         if (java.isEmpty()) return new JdkInfo(false, "", "", "", 0, "", "", "");
         if (home.isEmpty()) {
