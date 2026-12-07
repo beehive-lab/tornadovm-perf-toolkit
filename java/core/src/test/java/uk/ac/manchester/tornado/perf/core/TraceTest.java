@@ -308,13 +308,18 @@ class TraceTest {
     @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "stops with SIGTERM")
     void aRealJvmIsCopiedFromItsCommandAndTracedWithJfr() throws Exception {
-        assumeTrue(Command.which("javac").isPresent() && !env.jdk.jcmd().isEmpty(), "needs a JDK");
+        // javac of the same JDK that runs it: a newer javac on PATH (several JDKs, e.g. on a Mac) makes class files that
+        // this java cannot load
+        Path javac = Path.of(env.jdk.java()).resolveSibling(Command.IS_WINDOWS ? "javac.exe" : "javac");
+        assumeTrue(Files.isExecutable(javac) && !env.jdk.jcmd().isEmpty(), "needs a JDK");
         Path classes = tmp.resolve("classes");
-        assertEquals(0, new ProcessBuilder("javac", "-d", classes.toString(), DATA.resolve("Busy.java").toString()).inheritIO().start().waitFor());
+        assertEquals(0, new ProcessBuilder(javac.toString(), "-d", classes.toString(), DATA.resolve("Busy.java").toString()).inheritIO().start().waitFor());
         Process p = new ProcessBuilder(env.jdk.java(), "-Xmx128m", "-cp", "classes", "Busy", "60000", "--port", "8099").directory(tmp.toFile()).start();
         ObjectNode info;
         try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-            assertEquals("busy started", in.readLine().strip());
+            String first = in.readLine();
+            assertEquals("busy started", first != null ? first.strip()
+                    : "(no output; exit code " + p.waitFor() + ") " + new String(p.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
             assertTrue(Attach.listJvms(env).stream().anyMatch(j -> j.pid() == p.pid() && j.main().startsWith("Busy")));
             info = Attach.jvmCommand(env, p.pid());
             Session attached = Attach.start(runner, env, p.pid(), "Busy 60000", List.of("jfr"), 2, "", true);

@@ -83,7 +83,9 @@ class AppsParityTest {
         file.put("pick", "largest");
         assertTrue(Apps.defaultValue(file).endsWith("big.gguf"));
 
-        Map<String, String> values = Apps.resolve(recipe, Json.parse("{\"home\": \"" + tmp + "\", \"max_new_tokens\": \"many\", \"model\": \"\"}"));
+        // a model that does not exist (not "": that picks the smallest model in ~/models, which a developer may have)
+        Map<String, String> values = Apps.resolve(recipe, Json.parse("{\"home\": \"" + tmp + "\", \"max_new_tokens\": \"many\", \"model\": \""
+                + tmp.resolve("no-such-model.gguf") + "\"}"));
         assertEquals("Explain in three sentences how a GPU runs a matrix multiplication.", values.get("prompt"));
         List<String> problems = Apps.check(recipe, values);
         assertTrue(problems.contains("jitLLM folder: " + tmp + " has no jitllm."), problems.toString());
