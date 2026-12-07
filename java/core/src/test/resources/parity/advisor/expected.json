@@ -11,7 +11,9 @@
   "attach": "20261202-152150-attach-be48",
   "timed": "20261207-181229-timed-712b",
   "slower": "20261207-181229-slower-a292",
-  "slightly": "20261207-181229-slightly-1e5d"
+  "slightly": "20261207-181229-slightly-1e5d",
+  "steady": "20261207-182615-steady-5919",
+  "nudged": "20261207-182615-nudged-da9b"
  },
  "advice": {
   "plain": {
@@ -1027,6 +1029,26 @@
      "findings": []
     }
    ]
+  },
+  "steady": {
+   "session": "20261207-182615-steady-5919",
+   "runs": [
+    {
+     "session": "20261207-182615-steady-5919",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "nudged": {
+   "session": "20261207-182615-nudged-da9b",
+   "runs": [
+    {
+     "session": "20261207-182615-nudged-da9b",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
   }
  },
  "comparison": {
@@ -1518,6 +1540,36 @@
      1.0411
     ],
     "p_value": 0.5061,
+    "significant": false
+   }
+  },
+  "steady->nudged": {
+   "before": "20261207-182615-steady-5919",
+   "after": "20261207-182615-nudged-da9b",
+   "rows": [
+    {
+     "metric": "Wall time (median)",
+     "unit": "s",
+     "before": 1.0,
+     "after": 1.012,
+     "change": 0.01200000000000001,
+     "verdict": null
+    }
+   ],
+   "tasks": [],
+   "summary": "Wall time changed by 1.2%: real (p < 0.001) but under 3%.",
+   "test": {
+    "n": [
+     3,
+     3
+    ],
+    "method": "welch-t on log wall times",
+    "ratio": 1.012,
+    "ci95": [
+     1.0118,
+     1.0122
+    ],
+    "p_value": 0.0,
     "significant": false
    }
   }
