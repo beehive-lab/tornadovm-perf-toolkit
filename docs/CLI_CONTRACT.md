@@ -5,8 +5,15 @@ TornadoInsight, CI scripts and other tools drive the toolkit through `tornado-pe
 stdout. Progress and errors go to stderr.
 
 Every document has `"contract": 1`. Fields may be added in later versions; existing fields keep
-their meaning until the contract number changes. Errors are `{"contract": 1, "error": "..."}` with
-exit code 1.
+their meaning until the contract number changes. Errors are `{"contract": 1, "error": "...",
+"error_code": "..."}` with exit code 1. `error` is for people; `error_code` is stable, for programs:
+`unknown-target`, `unknown-session`, `unknown-project`, `unknown-goal`, `goal-needs-command`,
+`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, or `error`
+(anything else). Usage errors (unknown options, missing values) are reported by the argument parser
+on stderr with exit code 2, before any JSON.
+
+When `tornado-perf` is interrupted (Ctrl-C, SIGTERM, SIGHUP) while a run is going, it stops the
+program it started, saves the session as `cancelled` and reports `interrupted`.
 
 | Command | Output fields |
 |---|---|
@@ -38,7 +45,7 @@ exit code 1.
 | `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |
 | `validate [--out DIR]` | `report`, `files` |
 | `agent tools` | `agent_api`, `tools` (name, description, inputSchema): the agent API's tools ([AGENT_API.md](AGENT_API.md)) |
-| `agent call TOOL [JSON] [--allow-root DIR]... [--policy FILE]` | `agent_api` and the tool's result; errors add `error_detail` (code, message, hint, valid, fix, retryable) |
+| `agent call TOOL [JSON] [--allow-root DIR]... [--projects-only] [--allow-host HOST]... [--policy FILE]` | `agent_api` and the tool's result; errors add `error_detail` (code, message, hint, valid, fix, retryable, details) |
 
 `--goal` and `--tool`/`--source` are alternatives: tools win when both are given. A goal that needs
 several devices (`devices`, `energy`) or a sweep (`size`) is an error for `run`; use `compare` or

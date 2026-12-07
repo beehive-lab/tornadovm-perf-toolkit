@@ -358,9 +358,19 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                                 options)
         if env.tornado.sdk:
             proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
-        (run_dir / "command.txt").write_text(cfg.command + "\n\nJAVA_TOOL_OPTIONS=" + proc_env["JAVA_TOOL_OPTIONS"]
-                                             + "\n", encoding="utf-8")
-        before = _jvm_pids(env) if "jfr" in cfg.sources else set()
+        lock = runner.acquire_measurement(session, handle)  # one measurement at a time on this machine
+        if lock is None:
+            return
+        if session.status != RUNNING:
+            session.status = RUNNING
+            runner._save(session)
+        try:
+            (run_dir / "command.txt").write_text(cfg.command + "\n\nJAVA_TOOL_OPTIONS=" + proc_env["JAVA_TOOL_OPTIONS"]
+                                                 + "\n", encoding="utf-8")
+            before = _jvm_pids(env) if "jfr" in cfg.sources else set()
+        except BaseException:
+            lock.release()
+            raise
         start = time.perf_counter()
         workload_proc = None
         record = {"index": 1, "tools": list(cfg.sources), "command": list(argv) if cfg.argv else [cfg.command],
@@ -474,6 +484,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
             session.status = FAILED
             session.message = (str(exc) + " " + session.message).strip()
         finally:
+            lock.release()
             runner._save(session)
             runner.handles.pop(session.id, None)
 
