@@ -87,7 +87,7 @@ public final class AgentHints {
         return out;
     }
     static final List<String> API_FINDINGS = List.of("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
-            "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle", "java-faster", "not-accelerated");
+            "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle", "java-faster", "not-accelerated", "kernel-bound");
 
     static List<Path> javaFiles(List<Path> roots) {
         List<Path> out = new ArrayList<>();
@@ -272,6 +272,13 @@ public final class AgentHints {
                         break;
                     }
                 }
+            }
+            if (fid.equals("kernel-bound") && !text.toString().contains("KernelContext")) {
+                int line = loc.get("line").asInt();
+                edits.add(edit(path, rootOf.get(path), line, ls.get(line - 1),
+                        "// rewrite with KernelContext: tiles of the inputs in local memory, reused by the work-group (see the finding's "
+                                + "snippet); launch it with a WorkerGrid2D and setLocalWork",
+                        "the kernel reads every input element from global memory each time it uses it"));
             }
             if (fid.equals("not-accelerated")) {
                 for (Object[] p : parameters(body)) {

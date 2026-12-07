@@ -22,6 +22,7 @@ THRESHOLDS = {
     "dispatch_share": 0.20,
     "tiny_kernel_ns": 20_000,  # average kernel time per execution considered "tiny"
     "small_problem_kernel_share": 0.10,  # kernel share below which the GPU mostly waits
+    "kernel_bound_share": 0.80,  # kernel share above which the kernel itself is what to speed up
     "first_to_warm": 5.0,
     "compile_executions_ratio": 0.5,  # compilation seen in more than this share of executions
     "gc_share": 0.10,  # GC time share of wall time
@@ -236,6 +237,41 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 fix="Merge small tasks into fewer kernels, or give each kernel more work.",
                 evidence={"dispatch share": dispatch / tg, "tiny kernels": [k["name"] for k in tiny][:10]},
                 tasks=[t for t in task_refs if t["task"] in {k["name"] for k in tiny}] or task_refs))
+
+        # 7b. The kernel itself takes the time (no vendor kernel profile to say why) ------------------
+        vendor = any(session.summaries.get(tool, {}).get("kernels") for tool in DEVICE_KERNEL_TOOLS)
+        if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor:
+            findings.append(Finding(
+                id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
+                impact_share=kernel / tg,
+                explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
+                            f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. A faster "
+                            "run now needs a faster kernel: how it uses the device's memory and threads, not how "
+                            "the program calls it.",
+                fix="Reuse data from local (on-chip) memory instead of reading global memory again: tile the "
+                    "computation with the KernelContext API. Also check that neighbouring threads access "
+                    "neighbouring elements, tune the work-group size, and use float instead of double. Where the "
+                    "device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which "
+                    "limit the kernel hits.",
+                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions},
+                snippet=("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
+                         "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
+                         "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"
+                         "float[] tb = context.allocateFloatLocalArray(TILE * TILE);\n"
+                         "int row = context.globalIdx, col = context.globalIdy;\n"
+                         "int lr = context.localIdx, lc = context.localIdy;\n"
+                         "float sum = 0.0f;\n"
+                         "for (int t = 0; t < n; t += TILE) {\n"
+                         "    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n"
+                         "    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n"
+                         "    context.localBarrier();\n"
+                         "    for (int k = 0; k < TILE; k++) {\n"
+                         "        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n"
+                         "    }\n"
+                         "    context.localBarrier();\n"
+                         "}\n"
+                         "c.set(row * n + col, sum);"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
 
     # 4. Redundant transfers (bytecode log) ---------------------------------------------------------
     repeated = session.summaries.get("tornado-bytecodes", {}).get("repeated_transfers", [])

@@ -4,7 +4,7 @@
     {
       "name": "environment",
       "title": "Devices and tools on this machine",
-      "description": "TornadoVM devices (target keys for start_profile), the JDK, which profilers are installed, and the limits of this server (what it may run). Call this first. With host: the devices and profilers of that server.",
+      "description": "TornadoVM devices (target keys for start_profile), the JDK, which profilers are installed, and the limits of this server (what it may run). Call this first. To run the program as plain Java (the baseline, e.g. a --sequential flag), use start_profile with the target java: do not call the tornado launcher yourself, it takes options it does not know as its own and rejects them. With host: the devices and profilers of that server.",
       "annotations": {
         "readOnlyHint": true,
         "idempotentHint": true,

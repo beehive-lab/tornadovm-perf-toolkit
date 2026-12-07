@@ -125,11 +125,22 @@ def test_diff_says_whether_the_change_is_real(store, after, verdict):
     assert result["summary"] == verdict
     assert result["test"]["significant"] is (None if len(after) == 1 else verdict.endswith("1.546)."))
 
+
 def _findings(env, store, args, target="ptx:2:0", tools=("tornado-profiler", "tornado-bytecodes"), **cfg):
     config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], app_args=args, **cfg)
     session = Runner(store).start(env, config, env.target(target), list(tools), wait=True)
     return {f.id: f for f in advise(session, store)}, session
 
+
+def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
+    found, session = _findings(env, store, ["--naive-kernel"])
+    f = found["kernel-bound"]
+    assert f.severity == "medium" and f.impact_share >= 0.8 and "KernelContext" in f.snippet
+    assert "transfers-dominate" not in found and "problem-too-small" not in found
+    plain, _ = _findings(env, store, [])
+    assert "kernel-bound" not in plain  # the kernel is a small part there
+    on_cpu, _ = _findings(env, store, ["--naive-kernel"], target="opencl:1:1")
+    assert "kernel-bound" not in on_cpu  # GPUs only
 
 def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])

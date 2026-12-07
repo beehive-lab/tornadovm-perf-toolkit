@@ -32,7 +32,7 @@ public final class Advisor {
 
     public static final Map<String, Double> THRESHOLDS = Map.ofEntries(
             Map.entry("transfer_share", 0.40), Map.entry("dispatch_share", 0.20), Map.entry("tiny_kernel_ns", 20_000.0),
-            Map.entry("small_problem_kernel_share", 0.10), Map.entry("first_to_warm", 5.0),
+            Map.entry("small_problem_kernel_share", 0.10), Map.entry("kernel_bound_share", 0.80), Map.entry("first_to_warm", 5.0),
             Map.entry("compile_executions_ratio", 0.5), Map.entry("gc_share", 0.10), Map.entry("candidate_share", 0.10),
             Map.entry("noise_cv", 0.10), Map.entry("low_occupancy_pct", 50.0), Map.entry("high_idle_pct", 40.0),
             Map.entry("memory_bound_pct", 70.0), Map.entry("energy_gap", 0.15));
@@ -52,6 +52,7 @@ public final class Advisor {
             Map.entry("repeated-transfers", new String[]{"breakdown", "See the transfers per execution"}),
             Map.entry("plan-rebuilt", new String[]{"breakdown", "See where compilation happens"}),
             Map.entry("dispatch-overhead", new String[]{"kernels", "Look at the kernels"}),
+            Map.entry("kernel-bound", new String[]{"kernels", "Look at the generated kernel"}),
             Map.entry("wrong-default-device", new String[]{"devices", "Compare all devices"}),
             Map.entry("java-faster", new String[]{"size", "Find the crossover input size"}),
             Map.entry("fp64-on-gpu", new String[]{"kernels", "Look at the generated kernels"}),
@@ -288,6 +289,42 @@ public final class Advisor {
                         "Merge small tasks into fewer kernels, or give each kernel more work.")
                         .ev("dispatch share", dispatch / tg).ev("tiny kernels", tinyList.subList(0, Math.min(10, tinyList.size())))
                         .tasks(refs.isEmpty() ? taskRefs : new ArrayList<>(refs)));
+            }
+
+            // 7b. the kernel itself takes the time (no vendor kernel profile to say why)
+            boolean vendor = false;
+            for (String tool : DEVICE_KERNEL_TOOLS) {
+                JsonNode vk = session.summaries().path(tool).path("kernels");
+                if (vk.isArray() && !vk.isEmpty()) vendor = true;
+            }
+            if ("gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor) {
+                findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
+                        "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
+                                + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "
+                                + "kernel: how it uses the device's memory and threads, not how the program calls it.",
+                        "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
+                                + "KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group "
+                                + "size, and use float instead of double. Where the device has a vendor profiler (Nsight Systems, VTune, "
+                                + "rocprofv3), goal kernels says which limit the kernel hits.")
+                        .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions)
+                        .snippet("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
+                                + "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
+                                + "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"
+                                + "float[] tb = context.allocateFloatLocalArray(TILE * TILE);\n"
+                                + "int row = context.globalIdx, col = context.globalIdy;\n"
+                                + "int lr = context.localIdx, lc = context.localIdy;\n"
+                                + "float sum = 0.0f;\n"
+                                + "for (int t = 0; t < n; t += TILE) {\n"
+                                + "    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n"
+                                + "    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n"
+                                + "    context.localBarrier();\n"
+                                + "    for (int k = 0; k < TILE; k++) {\n"
+                                + "        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n"
+                                + "    }\n"
+                                + "    context.localBarrier();\n"
+                                + "}\n"
+                                + "c.set(row * n + col, sum);")
+                        .tasks(taskRefs).docs(DOCS + "programming.html"));
             }
         }
 
