@@ -143,3 +143,27 @@ def test_a_jdk_home_with_a_contents_home_it_does_not_have_is_the_jdk(tmp_path):
     assert jdk_home(str(jdk)) == str(jdk)
     assert jdk_home(str(tmp_path / "jdk-27.jdk")) == str(bundle)
     assert jdk_home(str(tmp_path / "nowhere")) == ""
+
+
+def test_per_device_locks_let_other_devices_measure(tmp_path, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    a, b = MeasureLock(tmp_path, "cuda:0:0"), MeasureLock(tmp_path, "cuda:0:1")
+    assert a.acquire("s1", wait=False)
+    try:
+        assert not b.acquire("s2", wait=False)  # the default: one measurement on the machine
+    finally:
+        a.release()
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    a, b, again = (MeasureLock(tmp_path, k) for k in ("cuda:0:0", "cuda:0:1", "cuda:0:0"))
+    assert a.path.name == ".measure-cuda-0-0.lock" and a.machine.name.endswith("-cuda-0-0.lock")
+    assert a.acquire("s1", wait=False) and b.acquire("s2", wait=False)
+    try:
+        assert not again.acquire("s3", wait=False)  # still one at a time per device
+        assert a.others("s1") == [{"device": "cuda-0-1", "session": "s2"}]
+        assert b.others("s2") == [{"device": "cuda-0-0", "session": "s1"}]
+    finally:
+        a.release()
+        b.release()
+    assert a.others("s1") == []
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "machine")
+    assert MeasureLock(tmp_path, "cuda:0:0").others() == []

@@ -235,6 +235,22 @@ public final class Comparison {
         o.set("tasks", tasks);
         o.put("summary", summary);
         o.set("test", test);
+        // per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
+        ObjectNode concurrent = Json.object();
+        List<String> sides = new ArrayList<>();
+        for (Object[] side : new Object[][]{{"before", before}, {"after", after}}) {
+            JsonNode runs = ((Session) side[1]).json().path("environment").path("concurrent");
+            if (!runs.isArray() || runs.isEmpty()) continue;
+            concurrent.set((String) side[0], runs);
+            java.util.TreeSet<String> devices = new java.util.TreeSet<>();
+            runs.forEach(r -> devices.add(r.path("device").asText("?")));
+            sides.add(side[0] + ": " + String.join(", ", devices));
+        }
+        if (!concurrent.isEmpty()) {
+            o.set("concurrent", concurrent);
+            o.put("summary", summary + " Measured while other devices were measuring (" + String.join("; ", sides)
+                    + "): they share the CPU, memory and PCIe, so the numbers may be disturbed.");
+        }
         return o;
     }
 }

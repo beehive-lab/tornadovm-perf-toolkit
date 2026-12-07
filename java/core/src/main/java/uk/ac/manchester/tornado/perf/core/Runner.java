@@ -141,7 +141,7 @@ public final class Runner {
      * cancelled and its handle dropped).
      */
     MeasureLock acquireMeasurement(Session s, Handle h) {
-        MeasureLock lock = new MeasureLock(store.root());
+        MeasureLock lock = new MeasureLock(store.root(), s.target() == null ? "" : s.target().path("key").asText(""));
         boolean ok = lock.acquire(s.id(), true, holder -> {
             String who = holder.path("session").asText("");
             String where = holder.has("pid") ? " (process " + holder.get("pid").asText() + ")" : "";
@@ -163,7 +163,33 @@ public final class Runner {
             ObjectNode e = env instanceof ObjectNode o ? o : s.json().putObject("environment");
             e.set("load", load);
         }
+        if (!lock.device.isEmpty()) environment(s).put("lock", "device");
+        noteConcurrent(s, lock);
         return lock;
+    }
+
+    static ObjectNode environment(Session s) {
+        JsonNode env = s.json().get("environment");
+        return env instanceof ObjectNode o ? o : s.json().putObject("environment");
+    }
+
+    /**
+     * With per-device locks: record the measurements on other devices that overlap this one (at its start and its end), for
+     * diff to say the numbers may be disturbed.
+     */
+    static void noteConcurrent(Session s, MeasureLock lock) {
+        List<ObjectNode> others = lock.others(s.id());
+        if (others.isEmpty()) return;
+        ObjectNode env = environment(s);
+        com.fasterxml.jackson.databind.node.ArrayNode seen = env.has("concurrent") && env.get("concurrent").isArray()
+                ? (com.fasterxml.jackson.databind.node.ArrayNode) env.get("concurrent") : env.putArray("concurrent");
+        for (ObjectNode o : others) {
+            boolean known = false;
+            for (JsonNode k : seen) {
+                if (k.path("device").asText().equals(o.get("device").asText()) && k.path("session").asText().equals(o.get("session").asText())) known = true;
+            }
+            if (!known) seen.add(o);
+        }
     }
 
     record Pass(List<String> tools, String wrapper) {}
@@ -614,6 +640,7 @@ public final class Runner {
         } catch (Exception e) {  // report, never crash the UI
             s.status(Session.FAILED).message(e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
+            noteConcurrent(s, lock);
             lock.release();
             if (alias[1] != null) {
                 try {  // the link and its temporary folder only; the session itself stays

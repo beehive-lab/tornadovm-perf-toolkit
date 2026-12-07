@@ -223,6 +223,22 @@ class AgentApiTest {
     }
 
     @Test
+    void perDeviceLocksLetAnAgentMeasureOnAFreeDevice() throws Exception {
+        System.setProperty("tornado.perf.lockScope", "device");
+        MeasureLock other = new MeasureLock(api.sessions.root(), "opencl:1:0");
+        assertTrue(other.acquire("someone-else", false, null, () -> true));
+        try {
+            assertEquals("busy", error("start_profile", program("targets", List.of("opencl:1:0"))).path("code").asText());
+            ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
+            assertEquals("completed", done.path("status").asText(), done.toString());
+            assertEquals("opencl-1-0", api.sessions.get(done.get("session").asText()).json().at("/environment/concurrent/0/device").asText());
+        } finally {
+            other.release();
+            System.clearProperty("tornado.perf.lockScope");
+        }
+    }
+
+    @Test
     void statistics() {
         assertEquals(0.75, AgentStats.tCdf(1.0, 1), 1e-9);
         assertEquals(0.5 + 1.5 / (2 * Math.sqrt(2 + 1.5 * 1.5)), AgentStats.tCdf(1.5, 2), 1e-9);

@@ -189,4 +189,14 @@ def diff(before: Session, after: Session) -> dict:
                        f"(variation {noise:.0%}); repeat with more repetitions.")
         else:
             summary = f"Wall time {direction} by {pct:.1f}%."
-    return {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
+    result = {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
+    # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
+    concurrent = {side: s.environment.get("concurrent") for side, s in (("before", before), ("after", after))
+                  if (s.environment or {}).get("concurrent")}
+    if concurrent:
+        result["concurrent"] = concurrent
+        sides = "; ".join(f"{side}: {', '.join(sorted({o.get('device', '?') for o in runs}))}"
+                          for side, runs in concurrent.items())
+        result["summary"] = (summary + f" Measured while other devices were measuring ({sides}): they share the "
+                             "CPU, memory and PCIe, so the numbers may be disturbed.")
+    return result

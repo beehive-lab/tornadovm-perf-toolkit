@@ -220,7 +220,7 @@ class AgentApi:
             return {"dry_run": True, "app": recipe.id, "depth": depth, "argv": cfg["argv"], "sources": cfg["sources"],
                     "settings": cfg["app_values"], "time_limit_s": cfg["timeout_s"]}
         with self._lock:
-            self._check_busy()
+            self._check_busy([""])
             session = start_trace(self.runner, self.env, TraceConfig.from_dict(cfg))
             self.jobs[session.id] = {"total": 1, "started": time.time()}
             self._write_owner(session.id)
@@ -256,7 +256,7 @@ class AgentApi:
             raise AgentError("cannot-run", "JFR is not available here (it needs a JDK).")
         duration = min(float(a.get("duration_s", 30.0)), self.policy.max_run_seconds)
         with self._lock:
-            self._check_busy()
+            self._check_busy([""])
             session = run_attach(self.runner, self.env, pid, procs[pid].main, tools, duration, name=a.get("name") or "")
             self.jobs[session.id] = {"total": 1, "started": time.time()}
             self._write_owner(session.id)
@@ -343,7 +343,7 @@ class AgentApi:
                     "time_limit_per_launch_s": cfg.timeout_s, "equivalent_command": command,
                     "program": _program(cfg)}
         with self._lock:
-            self._check_busy()
+            self._check_busy(list(keys))
             if kind == "run":
                 session = self.runner.start(env, cfg, targets[0], tools)
             elif kind == "compare":
@@ -386,7 +386,7 @@ class AgentApi:
         compare_with = self._session(a["compare_with"]).id if a.get("compare_with") else None
         built = self._build(old.project, progress, cancelled) if a.get("build") else None
         with self._lock:
-            self._check_busy()
+            self._check_busy(list(targets))
             session = self.runner.rerun(self.env, old.id, overrides)
             total = (self._launches(cfg, old.tools, 1, 1) if session.kind == "run" else len(targets) * values)
             self.jobs[session.id] = {"total": total, "started": time.time(), "rerun_of": old.id}
@@ -401,7 +401,7 @@ class AgentApi:
         if a.get("changes") or a.get("build"):
             raise AgentError("invalid-argument", "An app recording is re-run as it was; record_app takes other settings.")
         with self._lock:
-            self._check_busy()
+            self._check_busy([""])
             timeout = min(float(old.config.get("timeout_s") or self.policy.max_run_seconds), self.policy.max_run_seconds)
             session = self.runner.rerun(self.env, old.id, {"timeout_s": timeout})
             self.jobs[session.id] = {"total": 1, "started": time.time(), "rerun_of": old.id}
@@ -916,8 +916,8 @@ class AgentApi:
                 pass
             return "elsewhere"
         from ..measure_lock import MeasureLock
-        if MeasureLock(self.sessions.root).holder().get("session") == session.id and \
-                MeasureLock(self.sessions.root).busy() is not None:
+        lock = MeasureLock(self.sessions.root, (session.target or {}).get("key", ""))
+        if lock.holder().get("session") == session.id and lock.busy() is not None:
             return "elsewhere"  # it holds the measurement lock now
         # Started by the desktop app or the command line: each launch ends within its time limit
         # (the runner stops it), and every launch writes files in the session folder when it starts.
@@ -986,17 +986,31 @@ class AgentApi:
             raise AgentError("not-finished", f"{session.id} is still running.",
                              fix={"tool": "job_status", "arguments": {"session": session.id, "wait_s": 30}})
 
-    def _check_busy(self) -> None:
+    def _check_busy(self, devices: list[str] | None = None) -> None:
         """One measurement at a time on this machine: this server's profiles, and the measurement lock
         that every process on the same session folder takes (the desktop app, the command line, other
         agent servers). A comparison or sweep of another process can start between two of its runs:
-        its other runs then wait for the lock."""
-        running = [sid for sid in self.runner.handles if not self.sessions.get(sid).parent]
-        if not running:
-            from ..measure_lock import MeasureLock
-            holder = MeasureLock(self.sessions.root).busy()
-            if holder is not None:
-                running = [holder.get("session") or "?"]
+        its other runs then wait for the lock. With per-device locks (TORNADO_PERF_LOCK_SCOPE=device),
+        only the devices it will use (``devices``; "" for recordings and attaches; None: a build, which
+        then does not wait)."""
+        from ..measure_lock import MeasureLock, lock_scope
+        if lock_scope() == "device":
+            if devices is None:
+                return
+            wanted = {MeasureLock(self.sessions.root, d).device for d in devices}
+            running = [sid for sid in self.runner.handles if not self.sessions.get(sid).parent
+                       and MeasureLock(self.sessions.root, (self.sessions.get(sid).target or {}).get("key", "")).device
+                       in wanted]
+            for device in devices:
+                holder = MeasureLock(self.sessions.root, device).busy() if not running else None
+                if holder is not None:
+                    running = [holder.get("session") or "?"]
+        else:
+            running = [sid for sid in self.runner.handles if not self.sessions.get(sid).parent]
+            if not running:
+                holder = MeasureLock(self.sessions.root).busy()
+                if holder is not None:
+                    running = [holder.get("session") or "?"]
         if running:
             who = running[0]
             raise AgentError("busy", f"Another profile is measuring on this machine ({who}); measurements "

@@ -182,6 +182,15 @@ flags file next to it):
   apart too: other users, other settings files. The folder lock is always taken first, so two
   processes never wait for each other. `TORNADO_PERF_MACHINE_LOCK` (Java also the system property
   `tornado.perf.machineLock`) names another file, or turns it off when empty; the tests use their own.
+- **Per device (opt-in).** `TORNADO_PERF_LOCK_SCOPE=device` (Java also the system property
+  `tornado.perf.lockScope`) takes both locks per device instead (`.measure-cuda-0-0.lock`,
+  `/tmp/tornado-perf-measure-cuda-0-0.lock`; app recordings and attaches take a `host` lock), for
+  machines with several GPUs where throughput matters more than the last few percent. Runs on
+  different devices then measure at the same time; the agent's `busy` concerns only the devices a
+  profile uses, and builds do not wait. Each session records the measurements on other devices that
+  overlapped it (`environment.lock: "device"`, `environment.concurrent`: device and session, checked
+  at its start and end), and `diff` adds `concurrent` and says in its summary that the numbers may
+  be disturbed. Both editions use the same file names, so they exclude each other per device too.
 - **Adaptive repetitions.** `max_repeat` (CLI `--max-repeat N`): after `repeat` measured launches,
   the run keeps launching, up to `max_repeat`, until the mean wall time is known within 1% (standard
   error / mean); the pass records `adaptive` (`stopped`: `precise` or `limit`). The launch budget
@@ -300,7 +309,7 @@ Decided next (December 2026), as conservative defaults that are easy to change:
 | Question | Decision |
 |---|---|
 | Attach | `jvms` and `attach`: JVMs of the same user, JFR only by default (async-profiler with `attach_agents`), within the time limit. |
-| Lock scope | A machine-wide lock in a shared place besides the folder lock (`TORNADO_PERF_MACHINE_LOCK` to move or turn it off). |
+| Lock scope | A machine-wide lock in a shared place besides the folder lock (`TORNADO_PERF_MACHINE_LOCK` to move or turn it off). Per device only as an opt-in (`TORNADO_PERF_LOCK_SCOPE=device`), with overlapping runs recorded and flagged by `diff`: runs on separate GPUs still share the CPU, memory and PCIe, and before/after verdicts need undisturbed runs. |
 | Adaptive repetitions | Not inside one run: an inconclusive before/after proposes re-measuring with 9 launches against the same reference (`compare_with`). |
 | More code hints | Work-group sizes (`setLocalWork`, `WorkerGrid`, `GridScheduler`) and a `wg` sweep. |
 
@@ -316,6 +325,5 @@ Still open:
    design variants by hand; a sweep already does this for variants the program selects with an
    argument (`args: ["--kernel={kernel}"]`, `sweep.param: "kernel"`, `values: ["simd", "tiled"]`), and
    the `start_profile` description now says so.
-3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
-   different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
-   shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.
+3. **Several GPUs in one machine**: decided (the machine-wide lock by default, per device as an
+   opt-in, section 5); not tried yet on a machine with several GPUs.

@@ -147,4 +147,63 @@ class MeasureLockTest {
         assertEquals("", done.message());
         if (MeasureLock.machineLoad() != null) assertTrue(done.json().path("environment").has("load"));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void perDeviceLocksLetOtherDevicesMeasureAndDiffSaysSo() throws Exception {
+        assumeTrue(python().isPresent(), "needs Python");
+        MeasureLock a = new MeasureLock(tmp, "cuda:0:0"), b = new MeasureLock(tmp, "cuda:0:1");
+        assertTrue(a.acquire("s1", false, null, () -> true));
+        try {
+            assertFalse(b.acquire("s2", false, null, () -> true)); // the default: one measurement on the machine
+        } finally {
+            a.release();
+        }
+        System.setProperty("tornado.perf.lockScope", "device");
+        try {
+            a = new MeasureLock(tmp, "cuda:0:0");
+            b = new MeasureLock(tmp, "cuda:0:1");
+            assertEquals(".measure-cuda-0-0.lock", a.folder.getFileName().toString());
+            assertTrue(a.acquire("s1", false, null, () -> true) && b.acquire("s2", false, null, () -> true));
+            try {
+                assertFalse(new MeasureLock(tmp, "cuda:0:0").acquire("s3", false, null, () -> true)); // one per device
+                assertEquals("[{\"device\":\"cuda-0-1\",\"session\":\"s2\"}]", a.others("s1").toString());
+            } finally {
+                a.release();
+                b.release();
+            }
+            assertTrue(a.others("s1").isEmpty());
+
+            Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
+            for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(RunnerTest.DATA.resolve(f), bin.resolve(f));
+            Files.copy(RunnerTest.DATA.resolve("fake_tornado.py"), bin.resolve("tornado.py"));
+            Settings settings = new Settings();
+            settings.tornadoSdk = tmp.resolve("sdk").toString();
+            Environment env = Environment.discover(settings);
+            SessionStore store = new SessionStore(tmp.resolve("sessions"));
+            Runner runner = new Runner(store);
+            RunConfig c = new RunConfig();
+            c.classpath = tmp.toString();
+            c.mainClass = "demo.Main";
+            Session alone = runner.start(env, c, env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            MeasureLock other = new MeasureLock(store.root(), "opencl:1:0"); // another process on another GPU
+            assertTrue(other.acquire("someone-else", false, null, () -> true));
+            Session beside;
+            try {
+                beside = runner.start(env, c, env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            } finally {
+                other.release();
+            }
+            assertEquals(Session.COMPLETED, beside.status(), beside.message());
+            assertEquals("device", beside.json().at("/environment/lock").asText());
+            assertEquals("opencl-1-0", beside.json().at("/environment/concurrent/0/device").asText());
+            assertFalse(alone.json().path("environment").has("concurrent"));
+            ObjectNode d = Comparison.diff(alone, beside);
+            assertTrue(d.get("summary").asText().endsWith("Measured while other devices were measuring (after: opencl-1-0): they share "
+                    + "the CPU, memory and PCIe, so the numbers may be disturbed."), d.get("summary").asText());
+            assertFalse(Comparison.diff(alone, alone).has("concurrent"));
+        } finally {
+            System.clearProperty("tornado.perf.lockScope");
+        }
+    }
 }
