@@ -22,11 +22,13 @@ import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
 from dataclasses import asdict
 from importlib import resources
+from pathlib import Path
 from typing import Callable
 
 from ..advisor import SEVERITY_ORDER, advise_session
@@ -45,6 +47,7 @@ from .policy import Policy
 
 AGENT_API_VERSION = 1
 DEFAULT_WAIT_S = 20.0
+DEFAULT_REPEAT = 3  # measured launches of an agent's run or comparison, unless it says otherwise
 OWNER_FILE = "agent-owner.json"  # in the session folder: which agent process runs it
 CODE_MODES = ("classpath", "jar", "file", "module")  # what the agent API launches (no shell commands)
 Progress = Callable[[float, float | None, str], None]
@@ -71,6 +74,7 @@ class AgentApi:
         self.runner = Runner(self.sessions)
         self.wait_forever = wait_forever  # one-shot command line: the process ends with the call
         self.jobs: dict[str, dict] = {}  # session id -> {"total", "started", "rerun_of"}
+        self.remote_jobs: dict = {}  # job id -> RemoteJob
         self._env = None
         self._lock = threading.Lock()
         self._defs = {d["name"]: d for d in tool_definitions()}
@@ -96,13 +100,15 @@ class AgentApi:
 
     def shutdown(self, timeout: float = 10.0) -> None:
         """Stop every running profile (and its program); called when the client goes away."""
+        for job in self.remote_jobs.values():
+            if job.running:
+                job.cancel()
         handles = list(self.runner.handles.values())
         for h in handles:
             h.cancel()
-        deadline = time.time() + timeout
-        for h in handles:
-            if h.thread:
-                h.thread.join(max(0.0, deadline - time.time()))
+        deadline = time.time() + timeout  # the runner drops a handle once its session is saved
+        while time.time() < deadline and any(h.session_id in self.runner.handles for h in handles):
+            time.sleep(0.05)
 
     @property
     def env(self):
@@ -113,6 +119,16 @@ class AgentApi:
     # --- tools: the machine ------------------------------------------------------------------------
 
     def t_environment(self, a, **_):
+        if a.get("host"):
+            from ..remote import run_remote
+            data = self._remote_call(a["host"], ["system"], run_remote)
+            env = data.get("environment", {})
+            return {"host": a["host"],
+                    "tornado": {k: env.get("tornado", {}).get(k) for k in ("found", "version", "errors")},
+                    "targets": [{"key": t.get("key"), "label": t.get("label"), "type": t.get("device_type"),
+                                 "backend": t.get("backend")} for t in env.get("targets", [])],
+                    "tools": {"installed": sorted(k for k, v in env.get("tools", {}).items() if v.get("installed")),
+                              "missing": sorted(k for k, v in env.get("tools", {}).items() if not v.get("installed"))}}
         if a.get("refresh"):
             self._env = None
         env = self.env
@@ -143,17 +159,78 @@ class AgentApi:
         return {"goals": out, "hint": "start_profile with goal=<id> and kind=<kind>."}
 
     def t_projects(self, a, **_):
+        if a.get("host"):
+            from ..remote import run_remote
+            rows = self._remote_call(a["host"], ["project", "list"], run_remote).get("projects", [])
+        else:
+            rows = [p.to_dict() for p in self.projects.list()]
         out = []
-        for p in self.projects.list():
-            cfg = p.config
-            out.append({"id": p.id, "name": p.name, "source": p.source, "folder": p.folder,
+        for p in rows:
+            cfg = p.get("config") or {}
+            out.append({"id": p["id"], "name": p.get("name"), "source": p.get("source"), "folder": p.get("folder"),
                         "main_class": cfg.get("main_class") or "", "jar": cfg.get("jar") or "",
-                        "args": cfg.get("app_args") or [], "known_tasks": p.known_tasks})
-        return {"projects": out, "allowed": self.policy.allow_projects}
+                        "args": cfg.get("app_args") or [], "known_tasks": p.get("known_tasks") or [],
+                        "buildable": p.get("source") in ("maven", "gradle")})
+        return {"projects": out, "allowed": self.policy.allow_projects, **({"host": a["host"]} if a.get("host") else {})}
+
+    def t_apps(self, a, **_):
+        from ..apps import check, choices, load_recipes, resolve
+        out = []
+        for r in load_recipes(self.sessions.root).values():
+            values = resolve(r)
+            out.append({"id": r.id, "name": r.name, "description": r.description,
+                        "depths": [{"id": d.id, "name": d.name, "description": d.description} for d in r.depths.values()],
+                        "settings": [{"id": x.id, "label": x.label, "kind": x.kind, "value": values.get(x.id, ""),
+                                      **({"choices": choices(x)[:20]} if x.kind == "file" else {})}
+                                     for x in r.settings],
+                        "problems": check(r, values)})
+        return {"apps": out, "allowed": self.policy.allow_apps,
+                "hint": "record_app with app=<id>; settings of kind folder/file take the values found here, "
+                        "a listed choice, or a path in the folders this server may run programs from."}
+
+    def t_record_app(self, a, progress=None, cancelled=None):
+        from ..apps import choices, default_value, load_recipes, trace_config
+        from ..trace import TraceConfig, start_trace
+        if not self.policy.allow_apps:
+            raise AgentError("policy-denied", "This server does not record apps.")
+        recipes = load_recipes(self.sessions.root)
+        if a["app"] not in recipes:
+            raise AgentError("invalid-argument", f"No app {a['app']!r}.", valid=sorted(recipes))
+        recipe = recipes[a["app"]]
+        depth = a.get("depth", "overview")
+        if depth not in recipe.depths:
+            raise AgentError("invalid-argument", f"{recipe.name} has no depth {depth!r}.", valid=list(recipe.depths))
+        kinds = {x.id: x for x in recipe.settings}
+        values = {}
+        for key, value in (a.get("settings") or {}).items():
+            if key not in kinds:
+                raise AgentError("invalid-argument", f"{recipe.name} has no setting {key!r}.", valid=sorted(kinds))
+            setting, value = kinds[key], str(value)
+            if setting.kind in ("file", "folder") and value not in (default_value(setting), *choices(setting)):
+                # a folder can hold the app's launcher: only paths the person allowed
+                self.policy.check_path(value)
+            values[key] = value
+        try:
+            cfg = trace_config(recipe, depth, values, self.env, name=a.get("name") or "")
+        except ValueError as exc:
+            raise AgentError("cannot-run", str(exc), hint="See the apps tool for the settings and what was found.") \
+                from exc
+        cfg["timeout_s"] = min(float(cfg.get("timeout_s") or self.policy.max_run_seconds), self.policy.max_run_seconds)
+        if a.get("dry_run"):
+            return {"dry_run": True, "app": recipe.id, "depth": depth, "argv": cfg["argv"], "sources": cfg["sources"],
+                    "settings": cfg["app_values"], "time_limit_s": cfg["timeout_s"]}
+        with self._lock:
+            self._check_busy()
+            session = start_trace(self.runner, self.env, TraceConfig.from_dict(cfg))
+            self.jobs[session.id] = {"total": 1, "started": time.time()}
+            self._write_owner(session.id)
+        return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
     # --- tools: running ----------------------------------------------------------------------------
 
     def t_start_profile(self, a, progress=None, cancelled=None):
+        if a.get("host"):
+            return self._start_remote(a, progress, cancelled)
         env = self.env
         sources = [k for k in ("project", "app", "from_session") if a.get(k)]
         if len(sources) != 1:
@@ -202,6 +279,8 @@ class AgentApi:
         if kind == "run" and len(targets) != 1:
             raise AgentError("invalid-argument", "kind run takes one target.", hint="Use kind compare for several.",
                              fix={"tool": "start_profile", "arguments": {**_public(a), "kind": "compare"}})
+        if "repeat" not in a and kind != "sweep":
+            cfg.repetitions = max(int(cfg.repetitions or 1), DEFAULT_REPEAT)  # enough to test before/after
         tools = self._tools(a, kind, targets)
         spec = None
         if kind == "sweep":
@@ -213,6 +292,9 @@ class AgentApi:
             sweep_dict = {"parameter": spec.parameter, "values": ",".join(spec.values), "where": spec.where,
                           "template": spec.template}
         command = command_line(code_args(kind, {**asdict(cfg), "project": ""}, keys, goal or "", tools, sweep_dict))
+        built = None
+        if a.get("build") and not a.get("dry_run"):
+            built = self._build(cfg.project, progress, cancelled)
         if a.get("dry_run"):
             return {"dry_run": True, "kind": kind, "targets": keys, "tools": tools, "launches": launches,
                     "time_limit_per_launch_s": cfg.timeout_s, "equivalent_command": command,
@@ -228,12 +310,21 @@ class AgentApi:
             self.jobs[session.id] = {"total": launches if kind == "run" else len(targets) * (len(spec.values) if spec else 1),
                                      "started": time.time(), "command": command}
             self._write_owner(session.id)
+            if built:
+                self.jobs[session.id]["build"] = built
         return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
     def t_rerun(self, a, progress=None, cancelled=None):
         old = self._session(a["session"])
-        self._check_reusable(old)
+        if old.origin.startswith("remote:"):
+            host = old.origin.split(":", 1)[1]
+            return self._start_remote({"host": host, "from_session": old.id, "wait_s": a.get("wait_s"),
+                                       **({"repeat": a["changes"]["repeat"]} if "repeat" in (a.get("changes") or {})
+                                          else {})}, progress, cancelled)
+        self._check_reusable(old, rerun=True)
         changes = a.get("changes") or {}
+        if old.kind == "trace":
+            return self._rerun_trace(old, a, progress, cancelled)
         overrides = {}
         mapping = {"args": "app_args", "jvm_options": "jvm_options", "tasks": "device_tasks", "repeat": "repetitions",
                    "warmup": "warmup_runs"}
@@ -249,19 +340,40 @@ class AgentApi:
         targets = self._targets_of(old)
         values = len((old.config.get("sweep") or {}).get("values") or []) or 1
         self.policy.check_launches(self._launches(cfg, old.tools, len(targets), values))
+        built = self._build(old.project, progress, cancelled) if a.get("build") else None
         with self._lock:
             self._check_busy()
             session = self.runner.rerun(self.env, old.id, overrides)
             total = (self._launches(cfg, old.tools, 1, 1) if session.kind == "run" else len(targets) * values)
             self.jobs[session.id] = {"total": total, "started": time.time(), "rerun_of": old.id}
+            if built:
+                self.jobs[session.id]["build"] = built
+            self._write_owner(session.id)
+        return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
+
+    def _rerun_trace(self, old: Session, a: dict, progress, cancelled) -> dict:
+        if a.get("changes") or a.get("build"):
+            raise AgentError("invalid-argument", "An app recording is re-run as it was; record_app takes other settings.")
+        with self._lock:
+            self._check_busy()
+            timeout = min(float(old.config.get("timeout_s") or self.policy.max_run_seconds), self.policy.max_run_seconds)
+            session = self.runner.rerun(self.env, old.id, {"timeout_s": timeout})
+            self.jobs[session.id] = {"total": 1, "started": time.time(), "rerun_of": old.id}
             self._write_owner(session.id)
         return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
     def t_job_status(self, a, progress=None, cancelled=None):
+        if a["session"] in self.remote_jobs:
+            return self._remote_view(a["session"], a.get("wait_s"), progress, cancelled)
         self._session(a["session"])
         return self._wait_view(a["session"], a.get("wait_s"), progress, cancelled, a.get("log_lines", 5))
 
     def t_cancel(self, a, **_):
+        job = self.remote_jobs.get(a["session"])
+        if job:
+            job.cancel()
+            return {"session": job.id, "status": "cancelled", "host": job.host,
+                    "note": "The local ssh was stopped; the run on the host ends within its time limit."}
         session = self._session(a["session"])
         if session.id not in self.runner.handles:
             where = self._liveness(session)
@@ -289,8 +401,9 @@ class AgentApi:
             for run in advice["runs"]:
                 for f in run["findings"]:
                     if f["id"] == a["finding"]:
+                        from .hints import code_hints
                         return {"session": session.id, "target": run["target"], "run": run["session"],
-                                "finding": f}
+                                "finding": f, "code": code_hints(f, self._source_roots(session, a.get("sources")))}
             raise AgentError("unknown-finding", f"No finding {a['finding']!r} in {session.id}.",
                              valid=sorted({f["id"] for r in advice["runs"] for f in r["findings"]}))
         brief, more = _brief_findings(advice, a.get("min_severity", "low"), a.get("limit", 5))
@@ -457,9 +570,17 @@ class AgentApi:
             advice = advise_session(self.sessions, session.id)
         else:
             out.update(_run_summary(session))
+            app = session.summaries.get("app") or {}
+            if app:
+                out["app"] = {
+                    "metrics": [{"metric": r["metric"], "value": _r(r.get("value"), 3), "unit": r.get("unit")}
+                                for r in (app.get("metrics") or {}).get("rows", [])][:10],
+                    "phases": [{"phase": p["phase"], "steps": p["steps"], "median_ms": _ms(p.get("median_ns")),
+                                "p90_ms": _ms(p.get("p90_ns")), "first_ms": _ms(p.get("first_ns"))}
+                               for p in (app.get("steps") or {}).get("phases", [])]}
             advice = advise_session(self.sessions, session.id)
             before, against = (None, "")
-            if job.get("rerun_of"):
+            if job.get("rerun_of") and self.sessions.get(job["rerun_of"]).kind == session.kind:
                 before, against = self.sessions.get(job["rerun_of"]), "rerun_of"
                 ref, ref_kind = reference_for(self.sessions, session)
                 if ref_kind == "baseline" and ref:
@@ -474,6 +595,8 @@ class AgentApi:
         if more:
             out["more_findings"] = more
         out["next_actions"] = self._next_actions(session, advice)
+        if job.get("build"):
+            out["build"] = job["build"]
         if job.get("command"):
             out["equivalent_command"] = job["command"]
         return out
@@ -486,7 +609,11 @@ class AgentApi:
         keys = self._targets_of(session)
         all_keys = [t.key for t in self.env.targets]
 
+        host = session.origin.split(":", 1)[1] if session.origin.startswith("remote:") else ""
+
         def add(tool, arguments, why, **extra):
+            if host and tool == "start_profile":
+                arguments = {**arguments, "host": host}
             key = (tool, json.dumps(arguments, sort_keys=True))
             if key not in seen and len(actions) < 5:
                 seen.add(key)
@@ -495,6 +622,18 @@ class AgentApi:
         if session.status == FAILED:
             if session.kind == "run":
                 add("read_output", {"session": session.id, "tail": 80}, "See why the program failed.")
+            return actions
+        if session.kind == "trace" and session.config.get("app") and session.status == COMPLETED:
+            depths = {"breakdown": "detailed", "kernels": "detailed", "java": "java"}
+            for run in advice["runs"]:
+                for f in run["findings"]:
+                    depth = depths.get((f.get("next") or {}).get("goal"))
+                    if f["severity"] != "info" and depth and depth != session.config.get("app_depth"):
+                        add("record_app", {"app": session.config["app"], "depth": depth,
+                                           "settings": session.config.get("app_values") or {}},
+                            f"{f['title']}: record at depth {depth}.")
+            add("rerun", {"session": session.id}, "After a change to the app, record again: the result has a "
+                                                  "before/after diff.")
             return actions
         if session.kind not in ("run", "comparison", "sweep") or session.status != COMPLETED:
             return actions
@@ -532,8 +671,12 @@ class AgentApi:
         if changes_code and session.kind == "run":
             add("findings", {"session": session.id, "finding": _top_id(advice)},
                 "Details and prompt_context of the top finding, for a code change.")
-            add("rerun", {"session": session.id},
-                "After changing the code (and rebuilding), run again: the result has a before/after diff.")
+            if self._buildable(session.project):
+                add("rerun", {"session": session.id, "build": True},
+                    "After changing the code, build and run again: the result has a before/after diff.")
+            else:
+                add("rerun", {"session": session.id},
+                    "After changing the code (and rebuilding), run again: the result has a before/after diff.")
         return actions
 
     # --- helpers ---------------------------------------------------------------------------------
@@ -551,6 +694,135 @@ class AgentApi:
                     and s.name == session.name and all(s.config.get(k) == session.config.get(k) for k in same)):
                 return s, "previous"
         return None, ""
+
+    def _check_host(self, host: str) -> None:
+        if host not in self.policy.remote_hosts:
+            raise AgentError("policy-denied", f"This server does not run on {host!r}.",
+                             hint="A person can allow a host with --allow-host HOST (ssh destination).",
+                             valid=self.policy.remote_hosts)
+
+    def _remote_call(self, host: str, args: list[str], run_remote) -> dict:
+        self._check_host(host)
+        try:
+            return run_remote(host, args, self.settings.remote_command or "tornado-perf", timeout=120)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            raise AgentError("cannot-run", str(exc)) from exc
+
+    def _start_remote(self, a: dict, progress, cancelled) -> dict:
+        from .remote import RemoteJob
+        host = a["host"]
+        self._check_host(host)
+        if a.get("app") or a.get("build") or a.get("jvm_options"):
+            raise AgentError("policy-denied", "On a remote host the agent API runs projects registered there and "
+                                              "sessions recorded there, without programs given by path, builds or "
+                                              "JVM options.", hint=f"See projects with host={host!r}.")
+        if a.get("project"):
+            if a.get("args") is not None:
+                raise AgentError("invalid-argument", "A project runs with its own arguments.")
+            cfg = {"project": a["project"]}
+            keys = a.get("targets") or []
+        elif a.get("from_session"):
+            old = self._session(a["from_session"])
+            if old.origin != f"remote:{host}":
+                raise AgentError("untrusted-session", f"{old.id} was not recorded on {host}.",
+                                 hint="Re-run a session on the host it was recorded on.")
+            cfg = {k: v for k, v in old.config.items() if k != "sweep"}
+            for key, field_name in (("args", "app_args"), ("baseline_args", "baseline_args")):
+                if key in a:
+                    cfg[field_name] = list(a[key])
+            keys = a.get("targets") or self._targets_of(old)
+        else:
+            raise AgentError("app-missing", "Give project (registered on the host) or from_session.")
+        if not keys:
+            raise AgentError("invalid-argument", "Give targets (device keys on the host).",
+                             fix={"tool": "environment", "arguments": {"host": host}})
+        if "tasks" in a:
+            cfg["device_tasks"] = list(a["tasks"])
+        cfg["repetitions"] = a.get("repeat", cfg.get("repetitions") or 3)
+        if "warmup" in a:
+            cfg["warmup_runs"] = a["warmup"]
+        goal = a.get("goal") or ""
+        if goal and goal not in _goal_ids():
+            raise AgentError("unknown-goal", f"No goal {goal!r}.", valid=sorted(_goal_ids()))
+        kind = a.get("kind") or (get_goal(goal).mode if goal else ("run" if len(keys) == 1 else "compare"))
+        sweep = None
+        values = 1
+        if kind == "sweep":
+            sw = a.get("sweep") or {}
+            if not sw.get("values"):
+                raise AgentError("invalid-argument", "kind sweep needs sweep.values.")
+            vals = parse_values(sw["values"]) if isinstance(sw["values"], str) else [str(v) for v in sw["values"]]
+            values = len(vals)
+            sweep = {"parameter": sw.get("param") or "size", "values": ",".join(vals), "where": sw.get("where", "arg"),
+                     "template": sw.get("template", "")}
+        per_run = int(cfg.get("repetitions") or 1) + int(cfg.get("warmup_runs") or 0)
+        self.policy.check_launches(per_run * len(keys) * values)
+        args = code_args(kind, cfg, keys, goal, a.get("tools"), sweep)
+        if a.get("dry_run"):
+            return {"dry_run": True, "host": host, "kind": kind, "targets": keys, "launches": per_run * len(keys) * values,
+                    "equivalent_command": command_line(args, host=host)}
+        if any(j.running and j.host == host for j in self.remote_jobs.values()):
+            raise AgentError("busy", f"A profile is already running on {host}.",
+                             valid=[j.id for j in self.remote_jobs.values() if j.running and j.host == host])
+        job = RemoteJob(host, args, self.settings.remote_command or "tornado-perf", self.sessions,
+                        per_run * len(keys) * values).start()
+        self.remote_jobs[job.id] = job
+        self.jobs[job.id] = {"started": time.time(), "command": command_line(args, host=host)}
+        return self._remote_view(job.id, a.get("wait_s"), progress, cancelled)
+
+    def _remote_view(self, jid: str, wait_s, progress, cancelled) -> dict:
+        job = self.remote_jobs[jid]
+        wait = min(DEFAULT_WAIT_S if wait_s is None else float(wait_s), self.policy.max_wait_s)
+        deadline = time.time() + wait
+        while job.running and not (cancelled and cancelled.is_set()):
+            if time.time() >= deadline and not self.wait_forever:
+                break
+            if progress:
+                progress(0, None, f"running on {job.host}")
+            time.sleep(0.5)
+        if job.running:
+            return {"session": jid, "status": RUNNING, "host": job.host,
+                    "elapsed_s": round(time.time() - job.started, 1),
+                    "note": f"Running on {job.host}; the session is copied here when it ends.",
+                    "next_actions": [{"tool": "job_status", "arguments": {"session": jid, "wait_s": 60},
+                                      "why": "Wait for the result."},
+                                     {"tool": "cancel", "arguments": {"session": jid}, "why": "Stop waiting."}]}
+        if job.error:
+            raise job.error
+        out = self._result(job.session)
+        out["remote"] = {"host": job.host, "job": jid, "session": (job.remote.get("session") or {}).get("id")}
+        out["equivalent_command"] = self.jobs.get(jid, {}).get("command", "")
+        return out
+
+    def _source_roots(self, session: Session, given: str | None) -> list[Path]:
+        """Where the program's Java sources are: the given folder (in the allowed folders), the project's
+        folder, or the program's working folder."""
+        if given:
+            self.policy.check_path(given)
+            return [Path(given).expanduser().resolve()]
+        if session.project:
+            try:
+                return [Path(self.projects.get(session.project).folder)]
+            except (FileNotFoundError, ValueError):
+                pass
+        wd = (session.config or {}).get("working_dir")
+        return [Path(wd)] if wd else []
+
+    def _buildable(self, project_id: str) -> bool:
+        try:
+            return bool(project_id) and self.projects.get(project_id).source in ("maven", "gradle")
+        except (FileNotFoundError, ValueError):
+            return False
+
+    def _build(self, project_id: str, progress, cancelled) -> dict:
+        from .build import build
+        if not project_id:
+            raise AgentError("invalid-argument", "build needs a registered project; this program has none.",
+                             hint="Build it yourself, or register it with `tornado-perf project create FOLDER`.")
+        self._check_busy()  # do not build (and load the machine) while something is measured
+        if progress:
+            progress(0, None, "building")
+        return build(self._project(project_id), self.policy.max_build_seconds, cancelled)
 
     def _write_owner(self, sid: str) -> None:
         try:
@@ -584,6 +856,10 @@ class AgentApi:
             except (PermissionError, OSError):
                 pass
             return "elsewhere"
+        from ..measure_lock import MeasureLock
+        if MeasureLock(self.sessions.root).holder().get("session") == session.id and \
+                MeasureLock(self.sessions.root).busy() is not None:
+            return "elsewhere"  # it holds the measurement lock now
         # Started by the desktop app or the command line: each launch ends within its time limit
         # (the runner stops it), and every launch writes files in the session folder when it starts.
         # So longer than one run's launches since the last write means the process has gone.
@@ -629,14 +905,16 @@ class AgentApi:
             return list(dict.fromkeys(self.sessions.get(c).target.get("key", "") for c in session.children))
         return [session.target["key"]] if session.target.get("key") else []
 
-    def _check_reusable(self, session: Session) -> None:
+    def _check_reusable(self, session: Session, rerun: bool = False) -> None:
         if session.origin:
             raise AgentError("untrusted-session", f"{session.id} was recorded elsewhere ({session.origin}); "
                                                   "the agent API does not run other people's commands.",
                              hint="A person can re-run it with `tornado-perf rerun --trust`.")
         if not self.policy.allow_rerun:
             raise AgentError("policy-denied", "This server does not re-run sessions.")
-        if session.kind not in ("run", "comparison", "sweep") or session.config.get("mode", "classpath") not in CODE_MODES:
+        if rerun and session.kind == "trace" and session.config.get("app") and session.config.get("argv"):
+            pass  # an app recipe's recording: its recorded command, settings checked when it was recorded
+        elif session.kind not in ("run", "comparison", "sweep") or session.config.get("mode", "classpath") not in CODE_MODES:
             raise AgentError("policy-denied", f"{session.id} is a {session.kind} "
                                               f"({session.config.get('mode') or 'no program'}); the agent API re-runs "
                                               "Java programs it launched (run, compare, sweep), not traces or commands.")
@@ -650,21 +928,22 @@ class AgentApi:
                              fix={"tool": "job_status", "arguments": {"session": session.id, "wait_s": 30}})
 
     def _check_busy(self) -> None:
-        """Profiles running on this machine: this server's, and those of other processes on the same
-        session folder (the desktop app, the command line, other agent servers)."""
+        """One measurement at a time on this machine: this server's profiles, and the measurement lock
+        that every process on the same session folder takes (the desktop app, the command line, other
+        agent servers). A comparison or sweep of another process can start between two of its runs:
+        its other runs then wait for the lock."""
         running = [sid for sid in self.runner.handles if not self.sessions.get(sid).parent]
-        for s in self.sessions.list():
-            if (s.status in (RUNNING, PENDING) and s.id not in running and not s.parent
-                    and self._liveness(s) == "elsewhere"):
-                running.append(s.id)
-        groups = [sid for sid in running if self.sessions.get(sid).kind in ("comparison", "sweep")]
-        # a comparison or sweep shows its current run as a separate session until that run ends
-        count = len(groups) + max(0, len(running) - 2 * len(groups))
-        if count >= self.policy.max_concurrent:
-            raise AgentError("busy", f"{count} profile(s) running; the limit is {self.policy.max_concurrent} "
-                                     "(measurements running at the same time disturb each other).",
-                             fix={"tool": "job_status", "arguments": {"session": running[0], "wait_s": 30}},
-                             valid=running)
+        if not running:
+            from ..measure_lock import MeasureLock
+            holder = MeasureLock(self.sessions.root).busy()
+            if holder is not None:
+                running = [holder.get("session") or "?"]
+        if running:
+            who = running[0]
+            raise AgentError("busy", f"Another profile is measuring on this machine ({who}); measurements "
+                                     "running at the same time disturb each other.",
+                             fix={"tool": "job_status", "arguments": {"session": who, "wait_s": 30}}
+                             if who != "?" else None, valid=running)
 
     def _tools(self, a: dict, kind: str, targets) -> list[str]:
         if a.get("tools"):
@@ -756,6 +1035,10 @@ def _run_summary(session: Session) -> dict:
     out: dict = {"target": {"key": session.target.get("key"), "label": session.target.get("label")},
                  "wall_time_s": _r(session.wall_time_s), "repetitions": len(session.wall_times),
                  "noise_cv": _r(session.wall_time_cv, 3)}
+    load = (session.environment or {}).get("load")
+    if load and load.get("load1", 0) > 0.5 * load.get("cpus", 1):
+        out["warnings"] = [f"The machine was busy when this was measured (load {load['load1']} on {load['cpus']} "
+                           "CPUs): other programs may have disturbed the numbers."]
     pulse = session.summaries.get("tornado-profiler")
     if pulse:
         m = pulse.get("metrics", {})
@@ -799,15 +1082,17 @@ def _top_id(advice: dict) -> str:
 
 
 def _compact_diff(d: dict, before: Session, after: Session, against: str) -> dict:
+    from .stats import compare_times
     wall = next((r for r in d["rows"] if r["metric"].startswith("Wall")), None)
-    noise = max(before.wall_time_cv or 0, after.wall_time_cv or 0)
     change = wall["change"] if wall else None
-    significant = None
-    if change is not None:
+    test = compare_times(before.wall_times, after.wall_times)
+    significant = test["significant"]
+    if significant is None and change is not None:  # single launches: the advisor's rule of thumb
+        noise = max(before.wall_time_cv or 0, after.wall_time_cv or 0)
         significant = abs(change) >= 0.03 and (not noise or abs(change) >= 2 * noise)
+        test["method"] = "threshold (change of 3% and twice the noise); repeat >= 3 for a test"
     return {"before": before.id, "after": after.id, "against": against, "summary": d["summary"],
-            "wall_change": _r(change, 4), "significant": significant,
-            "noise_measured": bool(before.wall_time_cv is not None and after.wall_time_cv is not None),
+            "wall_change": _r(change, 4), "significant": significant, "test": test,
             "metrics": [{"metric": r["metric"], "unit": r["unit"], "before": _r(r["before"]), "after": _r(r["after"]),
                          "change": _r(r["change"], 4), "verdict": r["verdict"]} for r in d["rows"]],
             "tasks": [{"task": t["task"], "change": _r(t["change"], 4)} for t in d["tasks"]][:10]}

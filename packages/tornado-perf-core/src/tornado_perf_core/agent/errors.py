@@ -15,6 +15,7 @@ CODES = {
     "goal-needs-kind": False,
     "app-missing": False,
     "cannot-run": False,  # e.g. a profiler is not installed or cannot profile this device
+    "build-failed": False,
     "policy-denied": False,
     "untrusted-session": False,
     "limit-exceeded": False,
@@ -26,10 +27,11 @@ CODES = {
 
 class AgentError(Exception):
     def __init__(self, code: str, message: str, hint: str = "", valid: list | None = None,
-                 fix: dict | None = None):
+                 fix: dict | None = None, details: dict | None = None):
         assert code in CODES, code
         super().__init__(message)
         self.code, self.message, self.hint, self.valid, self.fix = code, message, hint, valid, fix
+        self.details = details
 
     def to_dict(self) -> dict:
         data = {"code": self.code, "message": self.message, "retryable": CODES[self.code]}
@@ -39,4 +41,6 @@ class AgentError(Exception):
             data["valid"] = self.valid
         if self.fix is not None:
             data["fix"] = self.fix
+        if self.details:
+            data["details"] = self.details
         return data

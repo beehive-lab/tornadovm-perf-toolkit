@@ -48,15 +48,17 @@ Tool definitions are data: [`agent/tools.json`](../packages/tornado-perf-core/sr
 
 | Tool | Input (main fields) | Output |
 |---|---|---|
-| `environment` | `refresh` | targets (`key`, label, type, backend), TornadoVM/JDK found, installed/missing profilers, the server's limits. ~2 KB |
+| `environment` | `refresh`, `host` | targets (`key`, label, type, backend), TornadoVM/JDK found, installed/missing profilers, the server's limits. ~2 KB. With `host`: that server's devices |
 | `goals` | `kind` | goals with the question, the `kind` they need (run/compare/sweep), whether they work here |
-| `projects` | – | registered applications (main class, args, known TornadoVM tasks) |
-| `start_profile` | `kind`, `targets`, `goal` or `tools`; one of `project` / `app` / `from_session`; `args`, `tasks`, `repeat`, `warmup`, `sweep`; `wait_s`; `dry_run` | the result (below) if it finishes within `wait_s`, else `status: running` + progress. `dry_run`: launches, time limit, the program, and the equivalent `tornado-perf` command |
+| `projects` | `host` | registered applications (main class, args, known TornadoVM tasks, `buildable`); with `host`: those of that server |
+| `apps` | – | applications with a recipe (`tornado-perf app`, e.g. jitLLM): depths, settings with the values found here, problems |
+| `record_app` | `app`, `depth`, `settings`, `wait_s`, `dry_run` | records the app with its recipe; the result adds the app's own metrics and phases |
+| `start_profile` | `kind`, `targets`, `goal` or `tools`; one of `project` / `app` / `from_session`; `args`, `tasks`, `repeat` (default 3, 1 for sweeps), `warmup`, `sweep`; `build`; `host`; `wait_s`; `dry_run` | the result (below) if it finishes within `wait_s`, else `status: running` + progress. `dry_run`: launches, time limit, the program, and the equivalent `tornado-perf` command |
 | `job_status` | `session`, `wait_s`, `log_lines` | progress (`done`/`total`, current launch, recent output) or the result |
 | `cancel` | `session` | stops the session and its program |
-| `findings` | `session`, `min_severity`, `limit`, or `finding` | one line per finding (id, severity, impact, fix, methods); with `finding`: the full finding incl. `explanation`, `evidence`, `snippet`, `prompt_context` |
-| `rerun` | `session`, `changes` (`args`, `jvm_options`, `tasks`, `repeat`, `warmup`) | as `start_profile`; the result has `diff` against the original session (or the pinned baseline) |
-| `diff` | `after`, `before` (default: baseline or previous run) | before/after metrics, per task, `wall_change`, `significant` |
+| `findings` | `session`, `min_severity`, `limit`, or `finding` (+ `sources`) | one line per finding (id, severity, impact, fix, methods); with `finding`: the full finding incl. `explanation`, `evidence`, `snippet`, `prompt_context`, and `code`: the lines to change in the program's Java sources (below) |
+| `rerun` | `session`, `changes` (`args`, `jvm_options`, `tasks`, `repeat`, `warmup`), `build` | as `start_profile`; the result has `diff` against the original session (or the pinned baseline). A session from a remote host runs there again; an app recording is recorded again |
+| `diff` | `after`, `before` (default: baseline or previous run) | before/after metrics, per task, `wall_change`, `significant`, `test` (below) |
 | `sessions` | `project`, `kind`, `limit` | recent sessions |
 | `baseline` | `session`, `action` | pin/clear/show the reference run |
 | `read_output` | `session`, `pass`, `tail`, `grep` | the program's output lines |
@@ -89,6 +91,21 @@ A finished run's result (about 2–3 KB):
   `goal-needs-kind`, `app-missing`, `cannot-run`, `policy-denied`, `untrusted-session`,
   `limit-exceeded`, `busy`, `not-finished`. Example: an unknown target returns the valid keys;
   `goal: devices` with `kind: run` returns `fix: {"tool": "start_profile", "arguments": {…, "kind": "compare"}}`.
+- **Is a change real?** `diff.test` is Welch's t-test on the logarithms of the measured wall times
+  of the launches: `ratio` after/before with its 95% interval `ci95`, `p_value`, and `significant`
+  (p < 0.05 and at least 3% change). Runs and comparisons measure 3 launches by default for this;
+  with single launches the advisor's rule of thumb is used and the result says so.
+- **Code hints.** For findings that map onto TornadoVM API calls, `findings` with `finding` returns
+  `code.edits`: file, line, the line as it is, the suggested line and when it applies; plus
+  `code.kernels`, where the affected Java methods are declared. Covered:
+  `transfers-dominate`/`repeated-transfers` (`DataTransferMode.EVERY_EXECUTION` →
+  `FIRST_EXECUTION` for inputs, `UNDER_DEMAND` for results), `first-run-cost`
+  (`plan.withPreCompilation()`), `plan-rebuilt` (task graphs and plans created in a loop),
+  `wrong-default-device` (`plan.withDevice(TornadoExecutionPlan.getDevice(d, i))` with the fastest
+  device) and `fp64-on-gpu` (`double`/`DoubleArray` in the kernel). The sources are the project's
+  folder, the program's working folder, or `sources` (inside the allowed folders).
+- **Machine load.** A result warns when the machine was busy before the measurement (load average
+  above half the CPUs), as other programs may have disturbed the numbers.
 - **Size**: every result is trimmed to `max_output_chars` (12 000) by shortening its longest lists,
   and says which lists were shortened (`truncated`). Long texts are behind `findings` with
   `finding` and `read_output`.
@@ -112,7 +129,7 @@ flags file next to it):
    evidence, the method `demo.MatMul.matrixMultiplication`, the suggested change and a TornadoVM
    example (`DataTransferMode.FIRST_EXECUTION`).
 5. **Change and verify.** The agent edits and rebuilds the program, then `rerun {session}`:
-   `diff.wall_change = -0.63`, `significant: true` (beyond 2× the measured noise),
+   `diff.wall_change = -0.63`, `significant: true` (Welch's t-test over the 3 launches, p < 0.05),
    copy-in −90%, and `transfers-dominate` is gone.
 6. **Keep it.** `baseline {action: set}`: later runs and `gate` compare with it.
 7. **Next question.** `start_profile {from_session, kind: sweep, goal: size, targets: [java, ptx:2:0],
@@ -121,32 +138,48 @@ flags file next to it):
 
 ## 5. Long runs, cancellation, limits
 
-- **Asynchronous by default.** `start_profile`/`rerun` start the profile in the server and wait at
-  most `wait_s` (default 20 s, capped by `max_wait_s`, 60 s). `job_status` waits again. The
-  session is on disk from the start, so the desktop app shows it too.
+- **Asynchronous by default.** `start_profile`/`rerun`/`record_app` start the profile in the server
+  and wait at most `wait_s` (default 20 s, capped by `max_wait_s`, 60 s). `job_status` waits again.
+  The session is on disk from the start, so the desktop app shows it too. A build (`build: true`)
+  runs before that, within its own limit.
 - **Progress.** With an MCP `progressToken`, the server sends `notifications/progress`
   (`done`/`total` launches, or runs of a comparison/sweep).
 - **Cancellation.** MCP `notifications/cancelled` stops *waiting* (no answer is sent); the profile
   goes on, and `cancel` stops it (the program's whole process tree). When the client closes stdin,
   calls in progress answer with what they have; then, as on SIGTERM/SIGHUP, every running profile
-  is cancelled: no program is left behind.
-- **Runs of other processes.** The session folder is shared with the desktop app, the command line
-  and other agent servers. A profile one of them runs is reported as `running` with
-  `elsewhere: true` (it can be waited for, not cancelled from here). An agent server records its
-  process in `agent-owner.json` in the session folder, so its runs are known exactly; for runs of
-  the app or the CLI, the time limit decides: each launch is stopped after `timeout_s` and writes
-  files when it starts, so a session without a write for longer than its launches can take was left
-  behind by a process that died, and is reported as `interrupted`.
-- **One at a time.** `max_concurrent` (1), counted over every process on the same session folder:
-  measurements on the same machine disturb each other. A second start returns `busy` (retryable)
-  with the running sessions.
+  is cancelled: no program is left behind. The command line does the same when it is interrupted.
+- **One measurement at a time, on the whole machine.** Every run, comparison step and trace takes
+  the measurement lock of the session folder (`.measure.lock`, an operating-system file lock: it is
+  released when a process ends, even by a crash). The desktop app, the command line and agent
+  servers all take it; a run that finds it taken waits (`pending`, with a message saying for which
+  session). The agent API does not wait: it answers `busy` (retryable) with the session that
+  measures. Before each measurement the machine's load is recorded in the session.
+- **Runs of other processes.** A profile another process runs is reported as `running` with
+  `elsewhere: true` (it can be waited for, not cancelled from here): known exactly when that process
+  holds the lock or is an agent server (`agent-owner.json`), otherwise judged by the time limit of
+  its launches. A session left behind by a process that died is reported as `interrupted`.
+- **Builds.** `build: true` on `start_profile` or `rerun` builds a registered Maven or Gradle
+  project first, with the command the toolkit derives from the project (its wrapper, else `mvn
+  -q -DskipTests compile` / `gradle -q classes`), never one from the agent; within
+  `max_build_seconds` (900 s). A failure is a `build-failed` error with the compiler's messages
+  (`details.problems`). The result's `next_actions` propose `rerun` with `build: true` for projects.
+- **Remote hosts.** `host` on `environment`, `projects` and `start_profile` runs `tornado-perf` on a
+  GPU server over the user's ssh, only on hosts the person allowed (`--allow-host`). There the
+  agent runs projects registered on that server and sessions recorded there (no programs given by
+  path, builds or JVM options); the job (`remote-…`) is polled with `job_status`, and the session
+  is copied here when it ends. Next actions of such a session run on the same host. Cancelling stops
+  the local ssh; the remote run ends within its time limit.
+- **App recipes.** `apps` and `record_app` record applications the toolkit has a recipe for (their
+  own start commands). Settings that are folders or files (the app's folder holds the launcher
+  that runs) take only the values found, a listed choice, or a path in the allowed folders.
 - **What may run** ([`policy.py`](../packages/tornado-perf-core/src/tornado_perf_core/agent/policy.py);
   set with `--policy FILE` (TOML/JSON) and flags):
   - registered projects (`tornado-perf project create`, a person's step) and sessions recorded
-    on this machine; never sessions imported or fetched from elsewhere;
-  - programs given by path (`app`) only under `--allow-root` folders (none by default), only as
-    Java programs (classpath + main class, JAR, `.java`/`.class` file): no shell commands, no
-    traces, no remote hosts, no environment variables;
+    on this machine; never sessions imported or fetched from elsewhere (except on their own host);
+  - programs given by path (`app`) from the folder the server was started in, or the
+    `--allow-root` folders instead; none with `--projects-only`. Only Java programs (classpath +
+    main class, JAR, `.java`/`.class` file): no shell commands, no traces other than app recipes,
+    no environment variables;
   - JVM options that load or run code are refused (`-javaagent`, `-agentpath`, `-XX:OnError`, `@argfiles`, …);
   - a time limit per launch (`max_run_seconds`, 900 s) and a launch budget per profile
     (`max_launches`, 60: (warm-up + repeat) × devices × values);
@@ -169,46 +202,44 @@ The `--json` contract (TornadoInsight, CI) is not changed: `mcp` and `agent` are
 ## 7. Using it
 
 ```bash
-tornado-perf mcp --allow-root .            # an MCP server for the folder you work in
+tornado-perf mcp                           # an MCP server for the folder you work in
+tornado-perf mcp --projects-only --allow-host me@gpu-server
 tornado-perf --json agent call start_profile '{"project": "…", "targets": ["ptx:0:0"], "goal": "quick"}'
 ```
 
-Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- tornado-perf mcp --allow-root .`):
+Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- tornado-perf mcp`):
 
 ```json
-{"mcpServers": {"tornado-perf": {"command": "tornado-perf", "args": ["mcp", "--allow-root", "."]}}}
+{"mcpServers": {"tornado-perf": {"command": "tornado-perf", "args": ["mcp"]}}}
 ```
 
-## 8. Status of the prototype
+## 8. Status
 
-Ready to try and to review; not released. Tested: 20 tests (`tests/test_agent_api.py`) on Python
-3.10, 3.11 and 3.13, including the official MCP Python client; the loop in `examples/agent/`; the
-wheel carries `tools.json`. Not done yet: Windows (process ids for runs of other agent servers fall
-back to the time limit), a session with a real agent host on a TornadoVM machine, the decisions
-below, and the Java edition.
+Python edition: implemented and tested (`tests/test_agent_api.py`, `tests/test_cli_errors.py`) on
+Python 3.10 and 3.13, including the official MCP Python client and the loop in `examples/agent/`.
+Not yet: Windows (not run; the lock uses `msvcrt` there), a session with a real agent host on a
+TornadoVM machine, and the Java edition.
 
-## 9. Open questions
+## 9. Decisions and what is still open
 
-1. **Contract fixes in both editions.** Should `tornado-perf --json` also give an error *code*
-   (`"error_code"`, additive to contract 1) and turn its plain-text errors (unknown target, missing
-   application, nothing to diff) into the JSON error document? And should the CLI stop the
-   program it started when it is terminated? These are bugs for every client, not only agents, but
-   change the Java/Python CLI parity fixtures, so they should land in both editions together.
-2. **Traces, attach and remote.** Left out of the agent API: a trace runs a shell command, attach
-   reads another process, remote runs on another machine. Possible: traces of app recipes only
-   (`tornado-perf app`), and remote hosts from an allowlist in the policy.
-3. **Building.** After a code change the agent rebuilds with its own tools. Should projects record
-   their build command (Maven/Gradle) so `rerun` can rebuild first, and report build errors?
-4. **Default policy.** Ad-hoc programs are refused unless `--allow-root` is given. Is the working
-   folder a better default for coding agents, which can run programs from their shell anyway?
-5. **MCP tasks.** Newer MCP versions add a task mechanism for long-running calls; the session/job
-   model maps onto it. Adopt when the main hosts support it.
-6. **Noise.** `significant` uses the advisor's rule (change > 3% and > 2× the larger coefficient of
-   variation). Agents will make many small changes; is a statistical test over the repetitions
-   (and a default of `repeat: 3`) needed?
-7. **Hardware sharing.** `max_concurrent` is per server. Two agents (or an agent and a person in the
-   desktop app) on one GPU machine still disturb each other's measurements: a lock in the session
-   folder?
-8. **Code changes by the toolkit.** The agent edits the code itself, guided by `prompt_context`.
-   Should the advisor also return structured edits (file, method, a patch) where it can, e.g.
-   for `DataTransferMode`?
+Decided (December 2026), as recommended in the review of the open questions:
+
+| Question | Decision |
+|---|---|
+| CLI errors | `--json` errors are always the error document, with a stable `error_code` (additive to contract 1); an interrupted CLI stops its program and saves the session as `cancelled`. Both editions. |
+| Traces, attach, remote | App recipes (`record_app`) and remote hosts from an allowlist; no arbitrary traces, no attach. |
+| Building | `build: true` builds registered Maven/Gradle projects with a derived command; `build-failed` with the compiler's messages. |
+| Default policy | The server's working folder is allowed; `--projects-only` for locked-down setups. |
+| MCP tasks | Later: the session/job model maps onto them when the main hosts support them. |
+| Noise | 3 launches by default; Welch's t-test on log wall times (p-value, 95% interval). |
+| Hardware sharing | A measurement lock in the session folder, taken by every process and both editions; machine load recorded. |
+| Code changes | Structured hints (file, line, current, suggested) for the findings that map onto API calls; the agent makes the edit. |
+
+Still open:
+
+1. **Attach** to a running JVM through the agent API (only processes the agent's own session
+   started?).
+2. **Lock scope.** The lock is per session folder; two users, or two settings files, on one machine
+   do not see each other. A machine-wide lock needs a shared, writable place.
+3. **Adaptive repetitions**: repeat until the interval is narrow enough, within the launch budget.
+4. **More code hints**: work-group sizes (`WorkerGrid`), `@Parallel` loops, memory layout.
