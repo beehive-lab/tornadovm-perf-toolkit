@@ -703,7 +703,10 @@ public final class Trace {
             String why = e.getMessage() == null ? e.toString() : e.getMessage();
             s.status(Session.FAILED).message((why + " " + s.message()).strip());
         } finally {
-            if (lock != null) lock.release();
+            if (lock != null) {
+                Runner.noteConcurrent(s, lock);
+                lock.release();
+            }
             s.message(s.message().strip());
             runner.save(s);
             runner.handles.remove(s.id());

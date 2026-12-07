@@ -345,7 +345,7 @@ class Runner:
         measurement lock and note the machine's load. Returns the lock, or None if cancelled while
         waiting (the session is then saved as cancelled)."""
         from .measure_lock import MeasureLock, machine_load
-        lock = MeasureLock(self.store.root)
+        lock = MeasureLock(self.store.root, (session.target or {}).get("key", ""))
 
         def waiting(holder: dict) -> None:
             who = holder.get("session") or "another measurement"
@@ -365,7 +365,22 @@ class Runner:
         load = machine_load()
         if load:
             session.environment = {**session.environment, "load": load}
+        if lock.device:
+            session.environment = {**session.environment, "lock": "device"}
+        self.note_concurrent(session, lock)
         return lock
+
+    @staticmethod
+    def note_concurrent(session: Session, lock) -> None:
+        """With per-device locks: record the measurements on other devices that overlap this one (at its
+        start and its end), for ``diff`` to say the numbers may be disturbed."""
+        others = lock.others(session.id)
+        if not others:
+            return
+        seen = {(o["device"], o["session"]) for o in session.environment.get("concurrent", [])}
+        merged = list(session.environment.get("concurrent", [])) + [o for o in others
+                                                                   if (o["device"], o["session"]) not in seen]
+        session.environment = {**session.environment, "concurrent": merged}
 
     def _run(self, handle: RunHandle, session: Session, env: Environment, config: RunConfig, target: Target,
              passes: list[Pass]) -> None:
@@ -457,6 +472,7 @@ class Runner:
         except Exception as exc:  # report, never crash the UI thread
             session.status, session.message = FAILED, str(exc)
         finally:
+            self.note_concurrent(session, lock)
             lock.release()
             if alias:
                 try:  # the link and its temporary folder only; the session itself stays

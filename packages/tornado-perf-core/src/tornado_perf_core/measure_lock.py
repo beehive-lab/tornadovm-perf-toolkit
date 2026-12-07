@@ -12,11 +12,17 @@ A second lock is machine-wide, for processes with different session folders (oth
 settings files): ``/tmp/tornado-perf-measure.lock`` (``%ProgramData%\\tornado-perf\\measure.lock`` on
 Windows), created writable for everyone. ``TORNADO_PERF_MACHINE_LOCK`` names another file, or turns it
 off when empty. The folder lock is always taken first, so two processes never wait for each other.
+
+``TORNADO_PERF_LOCK_SCOPE=device`` (opt-in, for machines with several GPUs) takes both locks per
+device instead (``.measure-cuda-0-0.lock``, ``/tmp/tornado-perf-measure-cuda-0-0.lock``): runs on
+different devices then measure at the same time. They still share the CPU, memory and PCIe, so each
+session records the measurements that overlapped it (``environment.concurrent``) and ``diff`` says so.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -72,6 +78,19 @@ def machine_lock_path() -> Path | None:
     if IS_WINDOWS:
         return Path(os.environ.get("ProgramData") or r"C:\ProgramData") / "tornado-perf" / "measure.lock"
     return Path("/tmp/tornado-perf-measure.lock")
+
+
+def lock_scope() -> str:
+    """machine (the default): one measurement at a time on this machine; device: one per device."""
+    return "device" if os.environ.get("TORNADO_PERF_LOCK_SCOPE", "").strip().lower() == "device" else "machine"
+
+
+def _device_name(device: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.]+", "-", device or "").strip("-") or "host"
+
+
+def _with_device(path: Path, device: str) -> Path:
+    return path.with_name(f"{path.stem}-{device}{path.suffix}")
 
 
 def _shared(path: Path) -> None:
@@ -160,17 +179,46 @@ class _FileLock:
 
 
 class MeasureLock:
-    """The session folder's lock, then the machine's."""
+    """The session folder's lock, then the machine's; per device with TORNADO_PERF_LOCK_SCOPE=device
+    (``device``: a target key; "" for recordings of apps and attaches, which take the "host" lock)."""
 
-    def __init__(self, sessions_root: Path):
+    def __init__(self, sessions_root: Path, device: str = ""):
         self.root = Path(sessions_root)
+        self.device = _device_name(device) if lock_scope() == "device" else ""
         self.path = self.root / LOCK_FILE
-        self.info = self.root / INFO_FILE
+        self.machine = machine_lock_path()
+        if self.device:
+            self.path = _with_device(self.path, self.device)
+            self.machine = _with_device(self.machine, self.device) if self.machine is not None else None
+        self.info = self.path.with_name(self.path.name + ".json")
         self._parts = [_FileLock(self.path, self.info)]
-        machine = machine_lock_path()
-        if machine is not None and machine.resolve() != self.path.resolve():
-            self._parts.append(_FileLock(machine, machine.with_name(machine.name + ".json"), shared=True))
+        if self.machine is not None and self.machine.resolve() != self.path.resolve():
+            self._parts.append(_FileLock(self.machine, self.machine.with_name(self.machine.name + ".json"), shared=True))
         self._held: list[_FileLock] = []
+
+    def others(self, session_id: str = "") -> list[dict]:
+        """With per-device locks: the measurements running now on other devices ({device, session}).
+        Empty with the machine-wide lock, where nothing else measures at the same time."""
+        if not self.device:
+            return []
+        found: dict[str, dict] = {}
+        stem = Path(LOCK_FILE)
+        candidates = list(self.root.glob(f"{stem.stem}-*{stem.suffix}"))
+        if self.machine is not None:
+            base = machine_lock_path()
+            candidates += list(base.parent.glob(f"{base.stem}-*{base.suffix}")) if base is not None else []
+        for path in candidates:
+            if path.resolve() in (self.path.resolve(), self.machine.resolve() if self.machine else None):
+                continue
+            device = path.stem.split("-measure-", 1)[-1] if "-measure-" in path.stem else path.stem.split("-", 1)[-1]
+            part = _FileLock(path, path.with_name(path.name + ".json"))
+            if part.acquire("", wait=False):
+                part.release()
+                continue
+            session = part.holder().get("session") or "?"
+            if session != session_id:
+                found.setdefault(session, {"device": device, "session": session})
+        return sorted(found.values(), key=lambda o: (o["device"], o["session"]))
 
     def holder(self) -> dict:
         for part in self._parts:

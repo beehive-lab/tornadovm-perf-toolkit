@@ -484,6 +484,7 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
             session.status = FAILED
             session.message = (str(exc) + " " + session.message).strip()
         finally:
+            runner.note_concurrent(session, lock)
             lock.release()
             runner._save(session)
             runner.handles.pop(session.id, None)

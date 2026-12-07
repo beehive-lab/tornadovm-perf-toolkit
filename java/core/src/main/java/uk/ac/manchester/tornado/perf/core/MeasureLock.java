@@ -40,6 +40,12 @@ import java.util.function.Consumer;
  * files): {@code /tmp/tornado-perf-measure.lock} ({@code %ProgramData%\tornado-perf\measure.lock} on Windows),
  * writable for everyone. The system property {@code tornado.perf.machineLock}, else the environment variable
  * {@code TORNADO_PERF_MACHINE_LOCK}, names another file, or turns it off when empty. The folder lock is taken first.
+ *
+ * <p>{@code TORNADO_PERF_LOCK_SCOPE=device} (or the system property {@code tornado.perf.lockScope}; opt-in, for machines
+ * with several GPUs) takes both locks per device instead ({@code .measure-cuda-0-0.lock},
+ * {@code /tmp/tornado-perf-measure-cuda-0-0.lock}): runs on different devices then measure at the same time. They still
+ * share the CPU, memory and PCIe, so each session records the measurements that overlapped it
+ * ({@code environment.concurrent}) and diff says so.
  */
 public final class MeasureLock {
     public static final String LOCK_FILE = ".measure.lock";
@@ -61,6 +67,25 @@ public final class MeasureLock {
             return Path.of(data == null || data.isEmpty() ? "C:\\ProgramData" : data, "tornado-perf", "measure.lock");
         }
         return Path.of("/tmp/tornado-perf-measure.lock");
+    }
+
+    /** machine (the default): one measurement at a time on this machine; device: one per device. */
+    public static String lockScope() {
+        String given = System.getProperty("tornado.perf.lockScope");
+        if (given == null) given = System.getenv("TORNADO_PERF_LOCK_SCOPE");
+        return given != null && given.strip().equalsIgnoreCase("device") ? "device" : "machine";
+    }
+
+    static String deviceName(String device) {
+        String name = (device == null ? "" : device).replaceAll("[^A-Za-z0-9_.]+", "-").replaceAll("^-+|-+$", "");
+        return name.isEmpty() ? "host" : name;
+    }
+
+    static Path withDevice(Path path, String device) {
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name, suffix = dot > 0 ? name.substring(dot) : "";
+        return path.resolveSibling(stem + "-" + device + suffix);
     }
 
     /** One lock file and the file that says who holds it. */
@@ -174,17 +199,75 @@ public final class MeasureLock {
     }
 
     private final Path root;
+    /** The device of a per-device lock ("" with the machine-wide lock). */
+    public final String device;
+    final Path folder, machine;
     private final List<Part> parts = new ArrayList<>();
     private final List<Part> held = new ArrayList<>();
 
     public MeasureLock(Path sessionsRoot) {
+        this(sessionsRoot, "");
+    }
+
+    /** {@code device}: a target key; "" for recordings of apps and attaches (the "host" lock with per-device locks). */
+    public MeasureLock(Path sessionsRoot, String device) {
         this.root = sessionsRoot;
-        Path folder = sessionsRoot.resolve(LOCK_FILE);
-        parts.add(new Part(folder, sessionsRoot.resolve(INFO_FILE), false));
-        Path machine = machineLockPath();
+        this.device = lockScope().equals("device") ? deviceName(device) : "";
+        Path base = machineLockPath();
+        this.folder = this.device.isEmpty() ? sessionsRoot.resolve(LOCK_FILE) : withDevice(sessionsRoot.resolve(LOCK_FILE), this.device);
+        this.machine = base == null || this.device.isEmpty() ? base : withDevice(base, this.device);
+        parts.add(new Part(folder, folder.resolveSibling(folder.getFileName() + ".json"), false));
         if (machine != null && !machine.toAbsolutePath().normalize().equals(folder.toAbsolutePath().normalize())) {
             parts.add(new Part(machine, machine.resolveSibling(machine.getFileName() + ".json"), true));
         }
+    }
+
+    /**
+     * With per-device locks: the measurements running now on other devices ({device, session}), sorted. Empty with the
+     * machine-wide lock, where nothing else measures at the same time.
+     */
+    public List<ObjectNode> others(String sessionId) {
+        List<ObjectNode> out = new ArrayList<>();
+        if (device.isEmpty()) return out;
+        List<Path> candidates = new ArrayList<>();
+        Path base = machineLockPath();
+        for (Path[] dirAndBase : new Path[][]{{root, root.resolve(LOCK_FILE)}, {base == null ? null : base.getParent(), base}}) {
+            if (dirAndBase[0] == null || dirAndBase[1] == null || !Files.isDirectory(dirAndBase[0])) continue;
+            String name = dirAndBase[1].getFileName().toString();
+            int dot = name.lastIndexOf('.');
+            String stem = dot > 0 ? name.substring(0, dot) : name, suffix = dot > 0 ? name.substring(dot) : "";
+            try (var files = Files.list(dirAndBase[0])) {
+                files.filter(f -> {
+                    String n = f.getFileName().toString();
+                    return n.startsWith(stem + "-") && n.endsWith(suffix) && n.length() > stem.length() + 1 + suffix.length();
+                }).forEach(f -> candidates.add(f));
+            } catch (IOException ignored) {
+                // nothing to look at
+            }
+        }
+        java.util.TreeMap<String, ObjectNode> found = new java.util.TreeMap<>();
+        for (Path path : candidates) {
+            Path abs = path.toAbsolutePath().normalize();
+            if (abs.equals(folder.toAbsolutePath().normalize()) || (machine != null && abs.equals(machine.toAbsolutePath().normalize()))) continue;
+            String n = path.getFileName().toString();
+            String stemName = n.substring(0, n.lastIndexOf('.') > 0 ? n.lastIndexOf('.') : n.length());
+            String dev = stemName.contains("-measure-") ? stemName.substring(stemName.indexOf("-measure-") + 9) : stemName.substring(stemName.indexOf('-') + 1);
+            Part part = new Part(path, path.resolveSibling(n + ".json"), false);
+            if (part.acquire("", false, null, () -> true)) {
+                part.release();
+                continue;
+            }
+            String session = part.holder().path("session").asText("");
+            if (session.isEmpty()) session = "?";
+            if (!session.equals(sessionId) && !found.containsKey(session)) {
+                ObjectNode o = Json.object();
+                o.put("device", dev).put("session", session);
+                found.put(session, o);
+            }
+        }
+        out.addAll(found.values());
+        out.sort(java.util.Comparator.comparing((ObjectNode o) -> o.get("device").asText()).thenComparing(o -> o.get("session").asText()));
+        return out;
     }
 
     /** Who holds the lock: {pid, host, session, since}, or an empty object. */

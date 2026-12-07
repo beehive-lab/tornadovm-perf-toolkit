@@ -175,6 +175,27 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     assert uses_matrix_units('extern "C" __global__ void k(half *a) { wmma::mma_sync(c, a, b, c); }')
     assert uses_matrix_units(".entry k() {\n  wmma.mma.sync.aligned.row.col.m16n16k16.f32.f16 {%f1}, {%r1}, {%r2}, {%f1};\n}")
 
+def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    runner = Runner(store)
+    config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
+    alone = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    other = MeasureLock(store.root, "opencl:1:0")  # another process measuring on another GPU
+    assert other.acquire("someone-else", wait=False)
+    try:
+        beside = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    finally:
+        other.release()
+    assert beside.status == COMPLETED and beside.environment["lock"] == "device"
+    assert beside.environment["concurrent"] == [{"device": "opencl-1-0", "session": "someone-else"}]
+    assert "concurrent" not in alone.environment
+    result = diff(alone, beside)
+    assert result["concurrent"] == {"after": beside.environment["concurrent"]}
+    assert result["summary"].endswith("Measured while other devices were measuring (after: opencl-1-0): they share "
+                                      "the CPU, memory and PCIe, so the numbers may be disturbed.")
+    assert "concurrent" not in diff(alone, alone)
+
 def test_advisor_findings(env, store):
     found, _ = _findings(env, store, ["--heavy-transfers"])
     assert "transfers-dominate" in found and found["transfers-dominate"].severity == "high"

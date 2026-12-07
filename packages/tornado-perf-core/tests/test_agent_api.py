@@ -804,3 +804,17 @@ def test_a_sweep_compares_variants_the_program_selects_with_an_argument(api, app
     assert sweep["status"] == "completed", sweep
     rows = sweep["sweep"]["rows"]
     assert [r["value"] for r in rows] == ["simd", "tiled"] and all(r.get("fastest") == "ptx:2:0" for r in rows), rows
+
+
+def test_per_device_locks_let_an_agent_measure_on_a_free_device(api, app, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    other = MeasureLock(api.sessions.root, "opencl:1:0")
+    assert other.acquire("someone-else", wait=False)
+    try:
+        assert error_of(api, "start_profile", {**program(app), "targets": ["opencl:1:0"]})["code"] == "busy"
+        done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
+        assert done["status"] == "completed", done
+        assert api.sessions.get(done["session"]).environment["concurrent"][0]["device"] == "opencl-1-0"
+    finally:
+        other.release()

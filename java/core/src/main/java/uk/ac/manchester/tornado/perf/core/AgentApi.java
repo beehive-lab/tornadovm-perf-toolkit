@@ -304,7 +304,7 @@ public final class AgentApi {
         }
         Session s;
         synchronized (lock) {
-            checkBusy();
+            checkBusy(List.of(""));
             s = Trace.start(runner, env(), Trace.Config.fromJson(cfg), false);
             jobs.put(s.id(), job(1, null));
             writeOwner(s.id());
@@ -351,7 +351,7 @@ public final class AgentApi {
         double duration = Math.min(a.path("duration_s").asDouble(30), policy.maxRunSeconds);
         Session s;
         synchronized (lock) {
-            checkBusy();
+            checkBusy(List.of(""));
             s = Attach.start(runner, env(), pid, procs.get(pid).main(), used, duration, a.path("name").asText(""), false);
             jobs.put(s.id(), job(1, null));
             writeOwner(s.id());
@@ -451,7 +451,7 @@ public final class AgentApi {
         }
         Session s;
         synchronized (lock) {
-            checkBusy();
+            checkBusy(keys);
             s = switch (kind) {
                 case "run" -> runner.start(e, cfg, targets.get(0), tools, false);
                 case "compare" -> runner.startComparison(e, cfg, targets, tools, false);
@@ -499,7 +499,7 @@ public final class AgentApi {
         ObjectNode built = a.path("build").asBoolean(false) ? build(old.project(), progress, cancelled) : null;
         Session s;
         synchronized (lock) {
-            checkBusy();
+            checkBusy(targets);
             s = runner.rerun(env(), old.id(), overrides, false);
             ObjectNode job = job(s.kind().equals("run") ? launches(cfg, old.tools(), 1, 1) : targets.size() * values, null);
             job.put("rerun_of", old.id());
@@ -517,7 +517,7 @@ public final class AgentApi {
         }
         Session s;
         synchronized (lock) {
-            checkBusy();
+            checkBusy(List.of(""));
             ObjectNode overrides = Json.object();
             overrides.put("timeout_s", Math.min(old.config().path("timeout_s").asDouble(policy.maxRunSeconds), policy.maxRunSeconds));
             s = runner.rerun(env(), old.id(), overrides, false);
@@ -1258,7 +1258,7 @@ public final class AgentApi {
             if (pid == ProcessHandle.current().pid()) return "dead";  // ours, but no longer in the runner
             return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) ? "elsewhere" : "dead";
         }
-        MeasureLock ml = new MeasureLock(sessions.root());
+        MeasureLock ml = new MeasureLock(sessions.root(), s.target() == null ? "" : s.target().path("key").asText(""));
         if (ml.holder().path("session").asText("").equals(s.id()) && ml.busy() != null) return "elsewhere";  // it holds the lock now
         // Started by the desktop app or the command line: each launch ends within its time limit, and every launch writes
         // files in the session folder when it starts; longer than one run's launches since the last write: the process has gone.
@@ -1350,17 +1350,37 @@ public final class AgentApi {
 
     /** One measurement at a time on this machine: this server's profiles, and the measurement lock every process takes. */
     void checkBusy() {
+        checkBusy(null);
+    }
+
+    /**
+     * With per-device locks (TORNADO_PERF_LOCK_SCOPE=device), only the devices it will use ({@code devices}; "" for
+     * recordings and attaches; null: a build, which then does not wait).
+     */
+    void checkBusy(List<String> devices) {
+        boolean perDevice = MeasureLock.lockScope().equals("device");
+        if (perDevice && devices == null) return;
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        if (perDevice) for (String d : devices) wanted.add(new MeasureLock(sessions.root(), d).device);
         List<String> running = new ArrayList<>();
         for (String sid : runner.handles.keySet()) {
             try {
-                if (sessions.get(sid).parent().isEmpty()) running.add(sid);
+                Session other = sessions.get(sid);
+                if (!other.parent().isEmpty()) continue;
+                if (perDevice && !wanted.contains(new MeasureLock(sessions.root(), other.target() == null ? "" : other.target().path("key").asText("")).device)) continue;
+                running.add(sid);
             } catch (IOException e) {
                 running.add(sid);
             }
         }
         if (running.isEmpty()) {
-            ObjectNode holder = new MeasureLock(sessions.root()).busy();
-            if (holder != null) running.add(holder.path("session").asText("").isEmpty() ? "?" : holder.get("session").asText());
+            for (String d : perDevice ? devices : List.of("")) {
+                ObjectNode holder = new MeasureLock(sessions.root(), d).busy();
+                if (holder != null) {
+                    running.add(holder.path("session").asText("").isEmpty() ? "?" : holder.get("session").asText());
+                    break;
+                }
+            }
         }
         if (!running.isEmpty()) {
             String who = running.get(0);
