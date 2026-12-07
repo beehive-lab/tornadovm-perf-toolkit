@@ -244,4 +244,16 @@ class ApiTest {
         String out = new String(p.getInputStream().readAllBytes());
         assertTrue(out.contains("\"ok\": true"), out);
     }
+
+    @Test
+    void settingsRefuseAJdkHomeThatIsNoJdk() throws Exception {
+        Api api = api();
+        Path jdk = Files.createDirectories(tmp.resolve("25.0.2-tem/bin")).getParent();
+        Files.writeString(jdk.resolve("bin/java"), "");
+        JsonNode r = api.invoke("save_settings", Json.MAPPER.valueToTree(List.of(java.util.Map.of("java_home", tmp.resolve("nowhere").toString()))));
+        assertTrue(r.path("error").asText().contains("is not a JDK (it has no bin/java)"), r.toString());
+        assertEquals("", call(api, "get_settings").path("settings").path("java_home").asText());
+        call(api, "save_settings", java.util.Map.of("java_home", jdk.resolve("Contents/Home").toString()));
+        assertEquals(jdk.toString(), call(api, "get_settings").path("settings").path("java_home").asText()); // saved as the JDK folder
+    }
 }
