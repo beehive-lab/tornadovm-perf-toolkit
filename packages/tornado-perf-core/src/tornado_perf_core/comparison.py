@@ -166,12 +166,27 @@ def diff(before: Session, after: Session) -> dict:
              for t in dict.fromkeys([*tasks_b, *tasks_a])]
     wall = next((r for r in rows if r["metric"].startswith("Wall")), None)
     noise = max(before.wall_time_cv or 0, after.wall_time_cv or 0)
+    from .agent.stats import compare_times  # standard library only; imported here to avoid a cycle
+    test = compare_times(before.wall_times, after.wall_times)
     summary = "Not enough data to compare."
     if wall and wall["change"] is not None:
         pct = abs(wall["change"]) * 100
-        if noise and pct / 100 < 2 * noise:
+        direction = "improved" if wall["change"] < 0 else "regressed"
+        if test["significant"] is not None:  # 2 or more launches on each side: Welch's t-test
+            p = test["p_value"]
+            pv = "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+            lo, hi = test["ci95"]
+            if test["significant"]:
+                summary = (f"Wall time {direction} by {pct:.1f}%, a real change ({pv}; after/before "
+                           f"{test['ratio']:.3f}, 95% interval {lo:.3f} to {hi:.3f}).")
+            elif p < 0.05:
+                summary = f"Wall time changed by {pct:.1f}%: real ({pv}) but under 3%."
+            else:
+                summary = (f"Wall time changed by {pct:.1f}%, not distinguishable from noise ({pv}; 95% interval "
+                           f"of after/before {lo:.3f} to {hi:.3f}); repeat with more repetitions.")
+        elif noise and pct / 100 < 2 * noise:
             summary = (f"Wall time changed by {pct:.1f}%, within measurement noise "
                        f"(variation {noise:.0%}); repeat with more repetitions.")
         else:
-            summary = f"Wall time {'improved' if wall['change'] < 0 else 'regressed'} by {pct:.1f}%."
-    return {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary}
+            summary = f"Wall time {direction} by {pct:.1f}%."
+    return {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
