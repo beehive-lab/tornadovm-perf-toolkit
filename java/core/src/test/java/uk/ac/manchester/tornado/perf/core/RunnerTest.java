@@ -193,7 +193,13 @@ class RunnerTest {
         int n = 0;
         while (m.find()) n++;
         assertEquals(3, n);
-        assertTrue(Adapters.LOCAL_MEMORY.matcher("kernel void b() { threadgroup float t[16]; }").find());
-        assertTrue(!Adapters.LOCAL_MEMORY.matcher("__kernel void a(__global float *x) { float s = 0; }").find());
+        // TornadoVM's signatures always carry a local-memory pointer; only array declarations count
+        String metal = "kernel void MatMul_mxm(device long *_kernel_context [[buffer(0)]], threadgroup uchar *_local_region [[threadgroup(2)]], uint3 _thread_position_in_threadgroup [[thread_position_in_threadgroup]]) {\n  threadgroup_barrier(mem_flags::mem_threadgroup);\n}";
+        String helper = "static inline void st(simdgroup_float8x8 m, threadgroup float *p, int base) { }";
+        String opencl = "__kernel void mxm(__global long *_kernel_context, __constant uchar *_constant_region, __local uchar *_local_region, __global int *_atomics) {\n  barrier(CLK_LOCAL_MEM_FENCE);\n}";
+        assertTrue(!Adapters.LOCAL_MEMORY.matcher(metal).find() && !Adapters.LOCAL_MEMORY.matcher(helper).find()
+                && !Adapters.LOCAL_MEMORY.matcher(opencl).find());
+        assertTrue(Adapters.LOCAL_MEMORY.matcher(metal.replace("{\n", "{\n  threadgroup float v0[256];\n")).find()); // as on an M4 Pro
+        assertTrue(Adapters.LOCAL_MEMORY.matcher(opencl.replace("{\n", "{\n  __local float ul_0[256];\n")).find());
     }
 }
