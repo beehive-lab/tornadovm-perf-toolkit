@@ -11,4 +11,4 @@ python examples/agent/mcp_loop.py --server "java/tornado-perf"     # another edi
 ```
 
 The design is in [docs/AGENT_API.md](../../docs/AGENT_API.md). To use the server from Claude Code:
-`claude mcp add tornado-perf -- tornado-perf mcp --allow-root .`
+`claude mcp add tornado-perf -- tornado-perf mcp`

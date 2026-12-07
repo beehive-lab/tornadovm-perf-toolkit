@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """What an agent may run through the agent API.
 
-The agent chooses *what to measure* (goal, devices, sizes, repetitions), not *what to execute*: by
-default it can run registered projects (``tornado-perf project create``, a human step) and re-run
-sessions recorded on this machine. Programs given by path (``app``) are refused unless the
-person who started the server named folders they may come from (``--allow-root``). Every launch
-has a time limit, a profile has a launch budget, and only a few run at the same time.
+The agent chooses *what to measure* (goal, devices, sizes, repetitions), not *what to execute*: it
+can run registered projects (``tornado-perf project create``, a human step), re-run sessions
+recorded on this machine, and run Java programs given by path (``app``) from the folder the server
+was started in (or the folders named with ``--allow-root``). ``--projects-only`` turns programs
+given by path off. Every launch has a time limit and a profile has a launch budget.
 """
 from __future__ import annotations
 
@@ -27,14 +27,19 @@ class Policy:
     allow_projects: bool = True  # registered projects
     allow_rerun: bool = True  # sessions recorded on this machine (never ones imported or fetched)
     allowed_roots: list[str] = field(default_factory=list)  # app paths allowed under these folders
+    projects_only: bool = False  # no programs given by path at all
+    allow_apps: bool = True  # app recipes (tornado-perf app): their own commands, settings checked
+    remote_hosts: list[str] = field(default_factory=list)  # ssh destinations the agent may run on
     max_run_seconds: float = 900.0  # per launch of the program
     max_launches: int = 60  # per profile: (warm-up + repeat) x devices x values
-    max_concurrent: int = 1  # profiles running at the same time (measurements disturb each other)
-    max_wait_s: float = 60.0  # longest a single call blocks
+    max_wait_s: float = 60.0  # longest a single call blocks (a build is not counted)
+    max_build_seconds: float = 900.0  # a project's build before a run (build: true)
     max_output_chars: int = 12_000  # results are trimmed to this size
 
     @classmethod
-    def load(cls, path: str | Path | None = None, **overrides) -> "Policy":
+    def load(cls, path: str | Path | None = None, default_root: str | None = None, **overrides) -> "Policy":
+        """Settings from ``path`` (TOML or JSON), then ``overrides``. Without any allowed folder,
+        ``default_root`` (the server's working folder) is allowed, unless ``projects_only``."""
         data: dict = {}
         if path:
             text = Path(path).read_text(encoding="utf-8")
@@ -54,10 +59,14 @@ class Policy:
         for key, value in overrides.items():
             if value is None:
                 continue
-            if key == "allowed_roots":
-                policy.allowed_roots = [*policy.allowed_roots, *value]
+            if key in ("allowed_roots", "remote_hosts"):
+                setattr(policy, key, [*getattr(policy, key), *value])
             else:
                 setattr(policy, key, value)
+        if not policy.allowed_roots and default_root:
+            policy.allowed_roots = [default_root]
+        if policy.projects_only:
+            policy.allowed_roots = []
         policy.allowed_roots = [str(Path(r).expanduser().resolve()) for r in policy.allowed_roots]
         return policy
 
@@ -71,10 +80,9 @@ class Policy:
     def check_app(self, app: dict) -> None:
         """An ad-hoc program (paths given by the agent): every path must be under an allowed root."""
         if not self.allowed_roots:
-            raise AgentError("policy-denied", "This server does not run programs given by path.",
+            raise AgentError("policy-denied", "This server does not run programs given by path (--projects-only).",
                              hint="Use a registered project (tool: projects) or from_session. A person can register "
-                                  "the program with `tornado-perf project create PATH`, or start the server with "
-                                  "--allow-root FOLDER.")
+                                  "the program with `tornado-perf project create PATH`.")
         cwd = Path(app.get("cwd") or os.getcwd())
         if not cwd.is_absolute():
             cwd = Path(os.getcwd()) / cwd
@@ -87,11 +95,16 @@ class Policy:
         if not (app.get("classpath") or app.get("jar") or app.get("java_file")):
             raise AgentError("invalid-argument", "app needs classpath + main_class, jar, or java_file.")
         for p in paths:
-            full = Path(p).expanduser()
-            full = (full if full.is_absolute() else cwd / full).resolve()
-            if not any(full == Path(r) or Path(r) in full.parents for r in self.allowed_roots):
-                raise AgentError("policy-denied", f"{p} is outside the folders this server may run programs from.",
-                                 hint="Allowed: " + ", ".join(self.allowed_roots), valid=self.allowed_roots)
+            self.check_path(p, cwd)
+
+    def check_path(self, path: str, cwd: Path | None = None) -> None:
+        """A path under one of the allowed folders."""
+        full = Path(path).expanduser()
+        full = (full if full.is_absolute() else (cwd or Path(os.getcwd())) / full).resolve()
+        if not any(full == Path(r) or Path(r) in full.parents for r in self.allowed_roots):
+            raise AgentError("policy-denied", f"{path} is outside the folders this server may run programs from.",
+                             hint="Allowed: " + (", ".join(self.allowed_roots) or "none (--projects-only)"),
+                             valid=self.allowed_roots)
 
     def check_jvm_options(self, options: list[str]) -> None:
         for option in options:

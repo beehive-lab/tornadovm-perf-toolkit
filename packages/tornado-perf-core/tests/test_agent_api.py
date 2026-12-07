@@ -174,16 +174,29 @@ def _running_elsewhere(api, owner_pid=None):
     return session
 
 
+def _hold_lock(root, session_id):
+    """Another process measuring: it holds the measurement lock of the session folder."""
+    import subprocess
+    code = ("import sys, time; from pathlib import Path; from tornado_perf_core.measure_lock import MeasureLock; "
+            "lock = MeasureLock(Path(sys.argv[1])); lock.acquire(sys.argv[2]); print('locked', flush=True); time.sleep(60)")
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "packages" / "tornado-perf-core" / "src")}
+    proc = subprocess.Popen([sys.executable, "-c", code, str(root), session_id], stdout=subprocess.PIPE, text=True,
+                            env=env)
+    assert proc.stdout.readline().strip() == "locked"
+    return proc
+
+
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="process ids")
 def test_runs_of_other_processes(api, app):
-    import subprocess
-    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    live = _running_elsewhere(api)
+    other = _hold_lock(api.sessions.root, live.id)
+    (api.sessions.path(live.id) / "agent-owner.json").write_text(
+        json.dumps({"pid": other.pid, "host": __import__("socket").gethostname()}), encoding="utf-8")
     try:
-        live = _running_elsewhere(api, other.pid)
         status = api.call("job_status", {"session": live.id, "wait_s": 0})
         assert status["status"] == "running" and status["elsewhere"] and str(other.pid) in status["note"]
         e = error_of(api, "start_profile", {**program(app), "targets": ["java"], "wait_s": 0})
-        assert e["code"] == "busy" and live.id in e["valid"]  # one profile at a time, across processes
+        assert e["code"] == "busy" and e["valid"] == [live.id]  # one measurement at a time, across processes
         assert error_of(api, "cancel", {"session": live.id})["code"] == "not-finished"
         assert error_of(api, "findings", {"session": live.id})["code"] == "not-finished"
     finally:
@@ -191,6 +204,27 @@ def test_runs_of_other_processes(api, app):
         other.wait()
     assert api.call("job_status", {"session": live.id, "wait_s": 0})["status"] == "interrupted"  # its owner died
     assert api.call("start_profile", {**program(app), "targets": ["java"], "wait_s": 30})["status"] == "completed"
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="process ids")
+def test_a_run_waits_for_the_measurement_lock(api, app):
+    from tornado_perf_core.runner import Runner
+    from tornado_perf_core.sessions import RunConfig
+    other = _hold_lock(api.sessions.root, "someone-else")
+    try:
+        session = Runner(api.sessions).start(api.env, RunConfig(classpath=str(app), main_class="demo.Main"),
+                                             api.env.target("java"), ["jfr"])
+        time.sleep(1.0)
+        waiting = api.sessions.get(session.id)
+        assert waiting.status == "pending" and "someone-else" in waiting.message
+    finally:
+        other.kill()
+        other.wait()
+    deadline = time.time() + 30
+    while api.sessions.get(session.id).status in ("pending", "running") and time.time() < deadline:
+        time.sleep(0.2)
+    done = api.sessions.get(session.id)
+    assert done.status == "completed" and not done.message and done.environment.get("load")
 
 
 def test_runs_of_the_desktop_app_or_cli_are_judged_by_their_time_limit(api):
@@ -235,6 +269,112 @@ def test_findings_next_actions_rerun_and_diff(api, app):
     assert [s["session"] for s in listed][:2] == [after["session"], first["session"]]
 
 
+FAKE_MVNW = """#!/bin/sh
+# Stand-in for a Maven wrapper: "compiles" src/demo.flags into target/classes, or fails on a syntax error.
+if grep -q SYNTAX src/demo.flags; then
+  echo "[ERROR] /p/src/main/java/demo/MatMul.java:[12,5] ';' expected"
+  echo "[ERROR] BUILD FAILURE"
+  exit 1
+fi
+mkdir -p target/classes && cp src/demo.flags target/classes/demo.flags
+"""
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX shell wrapper")
+def test_build_before_rerun(api, tmp_path):
+    from tornado_perf_core.projects import detect
+    folder = tmp_path / "work" / "matmul"
+    (folder / "src").mkdir(parents=True)
+    (folder / "pom.xml").write_text("<project/>", encoding="utf-8")
+    (folder / "mvnw").write_text(FAKE_MVNW, encoding="utf-8")
+    (folder / "mvnw").chmod(0o755)
+    (folder / "src" / "demo.flags").write_text("--heavy-transfers --extra-ms 250\n", encoding="utf-8")
+    project = detect(folder, run_build_tool=False)
+    project.config["main_class"], project.config["device_tasks"] = "demo.Main", ["compute.mxm"]
+    project = api.projects.save(project)
+    first = api.call("start_profile", {"project": project.id, "targets": ["ptx:2:0"], "build": True, "repeat": 3,
+                                       "wait_s": 30})
+    assert first["status"] == "completed" and first["build"]["command"].endswith("-DskipTests compile")
+    assert first["findings"][0]["id"] == "transfers-dominate"
+    assert {"tool": "rerun", "arguments": {"session": first["session"], "build": True}} in [
+        {k: a[k] for k in ("tool", "arguments")} for a in first["next_actions"]]
+    (folder / "src" / "demo.flags").write_text("SYNTAX\n", encoding="utf-8")  # a change that does not compile
+    e = error_of(api, "rerun", {"session": first["session"], "build": True})
+    assert e["code"] == "build-failed" and "';' expected" in e["details"]["problems"][0]
+    (folder / "src" / "demo.flags").write_text("\n", encoding="utf-8")  # the fix
+    after = api.call("rerun", {"session": first["session"], "build": True, "wait_s": 30})
+    assert after["diff"]["wall_change"] < -0.3 and "transfers-dominate" not in {f["id"] for f in after["findings"]}
+    e = error_of(api, "start_profile", {**program(tmp_path / "work" / "app"), "targets": ["java"], "build": True})
+    assert e["code"] == "invalid-argument" and "project" in e["message"]
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX launcher script")
+def test_record_app_recipe(api, tmp_path, monkeypatch):
+    import stat
+    monkeypatch.setenv("HOME", str(tmp_path))
+    home = tmp_path / "repositories" / "jitLLM"
+    home.mkdir(parents=True)
+    launcher = home / "jitllm"
+    launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {DATA / 'fake_jitllm.py'} \"$@\"\n")
+    launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "small.gguf").write_bytes(b"x" * 10)
+    listed = {x["id"]: x for x in api.call("apps")["apps"]}
+    assert listed["jitllm"]["problems"] == [] and "overview" in [d["id"] for d in listed["jitllm"]["depths"]]
+    # the folder holds the launcher that runs: only the one found, or one in an allowed folder
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    e = error_of(api, "record_app", {"app": "jitllm", "settings": {"home": str(elsewhere)}})
+    assert e["code"] == "policy-denied"
+    assert error_of(api, "record_app", {"app": "nope"})["valid"] == ["jitllm"]
+    assert error_of(api, "record_app", {"app": "jitllm", "settings": {"colour": "x"}})["code"] == "invalid-argument"
+    plan = api.call("record_app", {"app": "jitllm", "settings": {"max_new_tokens": 5}, "dry_run": True})
+    assert plan["argv"][0] == str(launcher) and plan["settings"]["max_new_tokens"] == "5"
+    first = api.call("record_app", {"app": "jitllm", "settings": {"max_new_tokens": 5, "prompt": "one two"},
+                                    "wait_s": 30})
+    assert first["kind"] == "trace" and first["status"] == "completed", first
+    phases = {p["phase"]: p for p in first["app"]["phases"]}
+    assert phases["decode"]["steps"] == 5 and first["app"]["metrics"]
+    assert any(a["tool"] == "rerun" for a in first["next_actions"])
+    again = api.call("rerun", {"session": first["session"], "wait_s": 30})
+    assert again["status"] == "completed" and again["diff"]["before"] == first["session"]
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="fake ssh uses bash")
+def test_remote_host(api, sdk, tmp_path, monkeypatch):
+    import shlex
+    from tornado_perf_core import remote
+    monkeypatch.setattr(remote, "SSH", str(DATA / "fake_ssh.py"))
+    server = tmp_path / "server.json"
+    server.write_text(json.dumps({"sessions_dir": str(tmp_path / "server-sessions")}), encoding="utf-8")
+    api.settings.remote_command = " ".join(shlex.quote(p) for p in [
+        sys.executable, "-m", "tornado_perf_core.cli", "--settings", str(server), "--tornado-sdk", str(sdk)])
+    e = error_of(api, "environment", {"host": "me@gpu"})
+    assert e["code"] == "policy-denied"
+    api.policy.remote_hosts = ["me@gpu"]
+    machine = api.call("environment", {"host": "me@gpu"})
+    assert "ptx:2:0" in [t["key"] for t in machine["targets"]]
+    e = error_of(api, "start_profile", {"host": "me@gpu", "app": {"classpath": "/x", "main_class": "M"},
+                                        "targets": ["ptx:2:0"]})
+    assert e["code"] == "policy-denied"
+    from tornado_perf_core.projects import Project, ProjectStore
+    ProjectStore(tmp_path / "projects").save(Project(id="mm", name="mm", source="manual", config={
+        "main_class": "demo.Main", "classpath": "a", "device_tasks": ["compute.mxm"],
+        "app_args": ["--heavy-transfers"]}))
+    assert [p["id"] for p in api.call("projects", {"host": "me@gpu"})["projects"]] == ["mm"]
+    started = api.call("start_profile", {"host": "me@gpu", "project": "mm", "targets": ["ptx:2:0"], "wait_s": 0})
+    assert started["status"] == "running" and started["session"].startswith("remote-")
+    done = api.call("job_status", {"session": started["session"], "wait_s": 60})
+    assert done["status"] == "completed" and done["remote"]["host"] == "me@gpu" and done["repetitions"] == 3
+    assert done["findings"][0]["id"] == "transfers-dominate"
+    action = next(a for a in done["next_actions"] if a["tool"] == "start_profile")
+    assert action["arguments"]["host"] == "me@gpu"  # next steps run where the data came from
+    again = api.call("rerun", {"session": done["session"], "wait_s": 60})
+    assert again["status"] == "completed" and again["remote"]["host"] == "me@gpu"
+    e = error_of(api, "start_profile", {"host": "me@gpu", "project": "nope", "targets": ["ptx:2:0"], "wait_s": 60})
+    assert e["code"] == "cannot-run" and e["details"]["remote_error_code"] == "unknown-project"
+
+
 def test_compare_and_sweep_results(api, app):
     comp = api.call("start_profile", {**program(app), "targets": ["ptx:2:0", "opencl:1:1", "java"],
                                       "goal": "devices", "wait_s": 60})
@@ -259,9 +399,12 @@ def test_trim_keeps_results_under_the_limit():
 
 def test_policy_file(tmp_path):
     f = tmp_path / "agent.toml"
-    f.write_text('[agent]\nmax_concurrent = 2\nallowed_roots = ["."]\n', encoding="utf-8")
+    f.write_text('[agent]\nmax_launches = 20\nallowed_roots = ["."]\n', encoding="utf-8")
     p = Policy.load(f, max_run_seconds=30)
-    assert p.max_concurrent == 2 and p.max_run_seconds == 30 and Path(p.allowed_roots[0]).is_absolute()
+    assert p.max_launches == 20 and p.max_run_seconds == 30 and Path(p.allowed_roots[0]).is_absolute()
+    assert Policy.load(default_root=str(tmp_path)).allowed_roots == [str(tmp_path.resolve())]  # the working folder
+    assert Policy.load(default_root=str(tmp_path), allowed_roots=["/opt"]).allowed_roots == ["/opt"]
+    assert Policy.load(default_root=str(tmp_path), projects_only=True).allowed_roots == []
     unknown = tmp_path / "agent.json"
     unknown.write_text('{"run_anything": true}', encoding="utf-8")
     with pytest.raises(ValueError):
@@ -278,9 +421,10 @@ def test_cli_agent_call(sdk, app, tmp_path, capsys):
     assert main([*base, "agent", "tools"]) == 0
     assert len(json.loads(capsys.readouterr().out)["tools"]) == len(tool_definitions())
     args = json.dumps({**program(app), "targets": ["ptx:2:0"], "wait_s": 0})
-    assert main([*base, "agent", "call", "start_profile", args]) == 1  # no --allow-root: denied
+    assert main([*base, "agent", "call", "start_profile", args]) == 1  # outside the working folder: denied
     out = json.loads(capsys.readouterr().out)
     assert out["contract"] == 1 and out["error"] and out["error_detail"]["code"] == "policy-denied"
+    assert out["error_code"] == "policy-denied"
     # one-shot: waits for the run to finish although wait_s is 0 (the process ends with the call)
     assert main([*base, "agent", "call", "start_profile", args, "--allow-root", str(app.parent)]) == 0
     out = json.loads(capsys.readouterr().out)
@@ -432,3 +576,67 @@ def test_interoperates_with_the_mcp_python_sdk(sdk, app, tmp_path):
     is_error = getattr(result, "is_error", getattr(result, "isError", None))  # SDK 2.x / 1.x names
     structured = getattr(result, "structured_content", getattr(result, "structuredContent", None))
     assert is_error is False and structured["status"] == "completed"
+
+
+def test_statistics():
+    import math
+    from tornado_perf_core.agent.stats import compare_times, t_cdf, welch
+    assert abs(t_cdf(1.0, 1) - 0.75) < 1e-9  # Cauchy
+    assert abs(t_cdf(1.5, 2) - (0.5 + 1.5 / (2 * math.sqrt(2 + 1.5 ** 2)))) < 1e-9
+    assert abs(t_cdf(-2.0, 7) + t_cdf(2.0, 7) - 1) < 1e-12
+    w = welch([1, 2, 3], [4, 5, 6])  # t = 3.674, df = 4: p = 0.0213
+    assert abs(w["t"] - 3.6742) < 1e-3 and abs(w["df"] - 4) < 1e-9 and abs(w["p_value"] - 0.0213) < 5e-4
+    clear = compare_times([1.00, 1.02, 0.98], [0.50, 0.51, 0.49])
+    assert clear["significant"] and clear["p_value"] < 0.001 and clear["ci95"][0] < 0.5 < clear["ci95"][1]
+    noisy = compare_times([1.0, 1.3, 0.8], [0.95, 1.25, 0.85])
+    assert noisy["significant"] is False and noisy["p_value"] > 0.5
+    tiny = compare_times([1.000, 1.001, 0.999], [0.990, 0.991, 0.989])  # real but under 3%
+    assert tiny["p_value"] < 0.01 and tiny["significant"] is False
+    assert compare_times([1.0], [0.5])["significant"] is None
+
+
+MATMUL = """package demo;
+
+public class MatMul {
+    public static void matrixMultiplication(DoubleArray a, DoubleArray b, DoubleArray c, int n) {
+        for (@Parallel int i = 0; i < n; i++) {
+            double sum = 0;
+            c.set(i, sum);
+        }
+    }
+
+    public static void main(String[] args) {
+        for (int it = 0; it < 10; it++) {
+            TaskGraph tg = new TaskGraph("compute")
+                .transferToDevice(DataTransferMode.EVERY_EXECUTION, a, b)
+                .task("mxm", MatMul::matrixMultiplication, a, b, c, n)
+                .transferToHost(DataTransferMode.EVERY_EXECUTION, c);
+            TornadoExecutionPlan plan = new TornadoExecutionPlan(tg.snapshot());
+            plan.execute();
+        }
+    }
+}
+"""
+
+
+def test_code_hints_point_at_the_lines(api, app):
+    src = app.parent / "src" / "main" / "java" / "demo"
+    src.mkdir(parents=True)
+    (src / "MatMul.java").write_text(MATMUL, encoding="utf-8")
+    first = api.call("start_profile", {**program(app, args=["--heavy-transfers"]), "targets": ["ptx:2:0"],
+                                       "wait_s": 30})
+    detail = api.call("findings", {"session": first["session"], "finding": "transfers-dominate",
+                                   "sources": str(app.parent)})
+    edits = detail["code"]["edits"]
+    assert [(e["file"], e["line"]) for e in edits] == [("src/main/java/demo/MatMul.java", 14),
+                                                       ("src/main/java/demo/MatMul.java", 16)]
+    assert "FIRST_EXECUTION, a, b)" in edits[0]["suggested"] and "UNDER_DEMAND" in edits[1]["suggested"]
+    assert detail["code"]["kernels"][0]["line"] == 4
+    from tornado_perf_core.agent.hints import code_hints
+    f = {"id": "fp64-on-gpu", "tasks": [{"method": "demo.MatMul.matrixMultiplication"}]}
+    fp = code_hints(f, [app.parent])["edits"]
+    assert [e["line"] for e in fp] == [4, 6] and "FloatArray a" in fp[0]["suggested"]
+    rebuilt = code_hints({"id": "plan-rebuilt"}, [app.parent])["edits"]
+    assert [(e["line"], e["when"]) for e in rebuilt] == [(13, "inside a loop"), (17, "inside a loop")]
+    assert error_of(api, "findings", {"session": first["session"], "finding": "transfers-dominate",
+                                      "sources": "/etc"})["code"] == "policy-denied"
