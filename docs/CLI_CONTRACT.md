@@ -39,7 +39,7 @@ program it started, saves the session as `cancelled` and reports `interrupted`.
 | `remote HOST run\|compare\|sweep\|attach ...` | as the remote command, plus `remote` (host, remote session id); the session is copied to the local store |
 | `remote HOST list` / `remote HOST fetch SESSION` | `sessions` / `session`, `folder` |
 | `advise SESSION` | `advice` |
-| `diff BEFORE AFTER\|latest [--fail-above F]` | `diff`; exit code 2 when wall time grew by more than `F` (a fraction) |
+| `diff BEFORE AFTER\|latest [--fail-above F]` | `diff` (before, after, rows, tasks, summary, `test`); exit code 2 when wall time grew by more than `F` (a fraction). `test` (added, contract 1) is Welch's t-test on the log wall times: `n`, `method`, `ratio` (after/before), `ci95`, `p_value`, `significant` (p < 0.05 and a change of at least 3%; `null` with fewer than 2 launches a side). The `summary` states the verdict |
 | `import FILE [--tool T]` | `session`, `advice` |
 | `sessions [--project ID]` | `folder`, `sessions` |
 | `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |

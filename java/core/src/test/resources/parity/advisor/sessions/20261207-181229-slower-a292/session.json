@@ -1,0 +1,39 @@
+{
+  "id": "20261207-181229-slower-a292",
+  "name": "slower",
+  "kind": "run",
+  "created": "2026-12-07T18:12:29.100589+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "ptx",
+    "vendor": "nvidia",
+    "device_type": "gpu",
+    "name": "NVIDIA GeForce RTX 3070",
+    "device_id": "2:0",
+    "key": "ptx:2:0",
+    "label": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070"
+  },
+  "tools": [],
+  "config": {},
+  "environment": {},
+  "passes": [
+    {
+      "index": 1,
+      "exit_code": 0,
+      "wall_time_s": 1.5,
+      "wall_times": [
+        1.5,
+        1.52,
+        1.49
+      ],
+      "dir": "pass-1"
+    }
+  ],
+  "artifacts": [],
+  "summaries": {},
+  "children": [],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

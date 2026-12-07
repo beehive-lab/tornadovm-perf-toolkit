@@ -105,6 +105,26 @@ def test_rerun_and_diff(env, store):
     assert "Wall time" in result["summary"] or "Not enough" in result["summary"]
 
 
+
+@pytest.mark.parametrize("after,verdict", [
+    ([1.5, 1.52, 1.49], "Wall time regressed by 50.0%, a real change (p < 0.001; after/before 1.498, "
+                        "95% interval 1.453 to 1.546)."),
+    ([1.012, 1.0121, 1.0119], "Wall time changed by 1.2%: real (p < 0.001) but under 3%."),
+    ([1.01, 1.025, 1.0], "Wall time changed by 1.0%, not distinguishable from noise (p = 0.506; 95% interval "
+                         "of after/before 0.977 to 1.041); repeat with more repetitions."),
+    ([1.3], "Wall time regressed by 30.0%."),  # one launch: no test
+])
+def test_diff_says_whether_the_change_is_real(store, after, verdict):
+    def session(times):
+        s = store.create("t", kind="run", status=COMPLETED, target={"key": "ptx:2:0"}, tools=[])
+        s.passes = [{"index": 1, "exit_code": 0, "wall_time_s": times[0], "wall_times": times, "dir": "pass-1"}]
+        store.save(s)
+        return s
+    before = [1.0, 1.0001, 0.9999] if after[0] == 1.012 else [1.0, 1.02, 0.99]
+    result = diff(session(before), session(after))
+    assert result["summary"] == verdict
+    assert result["test"]["significant"] is (None if len(after) == 1 else verdict.endswith("1.546)."))
+
 def _findings(env, store, args, target="ptx:2:0", tools=("tornado-profiler", "tornado-bytecodes"), **cfg):
     config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], app_args=args, **cfg)
     session = Runner(store).start(env, config, env.target(target), list(tools), wait=True)

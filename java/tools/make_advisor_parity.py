@@ -72,6 +72,10 @@ def main() -> None:
                              "hot_methods": [{"method": "demo.Main.loop", "samples": 300, "share": 0.75}],
                              "app_methods": [{"method": "demo.Main.loop", "samples": 300, "share": 0.75},
                                              {"method": "demo.Main.fill", "samples": 60, "share": 0.15}]}})
+    # before/after with 3 launches each: Welch's t-test in diff (real, real but small)
+    for name, times in (("timed", [1.0, 1.02, 0.99]), ("slower", [1.5, 1.52, 1.49]), ("slightly", [1.01, 1.025, 1.0])):
+        craft(name, target=gpu, passes=[{"index": 1, "exit_code": 0, "wall_time_s": times[0], "wall_times": times,
+                                         "dir": "pass-1"}])
     craft("attach", kind="attach", summaries={"jfr": {"metrics": {"samples": 200, "idle_share": 0.95, "gc_count": 0}}},
           passes=[{"index": 1, "exit_code": 0, "wall_time_s": 30.0, "dir": "pass-1"}])
 
@@ -80,7 +84,8 @@ def main() -> None:
     comparison = compare(children)
     comparison["hints_shown"] = drop_covered(comparison["hints"], expected["comparison"])
     diffs = {f"{a}->{b}": diff(store.get(ids[a]), store.get(ids[b]))
-             for a, b in (("plain", "heavy"), ("plain", "recompile"), ("heavy", "plain"), ("vendor", "java"))}
+             for a, b in (("plain", "heavy"), ("plain", "recompile"), ("heavy", "plain"), ("vendor", "java"),
+                                ("timed", "slower"), ("timed", "slightly"))}
     (OUT / "expected.json").write_text(json.dumps({"ids": ids, "advice": expected, "comparison": comparison,
                                                    "diffs": diffs}, indent=1), encoding="utf-8")
     print(f"{len(ids)} sessions, {sum(len(r['findings']) for a in expected.values() for r in a['runs'])} findings -> {OUT}")

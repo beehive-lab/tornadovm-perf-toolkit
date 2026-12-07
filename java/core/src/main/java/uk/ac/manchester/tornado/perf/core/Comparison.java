@@ -204,14 +204,29 @@ public final class Comparison {
             putNum(r, "change", tb.get(t) != null && tb.get(t) != 0 && ta.containsKey(t) ? (ta.get(t) - tb.get(t)) / tb.get(t) : null);
         }
         double noise = Math.max(before.wallTimeCv() == null ? 0 : before.wallTimeCv(), after.wallTimeCv() == null ? 0 : after.wallTimeCv());
+        ObjectNode test = AgentStats.compareTimes(before.wallTimes(), after.wallTimes(), 0.03, 0.05);
         String summary = "Not enough data to compare.";
         if (wall != null && !wall.get("change").isNull()) {
             double change = wall.get("change").asDouble(), pct = Math.abs(change) * 100;
-            if (noise != 0 && pct / 100 < 2 * noise) {
+            String direction = change < 0 ? "improved" : "regressed";
+            if (!test.get("significant").isNull()) { // 2 or more launches on each side: Welch's t-test
+                double p = test.get("p_value").asDouble();
+                String pv = p < 0.001 ? "p < 0.001" : "p = " + PyFormat.fixed(p, 3);
+                String lo = PyFormat.fixed(test.get("ci95").get(0).asDouble(), 3), hi = PyFormat.fixed(test.get("ci95").get(1).asDouble(), 3);
+                if (test.get("significant").asBoolean()) {
+                    summary = "Wall time " + direction + " by " + PyFormat.fixed(pct, 1) + "%, a real change (" + pv + "; after/before "
+                            + PyFormat.fixed(test.get("ratio").asDouble(), 3) + ", 95% interval " + lo + " to " + hi + ").";
+                } else if (p < 0.05) {
+                    summary = "Wall time changed by " + PyFormat.fixed(pct, 1) + "%: real (" + pv + ") but under 3%.";
+                } else {
+                    summary = "Wall time changed by " + PyFormat.fixed(pct, 1) + "%, not distinguishable from noise (" + pv
+                            + "; 95% interval of after/before " + lo + " to " + hi + "); repeat with more repetitions.";
+                }
+            } else if (noise != 0 && pct / 100 < 2 * noise) {
                 summary = "Wall time changed by " + PyFormat.fixed(pct, 1) + "%, within measurement noise (variation " + PyFormat.pct0(noise)
                         + "); repeat with more repetitions.";
             } else {
-                summary = "Wall time " + (change < 0 ? "improved" : "regressed") + " by " + PyFormat.fixed(pct, 1) + "%.";
+                summary = "Wall time " + direction + " by " + PyFormat.fixed(pct, 1) + "%.";
             }
         }
         ObjectNode o = Json.object();
@@ -219,6 +234,7 @@ public final class Comparison {
         o.set("rows", rows);
         o.set("tasks", tasks);
         o.put("summary", summary);
+        o.set("test", test);
         return o;
     }
 }

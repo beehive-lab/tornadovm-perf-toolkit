@@ -8,7 +8,10 @@
   "comparison": "20261202-152148-cmp-comparison-5e21",
   "vendor": "20261202-152150-vendor-223b",
   "java": "20261202-152150-java-03e7",
-  "attach": "20261202-152150-attach-be48"
+  "attach": "20261202-152150-attach-be48",
+  "timed": "20261207-181229-timed-712b",
+  "slower": "20261207-181229-slower-a292",
+  "slightly": "20261207-181229-slightly-1e5d"
  },
  "advice": {
   "plain": {
@@ -994,6 +997,36 @@
      ]
     }
    ]
+  },
+  "timed": {
+   "session": "20261207-181229-timed-712b",
+   "runs": [
+    {
+     "session": "20261207-181229-timed-712b",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "slower": {
+   "session": "20261207-181229-slower-a292",
+   "runs": [
+    {
+     "session": "20261207-181229-slower-a292",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "slightly": {
+   "session": "20261207-181229-slightly-1e5d",
+   "runs": [
+    {
+     "session": "20261207-181229-slightly-1e5d",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
   }
  },
  "comparison": {
@@ -1219,7 +1252,16 @@
      "change": -0.6
     }
    ],
-   "summary": "Wall time improved by 54.6%."
+   "summary": "Wall time improved by 54.6%.",
+   "test": {
+    "n": [
+     1,
+     3
+    ],
+    "method": "none",
+    "significant": null,
+    "note": "Needs 2 or more measured launches on each side (repeat >= 3 recommended)."
+   }
   },
   "plain->recompile": {
    "before": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
@@ -1290,7 +1332,16 @@
      "change": -0.5
     }
    ],
-   "summary": "Wall time improved by 46.4%."
+   "summary": "Wall time improved by 46.4%.",
+   "test": {
+    "n": [
+     1,
+     1
+    ],
+    "method": "none",
+    "significant": null,
+    "note": "Needs 2 or more measured launches on each side (repeat >= 3 recommended)."
+   }
   },
   "heavy->plain": {
    "before": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
@@ -1361,7 +1412,16 @@
      "change": 1.5
     }
    ],
-   "summary": "Wall time regressed by 120.0%."
+   "summary": "Wall time regressed by 120.0%.",
+   "test": {
+    "n": [
+     3,
+     1
+    ],
+    "method": "none",
+    "significant": null,
+    "note": "Needs 2 or more measured launches on each side (repeat >= 3 recommended)."
+   }
   },
   "vendor->java": {
    "before": "20261202-152150-vendor-223b",
@@ -1385,7 +1445,81 @@
     }
    ],
    "tasks": [],
-   "summary": "Wall time changed by 0.0%, within measurement noise (variation 22%); repeat with more repetitions."
+   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.615 to 1.626); repeat with more repetitions.",
+   "test": {
+    "n": [
+     3,
+     3
+    ],
+    "method": "welch-t on log wall times",
+    "ratio": 1.0,
+    "ci95": [
+     0.6151,
+     1.6258
+    ],
+    "p_value": 1.0,
+    "significant": false
+   }
+  },
+  "timed->slower": {
+   "before": "20261207-181229-timed-712b",
+   "after": "20261207-181229-slower-a292",
+   "rows": [
+    {
+     "metric": "Wall time (median)",
+     "unit": "s",
+     "before": 1.0,
+     "after": 1.5,
+     "change": 0.5,
+     "verdict": "worse"
+    }
+   ],
+   "tasks": [],
+   "summary": "Wall time regressed by 50.0%, a real change (p < 0.001; after/before 1.498, 95% interval 1.453 to 1.546).",
+   "test": {
+    "n": [
+     3,
+     3
+    ],
+    "method": "welch-t on log wall times",
+    "ratio": 1.4984,
+    "ci95": [
+     1.4526,
+     1.5457
+    ],
+    "p_value": 0.0,
+    "significant": true
+   }
+  },
+  "timed->slightly": {
+   "before": "20261207-181229-timed-712b",
+   "after": "20261207-181229-slightly-1e5d",
+   "rows": [
+    {
+     "metric": "Wall time (median)",
+     "unit": "s",
+     "before": 1.0,
+     "after": 1.01,
+     "change": 0.010000000000000009,
+     "verdict": null
+    }
+   ],
+   "tasks": [],
+   "summary": "Wall time changed by 1.0%, not distinguishable from noise (p = 0.506; 95% interval of after/before 0.977 to 1.041); repeat with more repetitions.",
+   "test": {
+    "n": [
+     3,
+     3
+    ],
+    "method": "welch-t on log wall times",
+    "ratio": 1.0083,
+    "ci95": [
+     0.9766,
+     1.0411
+    ],
+    "p_value": 0.5061,
+    "significant": false
+   }
   }
  }
 }
