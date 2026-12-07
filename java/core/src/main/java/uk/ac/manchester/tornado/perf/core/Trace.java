@@ -521,6 +521,7 @@ public final class Trace {
         StringBuilder message = new StringBuilder();
         Output output = new Output();
         Process proc = null;
+        MeasureLock lock = null;
         try {
             Files.createDirectories(runDir);
             List<String> argv;
@@ -546,6 +547,12 @@ public final class Trace {
             cfg.map("env").forEach((k, v) -> base0.put(k, v.replace("{out}", outPath)));
             Map<String, String> procEnv = injectedEnv(base0, options);
             if (!env.tornado.sdk.isEmpty()) procEnv.putIfAbsent("TORNADO_SDK", env.tornado.sdk);
+            lock = runner.acquireMeasurement(s, h);  // one measurement at a time on this machine
+            if (lock == null) return;
+            if (!s.status().equals(Session.RUNNING)) {
+                s.status(Session.RUNNING);
+                runner.save(s);
+            }
             Files.writeString(runDir.resolve("command.txt"), cfg.text("command") + "\n\nJAVA_TOOL_OPTIONS=" + procEnv.get("JAVA_TOOL_OPTIONS") + "\n");
             boolean jfr = cfg.sources().contains("jfr");
             Set<Long> before = jfr ? jvmPids(env) : Set.of();
@@ -696,6 +703,7 @@ public final class Trace {
             String why = e.getMessage() == null ? e.toString() : e.getMessage();
             s.status(Session.FAILED).message((why + " " + s.message()).strip());
         } finally {
+            if (lock != null) lock.release();
             s.message(s.message().strip());
             runner.save(s);
             runner.handles.remove(s.id());
