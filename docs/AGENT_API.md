@@ -127,11 +127,19 @@ flags file next to it):
 - **Progress.** With an MCP `progressToken`, the server sends `notifications/progress`
   (`done`/`total` launches, or runs of a comparison/sweep).
 - **Cancellation.** MCP `notifications/cancelled` stops *waiting* (no answer is sent); the profile
-  goes on, and `cancel` stops it (the program's whole process tree). When the client closes stdin
-  or terminates the server (SIGTERM/SIGHUP), every running profile is cancelled; no program is left
-  behind. A session left `running` by a process that died is reported as `interrupted`.
-- **One at a time.** `max_concurrent` (1): measurements on the same machine disturb each other. A
-  second start returns `busy` (retryable) with the running session.
+  goes on, and `cancel` stops it (the program's whole process tree). When the client closes stdin,
+  calls in progress answer with what they have; then, as on SIGTERM/SIGHUP, every running profile
+  is cancelled: no program is left behind.
+- **Runs of other processes.** The session folder is shared with the desktop app, the command line
+  and other agent servers. A profile one of them runs is reported as `running` with
+  `elsewhere: true` (it can be waited for, not cancelled from here). An agent server records its
+  process in `agent-owner.json` in the session folder, so its runs are known exactly; for runs of
+  the app or the CLI, the time limit decides: each launch is stopped after `timeout_s` and writes
+  files when it starts, so a session without a write for longer than its launches can take was left
+  behind by a process that died, and is reported as `interrupted`.
+- **One at a time.** `max_concurrent` (1), counted over every process on the same session folder:
+  measurements on the same machine disturb each other. A second start returns `busy` (retryable)
+  with the running sessions.
 - **What may run** ([`policy.py`](../packages/tornado-perf-core/src/tornado_perf_core/agent/policy.py);
   set with `--policy FILE` (TOML/JSON) and flags):
   - registered projects (`tornado-perf project create`, a person's step) and sessions recorded
@@ -171,7 +179,15 @@ Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- torn
 {"mcpServers": {"tornado-perf": {"command": "tornado-perf", "args": ["mcp", "--allow-root", "."]}}}
 ```
 
-## 8. Open questions
+## 8. Status of the prototype
+
+Ready to try and to review; not released. Tested: 20 tests (`tests/test_agent_api.py`) on Python
+3.10, 3.11 and 3.13, including the official MCP Python client; the loop in `examples/agent/`; the
+wheel carries `tools.json`. Not done yet: Windows (process ids for runs of other agent servers fall
+back to the time limit), a session with a real agent host on a TornadoVM machine, the decisions
+below, and the Java edition.
+
+## 9. Open questions
 
 1. **Contract fixes in both editions.** Should `tornado-perf --json` also give an error *code*
    (`"error_code"`, additive to contract 1) and turn its plain-text errors (unknown target, missing

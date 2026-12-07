@@ -19,7 +19,10 @@ What differs from the ``--json`` documents of the command line:
 from __future__ import annotations
 
 import json
+import os
 import re
+import socket
+import sys
 import threading
 import time
 from dataclasses import asdict
@@ -42,6 +45,7 @@ from .policy import Policy
 
 AGENT_API_VERSION = 1
 DEFAULT_WAIT_S = 20.0
+OWNER_FILE = "agent-owner.json"  # in the session folder: which agent process runs it
 CODE_MODES = ("classpath", "jar", "file", "module")  # what the agent API launches (no shell commands)
 Progress = Callable[[float, float | None, str], None]
 
@@ -223,6 +227,7 @@ class AgentApi:
                 session = self.runner.start_sweep(env, cfg, targets, tools, spec)
             self.jobs[session.id] = {"total": launches if kind == "run" else len(targets) * (len(spec.values) if spec else 1),
                                      "started": time.time(), "command": command}
+            self._write_owner(session.id)
         return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
     def t_rerun(self, a, progress=None, cancelled=None):
@@ -249,6 +254,7 @@ class AgentApi:
             session = self.runner.rerun(self.env, old.id, overrides)
             total = (self._launches(cfg, old.tools, 1, 1) if session.kind == "run" else len(targets) * values)
             self.jobs[session.id] = {"total": total, "started": time.time(), "rerun_of": old.id}
+            self._write_owner(session.id)
         return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
     def t_job_status(self, a, progress=None, cancelled=None):
@@ -258,7 +264,15 @@ class AgentApi:
     def t_cancel(self, a, **_):
         session = self._session(a["session"])
         if session.id not in self.runner.handles:
-            return {"session": session.id, "status": session.status, "note": "Not running."}
+            where = self._liveness(session)
+            if where == "elsewhere":
+                owner = self._owner(session.id)
+                raise AgentError("not-finished", f"{session.id} is running in another process"
+                                 + (f" (pid {owner['pid']})" if owner else "") + "; it can only be stopped there.",
+                                 hint="The desktop app, the command line or another agent server started it.",
+                                 fix={"tool": "job_status", "arguments": {"session": session.id, "wait_s": 30}})
+            return {"session": session.id, "status": "interrupted" if where == "dead" else session.status,
+                    "note": "Not running."}
         self.runner.cancel(session.id)
         handle = self.runner.handles.get(session.id)
         if handle and handle.thread:
@@ -352,15 +366,18 @@ class AgentApi:
         wait = DEFAULT_WAIT_S if wait_s is None else float(wait_s)
         wait = min(wait, self.policy.max_wait_s)
         deadline = time.time() + wait
-        while sid in self.runner.handles:
-            if self.wait_forever:
+        while True:
+            here = sid in self.runner.handles
+            if not here and self._liveness(self.sessions.get(sid)) != "elsewhere":
+                break
+            if self.wait_forever and here:  # one-shot command line: its own run must end before it exits
                 deadline = time.time() + 1
             if time.time() >= deadline or (cancelled and cancelled.is_set()):
                 break
-            if progress:
+            if progress and here:
                 p = self._progress(sid)
                 progress(p["done"], p["total"], p["current"])
-            time.sleep(0.2)
+            time.sleep(0.2 if here else 0.5)
         return self._view(sid, log_lines)
 
     def _progress(self, sid: str) -> dict:
@@ -395,6 +412,14 @@ class AgentApi:
                                       "why": "Wait for the result."},
                                      {"tool": "cancel", "arguments": {"session": sid}, "why": "Stop it."}]}
         if session.status in (RUNNING, PENDING):
+            if self._liveness(session) == "elsewhere":
+                owner = self._owner(sid)
+                return {"session": sid, "kind": session.kind, "status": RUNNING, "elsewhere": True,
+                        "note": "Running in another process (" + (f"agent server, pid {owner['pid']}" if owner else
+                                                                 "the desktop app or the command line")
+                                + "); progress is not available here.",
+                        "next_actions": [{"tool": "job_status", "arguments": {"session": sid, "wait_s": 30},
+                                          "why": "Wait for the result."}]}
             return {"session": sid, "kind": session.kind, "status": "interrupted",
                     "note": "It was running in a process that has ended; its results are incomplete.",
                     "next_actions": [{"tool": "rerun", "arguments": {"session": sid}, "why": "Run it again."}]}
@@ -527,6 +552,56 @@ class AgentApi:
                 return s, "previous"
         return None, ""
 
+    def _write_owner(self, sid: str) -> None:
+        try:
+            (self.sessions.path(sid) / OWNER_FILE).write_text(
+                json.dumps({"pid": os.getpid(), "host": socket.gethostname()}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _owner(self, sid: str) -> dict | None:
+        try:
+            data = json.loads((self.sessions.path(sid) / OWNER_FILE).read_text(encoding="utf-8"))
+            return data if isinstance(data.get("pid"), int) else None
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    def _liveness(self, session: Session) -> str:
+        """here: this process runs it; elsewhere: another process does; dead: it was left running by a
+        process that has ended; finished: not running."""
+        if session.id in self.runner.handles:
+            return "here"
+        if session.status not in (RUNNING, PENDING):
+            return "finished"
+        owner = self._owner(session.id)
+        if owner and owner.get("host") == socket.gethostname() and not sys.platform.startswith("win"):
+            if owner["pid"] == os.getpid():
+                return "dead"  # ours, but no longer in the runner (e.g. a failed start)
+            try:
+                os.kill(owner["pid"], 0)
+            except ProcessLookupError:
+                return "dead"
+            except (PermissionError, OSError):
+                pass
+            return "elsewhere"
+        # Started by the desktop app or the command line: each launch ends within its time limit
+        # (the runner stops it), and every launch writes files in the session folder when it starts.
+        # So longer than one run's launches since the last write means the process has gone.
+        cfg = session.config or {}
+        launches = int(cfg.get("repetitions") or 1) + int(cfg.get("warmup_runs") or 0) + max(1, len(session.tools))
+        bound = float(cfg.get("timeout_s") or 3600) * launches + 120
+        return "elsewhere" if time.time() - self._last_activity(session.id) < bound else "dead"
+
+    def _last_activity(self, sid: str) -> float:
+        newest = 0.0
+        for root, _, files in os.walk(self.sessions.path(sid)):
+            for name in [*files, "."]:
+                try:
+                    newest = max(newest, os.stat(os.path.join(root, name)).st_mtime)
+                except OSError:
+                    pass
+        return newest
+
     def _session(self, sid: str) -> Session:
         if not sid or not self.sessions.valid_ids([sid]):
             raise AgentError("unknown-session", f"No session {sid!r}.", hint="See the sessions tool.")
@@ -565,19 +640,28 @@ class AgentApi:
             raise AgentError("policy-denied", f"{session.id} is a {session.kind} "
                                               f"({session.config.get('mode') or 'no program'}); the agent API re-runs "
                                               "Java programs it launched (run, compare, sweep), not traces or commands.")
-        if session.status in (RUNNING, PENDING) and session.id in self.runner.handles:
+        if self._liveness(session) in ("here", "elsewhere"):
             raise AgentError("not-finished", f"{session.id} is still running.",
                              fix={"tool": "job_status", "arguments": {"session": session.id}})
 
     def _require_finished(self, session: Session) -> None:
-        if session.id in self.runner.handles:
+        if self._liveness(session) in ("here", "elsewhere"):
             raise AgentError("not-finished", f"{session.id} is still running.",
                              fix={"tool": "job_status", "arguments": {"session": session.id, "wait_s": 30}})
 
     def _check_busy(self) -> None:
+        """Profiles running on this machine: this server's, and those of other processes on the same
+        session folder (the desktop app, the command line, other agent servers)."""
         running = [sid for sid in self.runner.handles if not self.sessions.get(sid).parent]
-        if len(running) >= self.policy.max_concurrent:
-            raise AgentError("busy", f"{len(running)} profile(s) running; the limit is {self.policy.max_concurrent} "
+        for s in self.sessions.list():
+            if (s.status in (RUNNING, PENDING) and s.id not in running and not s.parent
+                    and self._liveness(s) == "elsewhere"):
+                running.append(s.id)
+        groups = [sid for sid in running if self.sessions.get(sid).kind in ("comparison", "sweep")]
+        # a comparison or sweep shows its current run as a separate session until that run ends
+        count = len(groups) + max(0, len(running) - 2 * len(groups))
+        if count >= self.policy.max_concurrent:
+            raise AgentError("busy", f"{count} profile(s) running; the limit is {self.policy.max_concurrent} "
                                      "(measurements running at the same time disturb each other).",
                              fix={"tool": "job_status", "arguments": {"session": running[0], "wait_s": 30}},
                              valid=running)
