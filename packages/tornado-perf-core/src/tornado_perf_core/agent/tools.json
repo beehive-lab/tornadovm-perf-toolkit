@@ -320,7 +320,7 @@
             "properties": {
               "param": {
                 "type": "string",
-                "description": "Placeholder in args, default size"
+                "description": "Placeholder in args, default size. Also compares variants the program selects with an argument (e.g. two kernels): args [\"--kernel={kernel}\"], param kernel, values [\"simd\", \"tiled\"]; one measured run per value, so no hand-made benchmark is needed"
               },
               "values": {
                 "description": "List, or text like 128..4096x2 or 64,256,1024",

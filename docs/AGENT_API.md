@@ -312,9 +312,10 @@ Still open:
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
 2. **More real agent sessions**: two sessions (Metal, section 8) led to good changes; CUDA (with
-   Nsight Systems) and programs other than matrix multiplication are not tried yet. Agents compare
-   design variants by hand; a sweep over program variants (e.g. `--kernel=…`) would keep that in the
-   toolkit.
+   Nsight Systems) and programs other than matrix multiplication are not tried yet. The agent compared
+   design variants by hand; a sweep already does this for variants the program selects with an
+   argument (`args: ["--kernel={kernel}"]`, `sweep.param: "kernel"`, `values: ["simd", "tiled"]`), and
+   the `start_profile` description now says so.
 3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
    different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
    shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.

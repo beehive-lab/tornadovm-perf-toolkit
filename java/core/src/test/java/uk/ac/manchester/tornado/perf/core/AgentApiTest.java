@@ -212,6 +212,17 @@ class AgentApiTest {
     }
 
     @Test
+    void aSweepComparesVariantsTheProgramSelectsWithAnArgument() {
+        ObjectNode sweep = call("start_profile", program("kind", "sweep", "targets", List.of("ptx:2:0"),
+                "args", List.of("--kernel={kernel}", "--size", "512"),
+                "sweep", AgentApi.args("param", "kernel", "values", List.of("simd", "tiled")), "wait_s", 60));
+        assertEquals("completed", sweep.path("status").asText(), sweep.toString());
+        assertEquals("simd", sweep.at("/sweep/rows/0/value").asText());
+        assertEquals("tiled", sweep.at("/sweep/rows/1/value").asText());
+        assertEquals("ptx:2:0", sweep.at("/sweep/rows/1/fastest").asText());
+    }
+
+    @Test
     void statistics() {
         assertEquals(0.75, AgentStats.tCdf(1.0, 1), 1e-9);
         assertEquals(0.5 + 1.5 / (2 * Math.sqrt(2 + 1.5 * 1.5)), AgentStats.tCdf(1.5, 2), 1e-9);
