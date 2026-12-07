@@ -143,6 +143,12 @@ public final class Probes {
         return List.of(path.toString());
     }
 
+    /** The last 500 characters of a command's output, on one line. */
+    static String tail(String text) {
+        String one = String.join(" | ", text.strip().lines().map(String::strip).filter(x -> !x.isEmpty()).toList());
+        return one.length() <= 500 ? one : "…" + one.substring(one.length() - 500);
+    }
+
     public static TornadoInstall detectTornado(String sdk) {
         TornadoInstall t = new TornadoInstall();
         Map.Entry<String, List<String>> found = findLauncher(sdk);
@@ -168,13 +174,25 @@ public final class Probes {
         Duration timeout = Duration.ofSeconds(60);
         List<String> cmd = new ArrayList<>(t.launcher);
         cmd.add("--version");
-        t.version = Devices.parseVersion(Devices.stripAnsi(Command.run(cmd, timeout, env, null).output()));
+        String versionOutput = Devices.stripAnsi(Command.run(cmd, timeout, env, null).output());
+        t.version = Devices.parseVersion(versionOutput);
         cmd = new ArrayList<>(t.launcher);
         cmd.add("--devices");
         Command.Result devices = Command.run(cmd, timeout, env, null);
         t.rawDevices = Devices.stripAnsi(devices.output());
-        if (devices.ok() || devices.output().contains("Tornado device")) t.targets = Devices.parseDevices(devices.output());
-        else t.errors.add("`tornado --devices` failed: " + devices.output().strip().substring(0, Math.min(500, devices.output().strip().length())));
+        if (devices.ok() || devices.output().contains("Tornado device")) {
+            t.targets = Devices.parseDevices(devices.output());
+            if (t.targets.isEmpty()) {  // it ran, but printed no device: say what it printed instead
+                String shown = tail(t.rawDevices);
+                t.errors.add("`tornado --devices` listed no devices. It printed: " + (shown.isEmpty() ? "nothing" : shown));
+            }
+        } else {
+            t.errors.add("`tornado --devices` failed: " + devices.output().strip().substring(0, Math.min(500, devices.output().strip().length())));
+        }
+        if (t.version.isEmpty()) {
+            String shown = tail(versionOutput);
+            t.errors.add("`tornado --version` printed no version. It printed: " + (shown.isEmpty() ? "nothing" : shown));
+        }
         t.targets.forEach(x -> backends.add(x.backend));
         t.backends = new ArrayList<>(backends);
         return t;

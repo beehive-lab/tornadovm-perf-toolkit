@@ -91,3 +91,16 @@ def test_the_machine_lock_spans_session_folders(tmp_path, monkeypatch):
     monkeypatch.delenv("TORNADO_PERF_MACHINE_LOCK")
     if not sys.platform.startswith("win"):
         assert machine_lock_path() == Path("/tmp/tornado-perf-measure.lock")
+
+
+def test_a_launcher_that_lists_no_devices_says_what_it_printed(tmp_path):
+    from tornado_perf_core.env.tornado_probe import detect_tornado
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "tornado.py").write_text(
+        "print('Error: this TornadoVM build needs JDK 22 or later')\n", encoding="utf-8")
+    (tmp_path / "bin" / "tornado.py").chmod(0o755)
+    install = detect_tornado(str(tmp_path))
+    assert install.found and not install.targets and not install.version
+    assert install.errors == [
+        "`tornado --devices` listed no devices. It printed: Error: this TornadoVM build needs JDK 22 or later",
+        "`tornado --version` printed no version. It printed: Error: this TornadoVM build needs JDK 22 or later"]

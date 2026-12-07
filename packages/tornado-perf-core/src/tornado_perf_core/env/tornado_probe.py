@@ -162,6 +162,12 @@ def parse_backend_file(text: str) -> list[str]:
     return []
 
 
+def _tail(text: str, n: int = 500) -> str:
+    """The last ``n`` characters of a command's output, on one line."""
+    text = " | ".join(x.strip() for x in text.strip().splitlines() if x.strip())
+    return text if len(text) <= n else "…" + text[-n:]
+
+
 def parse_version(output: str) -> str:
     match = re.search(r"version\s*[=:]?\s*v?(\d+\.\d+(?:\.\d+)?[\w.-]*)", output, re.I) or \
         re.search(r"(\d+\.\d+\.\d+[\w.-]*)", output)
@@ -186,7 +192,13 @@ def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInst
     install.raw_devices = strip_ansi(devices.output)
     if devices.ok or "Tornado device" in devices.output:
         install.targets = parse_devices(devices.output)
+        if not install.targets:  # it ran, but printed no device: say what it printed instead
+            install.errors.append("`tornado --devices` listed no devices. It printed: "
+                                  + (_tail(install.raw_devices) or "nothing"))
     else:
         install.errors.append(f"`tornado --devices` failed: {devices.output.strip()[:500]}")
+    if not install.version:
+        install.errors.append("`tornado --version` printed no version. It printed: "
+                              + (_tail(strip_ansi(version.output)) or "nothing"))
     install.backends = sorted(set(install.backends) | {t.backend for t in install.targets})
     return install

@@ -137,4 +137,16 @@ class RunnerTest {
                 + "Runtime (class file version 71.0), this version of the Java Runtime only recognizes class file versions up to 69.0");
         assertTrue(hint.contains("Java 27") && hint.contains("Java 25") && hint.contains("--release 25"));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aLauncherThatListsNoDevicesSaysWhatItPrinted() throws Exception {
+        Path bin = Files.createDirectories(tmp.resolve("other-sdk/bin"));
+        Path launcher = Files.writeString(bin.resolve("tornado.py"), "print('Error: this TornadoVM build needs JDK 22 or later')\n");
+        assertTrue(launcher.toFile().setExecutable(true));
+        Probes.TornadoInstall t = Probes.detectTornado(tmp.resolve("other-sdk").toString());
+        assertTrue(t.found && t.targets.isEmpty() && t.version.isEmpty());
+        assertEquals(List.of("`tornado --devices` listed no devices. It printed: Error: this TornadoVM build needs JDK 22 or later",
+                "`tornado --version` printed no version. It printed: Error: this TornadoVM build needs JDK 22 or later"), t.errors);
+    }
 }
