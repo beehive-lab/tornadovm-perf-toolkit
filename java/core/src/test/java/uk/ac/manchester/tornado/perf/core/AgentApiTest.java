@@ -439,7 +439,9 @@ class AgentApiTest {
         assertTrue(h.at("/edits/0/suggested").asText().contains("KernelContext"));
         Files.writeString(src.resolve("MatMul.java"), "package demo;\npublic class MatMul {\n"
                 + "    public static void matrixMultiplication(KernelContext context, FloatArray a) {\n    }\n}\n");
-        assertEquals(0, AgentHints.codeHints(finding, List.of(src)).get("edits").size()); // already uses KernelContext
+        h = AgentHints.codeHints(finding, List.of(src)); // already uses KernelContext: the next step
+        assertEquals(1, h.get("edits").size(), h.toString());
+        assertTrue(h.at("/edits/0/suggested").asText().contains("already tiled"));
     }
 
     @Test

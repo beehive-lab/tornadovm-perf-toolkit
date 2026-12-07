@@ -718,7 +718,8 @@ def test_kernel_bound_hint_points_at_the_kernel(tmp_path):
         "package demo;\npublic class MatMul {\n"
         "    public static void matrixMultiplication(KernelContext context, FloatArray a) {\n    }\n}\n",
         encoding="utf-8")
-    assert code_hints(finding, [tmp_path])["edits"] == []  # already tiled with KernelContext
+    [tiled] = code_hints(finding, [tmp_path])["edits"]  # already tiled with KernelContext: the next step
+    assert tiled["line"] == 3 and "already tiled" in tiled["suggested"] and "simdgroup" in tiled["suggested"]
 
 def test_attach_to_a_real_jvm(api, tmp_path):
     import subprocess

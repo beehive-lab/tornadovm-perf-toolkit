@@ -81,8 +81,9 @@ if "--printBytecodes" in args:
         print((DATA / "bytecodes.txt").read_text(encoding="utf-8"))
 if "--printKernel" in args:
     kind = "double" if "--fp64" in joined else "float"
+    tile = "  __local float tile[256];\n" if "--local-memory" in joined else ""  # a KernelContext kernel
     print(f"#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n__kernel void matrixMultiplication(__global {kind} *a) {{\n"
-          f"  {kind} sum = 0;\n}}")
+          f"{tile}  {kind} sum = 0;\n}}")
 m = re.search(r"StartFlightRecording=filename=([^,]+)", jvm)
 if m:
     Path(m.group(1)).write_bytes(b"FLR\0fake")

@@ -240,7 +240,33 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
 
         # 7b. The kernel itself takes the time (no vendor kernel profile to say why) ------------------
         vendor = any(session.summaries.get(tool, {}).get("kernels") for tool in DEVICE_KERNEL_TOOLS)
-        if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor:
+        tiled = bool(session.summaries.get("tornado-kernels", {}).get("local_memory"))
+        if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor and tiled:
+            findings.append(Finding(
+                id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
+                impact_share=kernel / tg,
+                explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
+                            f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. The "
+                            "generated kernel already uses local memory (KernelContext), so the next gains come "
+                            "from how much work each thread does with what it loads.",
+                fix="Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so "
+                    "each value loaded feeds more operations; step through more of the shared dimension per tile "
+                    "so there are fewer barriers; use the device's matrix units where TornadoVM exposes them "
+                    "(KernelContext simdgroup operations on Metal); sweep the tile and work-group size. Where the "
+                    "device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which "
+                    "limit the kernel hits.",
+                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
+                          "local memory": True},
+                snippet=("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
+                         "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
+                         "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
+                         "for (int k = 0; k < TILE; k++) {\n"
+                         "    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n"
+                         "    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n"
+                         "    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n"
+                         "}"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
+        elif target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor:
             findings.append(Finding(
                 id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
                 impact_share=kernel / tg,

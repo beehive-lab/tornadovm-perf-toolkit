@@ -183,4 +183,17 @@ class RunnerTest {
         assertEquals(bundle.toString(), Probes.jdkHome(tmp.resolve("jdk-27.jdk").toString()));
         assertEquals("", Probes.jdkHome(tmp.resolve("nowhere").toString()));
     }
+
+    @Test
+    void generatedKernelsWithLocalMemoryAndMetalKernelsAreRecognised() {
+        String code = "__kernel void a(__global float *x) { __local float t[256]; }\n"
+                + "kernel void b(device float* x [[buffer(0)]]) { threadgroup float t[256]; }\n"
+                + "extern \"C\" __global__ void c(float *x) { }\n";
+        java.util.regex.Matcher m = Adapters.KERNEL_MARKERS.matcher(code);
+        int n = 0;
+        while (m.find()) n++;
+        assertEquals(3, n);
+        assertTrue(Adapters.LOCAL_MEMORY.matcher("kernel void b() { threadgroup float t[16]; }").find());
+        assertTrue(!Adapters.LOCAL_MEMORY.matcher("__kernel void a(__global float *x) { float s = 0; }").find());
+    }
 }
