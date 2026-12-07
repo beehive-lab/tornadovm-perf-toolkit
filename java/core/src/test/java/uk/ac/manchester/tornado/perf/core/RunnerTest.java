@@ -156,4 +156,18 @@ class RunnerTest {
         Files.writeString(log, "usage: tornado.py [-h] ...\ntornado.py: error: unrecognized arguments: --transfers=once\n");
         assertTrue(Runner.outputHint(log).contains("pass them with --params"));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void theLauncherGetsTheJdkTheToolkitReports() throws Exception {
+        Path jdk = Files.createDirectories(tmp.resolve("jdk-25/bin")).getParent();
+        Path java = Files.writeString(jdk.resolve("bin/java"), "#!/bin/sh\necho 'openjdk version \"25\"'\n");
+        assertTrue(java.toFile().setExecutable(true));
+        Path bin = Files.createDirectories(tmp.resolve("sdk-jdk/bin"));
+        Path launcher = Files.writeString(bin.resolve("tornado.py"), // like TornadoVM's launcher: says which Java it found
+                "import os, shutil\nprint('JAVA_HOME=' + os.environ.get('JAVA_HOME', '') + ' java=' + str(shutil.which('java')))\n");
+        assertTrue(launcher.toFile().setExecutable(true));
+        Probes.TornadoInstall t = Probes.detectTornado(tmp.resolve("sdk-jdk").toString(), jdk.toString());
+        assertTrue(t.errors.get(0).contains("JAVA_HOME=" + jdk + " java=" + jdk.resolve("bin/java")), t.errors.get(0));
+    }
 }

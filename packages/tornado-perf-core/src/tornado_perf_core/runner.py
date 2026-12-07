@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable
 
 from .env.command import stop_tree
-from .env.tornado_probe import strip_ansi
+from .env.tornado_probe import launcher_env, strip_ansi
 from .adapters import ADAPTERS, Artifact, RunContext
 from .compat import evaluate
 from .discovery import Environment
@@ -469,11 +469,7 @@ class Runner:
 
     def _launch(self, handle: RunHandle, command: list[str], run_dir: Path, config: RunConfig, env: Environment,
                 extra_env: dict) -> tuple[int, float]:
-        proc_env = dict(os.environ)
-        if env.tornado.sdk:
-            proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
-        if env.jdk.home:
-            proc_env.setdefault("JAVA_HOME", env.jdk.home)
+        proc_env = launcher_env(os.environ, env.tornado.sdk, env.jdk.home)  # the JDK the session records
         proc_env.update(extra_env)
         kwargs: dict = {"start_new_session": True} if not IS_WINDOWS else {
             "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)

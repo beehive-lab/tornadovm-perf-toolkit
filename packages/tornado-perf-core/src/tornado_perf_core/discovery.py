@@ -48,8 +48,8 @@ class Environment:
 def discover(settings: Settings | None = None) -> Environment:
     settings = settings or Settings()
     hardware = detect_hardware()
-    tornado = detect_tornado(settings.tornado_sdk or None)
     jdk = detect_jdk(settings.java_home or None)
+    tornado = detect_tornado(settings.tornado_sdk or None, java_home=jdk.home)  # with the JDK it reports
     tools = detect_tools(hardware.os, jdk, tornado.found, settings.tool_paths)
     return Environment(hardware=hardware, tornado=tornado, jdk=jdk, tools=tools)
 

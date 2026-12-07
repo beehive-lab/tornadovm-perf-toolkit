@@ -630,9 +630,7 @@ public final class Runner {
 
     /** One launch: output to stdout.log and the live log; returns {exit code, wall seconds}. */
     double[] launch(Handle h, List<String> command, Path runDir, RunConfig config, Environment env, Map<String, String> extraEnv) throws IOException {
-        Map<String, String> procEnv = new HashMap<>(System.getenv());
-        if (!env.tornado.sdk.isEmpty()) procEnv.putIfAbsent("TORNADO_SDK", env.tornado.sdk);
-        if (!env.jdk.home().isEmpty()) procEnv.putIfAbsent("JAVA_HOME", env.jdk.home());
+        Map<String, String> procEnv = Probes.launcherEnv(System.getenv(), env.tornado.sdk, env.jdk.home()); // the JDK the session records
         procEnv.putAll(extraEnv);
         Files.writeString(runDir.resolve("command.txt"), Shell.join(command) + "\n");
         ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(true);

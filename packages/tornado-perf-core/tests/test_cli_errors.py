@@ -112,3 +112,20 @@ def test_a_launcher_that_rejects_the_program_arguments_says_why(tmp_path):
     log.write_text("usage: tornado.py [-h] ...\ntornado.py: error: unrecognized arguments: --transfers=once\n",
                    encoding="utf-8")
     assert "pass them with --params" in _output_hint(log)
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX launcher script")
+def test_the_launcher_gets_the_jdk_the_toolkit_reports(tmp_path, monkeypatch):
+    from tornado_perf_core.env.tornado_probe import detect_tornado
+    jdk = tmp_path / "jdk-25"
+    (jdk / "bin").mkdir(parents=True)
+    (jdk / "bin" / "java").write_text("#!/bin/sh\necho 'openjdk version \"25\"'\n", encoding="utf-8")
+    (jdk / "bin" / "java").chmod(0o755)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "tornado.py").write_text(  # like TornadoVM's launcher: says which Java it found
+        "import os, shutil\nprint('JAVA_HOME=' + os.environ.get('JAVA_HOME', '') + ' java=' + str(shutil.which('java')))\n",
+        encoding="utf-8")
+    (tmp_path / "bin" / "tornado.py").chmod(0o755)
+    monkeypatch.setenv("JAVA_HOME", str(tmp_path / "shell-jdk-21"))  # the shell's JDK, not the toolkit's
+    install = detect_tornado(str(tmp_path), java_home=str(jdk))
+    assert f"JAVA_HOME={jdk} java={jdk / 'bin' / 'java'}" in install.errors[0]
