@@ -14,3 +14,4 @@ htmlcov/
 java/**/target/
 java/hs_err_pid*.log
 hs_err_pid*.log
+.measure.lock
