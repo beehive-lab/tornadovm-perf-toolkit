@@ -134,6 +134,66 @@
       }
     },
     {
+      "name": "jvms",
+      "title": "Running JVMs",
+      "description": "Java processes of this user that attach can record (pid, main class, whether it looks like a TornadoVM application).",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "attach",
+      "title": "Record a running JVM",
+      "description": "Record a running JVM (see jvms) with JFR for duration_s seconds: hot methods, GC, JIT and threads waiting for the GPU. It loads no code into the JVM; async-profiler (goal java) only where the server allows it. Returns like start_profile.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "goal": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "java"
+            ],
+            "description": "Default quick."
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Seconds to record (default 30, at most the server's time limit)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Default: the duration plus 10 s, at most the server's limit."
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "start_profile",
       "title": "Profile a Java program",
       "description": "Run a program under the profilers on one device (kind run), several devices (compare) or over input sizes / parameter values (sweep). Give exactly one of project, app or from_session. Returns at once with a session id (status running) unless the run finishes within wait_s; then poll job_status. Use dry_run to see what would run.",
@@ -466,6 +526,10 @@
           "build": {
             "type": "boolean",
             "description": "Build the session's project first (Maven/Gradle), so the run measures the changed code."
+          },
+          "compare_with": {
+            "type": "string",
+            "description": "Compare the new run with this session instead of the original (e.g. the reference of an inconclusive before/after)."
           }
         },
         "required": [

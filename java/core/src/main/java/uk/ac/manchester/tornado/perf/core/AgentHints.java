@@ -37,8 +37,10 @@ public final class AgentHints {
     static final Pattern NEW_GRAPH = Pattern.compile("new\\s+TaskGraph\\s*\\(");
     static final Pattern LOOP = Pattern.compile("^\\s*(for|while)\\s*\\(|\\.forEach\\s*\\(");
     static final Pattern DOUBLE = Pattern.compile("\\bDoubleArray\\b|\\bdouble\\b");
+    static final Pattern WORKER_GRID = Pattern.compile("new\\s+WorkerGrid[123]D\\s*\\(");
+    static final Pattern LOCAL_WORK = Pattern.compile("\\.setLocalWork\\s*\\(");
     static final List<String> API_FINDINGS = List.of("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
-            "wrong-default-device", "fp64-on-gpu");
+            "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle");
 
     static List<Path> javaFiles(List<Path> roots) {
         List<Path> out = new ArrayList<>();
@@ -170,6 +172,20 @@ public final class AgentHints {
                 scan.accept(NEW_PLAN, new Object[]{(UnaryOperator<String>) s -> s.stripTrailing() + "\n" + indent(s)
                         + "plan.withDevice(TornadoExecutionPlan.getDevice(" + d + ", " + dv + "));",
                         "to run on the fastest device of the comparison"});
+            }
+            case "low-occupancy", "device-idle" -> {
+                scan.accept(LOCAL_WORK, new Object[]{(UnaryOperator<String>) s -> s.replaceAll("setLocalWork\\s*\\([^)]*\\)", "setLocalWork(wg, 1, 1)"),
+                        "with wg from the program's arguments, to sweep it (start_profile kind sweep, sweep.param wg)"});
+                if (edits.isEmpty()) {
+                    scan.accept(WORKER_GRID, new Object[]{(UnaryOperator<String>) s -> s.stripTrailing() + "\n" + indent(s)
+                            + "grid.setLocalWork(wg, 1, 1); // wg: a program argument, swept by the toolkit", "set the local work size explicitly, to sweep it"});
+                }
+                if (edits.isEmpty()) {
+                    scan.accept(NEW_PLAN, new Object[]{(UnaryOperator<String>) s -> indent(s) + "WorkerGrid grid = new WorkerGrid1D(n); // n: the global size\n"
+                            + indent(s) + "grid.setLocalWork(wg, 1, 1); // wg: a program argument, swept by the toolkit\n" + s.stripTrailing() + "\n"
+                            + indent(s) + "plan.withGridScheduler(new GridScheduler(\"graph.task\", grid));",
+                            "TornadoVM chooses the work-group size by default; set it to tune occupancy (use the task's graph.task name)"});
+                }
             }
             case "fp64-on-gpu" -> {
                 for (JsonNode t : finding.path("tasks")) {

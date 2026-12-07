@@ -46,6 +46,12 @@ class MeasureLockTest {
         assertFalse(Files.exists(tmp.resolve(MeasureLock.INFO_FILE)));
     }
 
+    /** The Python edition uses the same machine-wide lock as this JVM. */
+    static void machineLockFor(ProcessBuilder pb) {
+        Path machine = MeasureLock.machineLockPath();
+        pb.environment().put("TORNADO_PERF_MACHINE_LOCK", machine == null ? "" : machine.toString());
+    }
+
     static Optional<String> python() {
         return Command.which("python3").or(() -> Command.which("python")).map(Path::toString);
     }
@@ -56,11 +62,28 @@ class MeasureLockTest {
                 + "lock = MeasureLock(Path(sys.argv[1])); lock.acquire(sys.argv[2]); print('locked', flush=True); time.sleep(60)";
         ProcessBuilder pb = new ProcessBuilder(python().orElseThrow(), "-c", code, root.toString(), session);
         pb.environment().put("PYTHONPATH", PY_SRC.toString());
+        machineLockFor(pb);
         pb.redirectErrorStream(true);
         Process p = pb.start();
         String line = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)).readLine();
         assumeTrue("locked".equals(line), "the Python edition is not importable here: " + line);
         return p;
+    }
+
+    @Test
+    void theMachineLockSpansSessionFolders() {
+        MeasureLock mine = new MeasureLock(tmp.resolve("mine")), theirs = new MeasureLock(tmp.resolve("theirs"));
+        assertNotNull(MeasureLock.machineLockPath(), "the tests set tornado.perf.machineLock");
+        assertTrue(mine.acquire("s1", false, null, () -> false));
+        try {
+            ObjectNode holder = theirs.busy();
+            assertNotNull(holder);
+            assertEquals("s1", holder.path("session").asText());
+            assertFalse(theirs.acquire("s2", false, null, () -> false));
+        } finally {
+            mine.release();
+        }
+        assertNull(theirs.busy());
     }
 
     @Test
@@ -83,6 +106,7 @@ class MeasureLockTest {
                     + "from tornado_perf_core.measure_lock import MeasureLock; print(MeasureLock(Path(sys.argv[1])).busy())",
                     tmp.toString());
             pb.environment().put("PYTHONPATH", PY_SRC.toString());
+            machineLockFor(pb);
             Process p = pb.redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             p.waitFor(30, TimeUnit.SECONDS);

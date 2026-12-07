@@ -30,6 +30,8 @@ class Policy:
     projects_only: bool = False  # no programs given by path at all
     allow_apps: bool = True  # app recipes (tornado-perf app): their own commands, settings checked
     remote_hosts: list[str] = field(default_factory=list)  # ssh destinations the agent may run on
+    allow_attach: bool = True  # record running JVMs of this user with JFR (it loads no code into them)
+    attach_agents: bool = False  # also async-profiler, which loads a native agent into the JVM
     max_run_seconds: float = 900.0  # per launch of the program
     max_launches: int = 60  # per profile: (warm-up + repeat) x devices x values
     max_wait_s: float = 60.0  # longest a single call blocks (a build is not counted)

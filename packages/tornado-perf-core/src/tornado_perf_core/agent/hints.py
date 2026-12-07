@@ -18,6 +18,8 @@ NEW_PLAN = re.compile(r"new\s+TornadoExecutionPlan\s*\(")
 NEW_GRAPH = re.compile(r"new\s+TaskGraph\s*\(")
 LOOP = re.compile(r"^\s*(for|while)\s*\(|\.forEach\s*\(")
 DOUBLE = re.compile(r"\bDoubleArray\b|\bdouble\b")
+WORKER_GRID = re.compile(r"new\s+WorkerGrid[123]D\s*\(")
+LOCAL_WORK = re.compile(r"\.setLocalWork\s*\(")
 
 
 def java_files(roots: list[Path]):
@@ -113,6 +115,19 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
         scan(NEW_PLAN, lambda s: s.rstrip() + "\n" + _indent(s)
              + f"plan.withDevice(TornadoExecutionPlan.getDevice({driver}, {device}));",
              "to run on the fastest device of the comparison")
+    elif fid in ("low-occupancy", "device-idle"):
+        scan(LOCAL_WORK, lambda s: re.sub(r"setLocalWork\s*\([^)]*\)", "setLocalWork(wg, 1, 1)", s),
+             "with wg from the program's arguments, to sweep it (start_profile kind sweep, sweep.param wg)")
+        if not edits:
+            scan(WORKER_GRID, lambda s: s.rstrip() + "\n" + _indent(s) + "grid.setLocalWork(wg, 1, 1); // wg: a program "
+                                                                       "argument, swept by the toolkit",
+                 "set the local work size explicitly, to sweep it")
+        if not edits:
+            scan(NEW_PLAN, lambda s: _indent(s) + "WorkerGrid grid = new WorkerGrid1D(n); // n: the global size\n"
+                 + _indent(s) + "grid.setLocalWork(wg, 1, 1); // wg: a program argument, swept by the toolkit\n"
+                 + s.rstrip() + "\n" + _indent(s) + 'plan.withGridScheduler(new GridScheduler("graph.task", grid));',
+                 "TornadoVM chooses the work-group size by default; set it to tune occupancy (use the task's "
+                 "graph.task name)")
     elif fid == "fp64-on-gpu":
         for t in finding.get("tasks") or []:
             loc = _method_location(files, t.get("method") or "")
@@ -133,7 +148,7 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
         k["file"] = str(path.relative_to(root_of[path])) if root_of[path] in path.parents else str(path)
     out = {"edits": edits[:20], "kernels": kernels, "searched": [str(r) for r in roots], "files": len(files)}
     if not edits and fid in ("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
-                             "wrong-default-device", "fp64-on-gpu"):
+                             "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle"):
         out["note"] = "No matching code found in the sources; use the snippet in the finding."
     return out
 

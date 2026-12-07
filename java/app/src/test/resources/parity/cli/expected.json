@@ -497,7 +497,7 @@
     "nope"
    ],
    "code": 1,
-   "stdout": "{\n  \"contract\": 1,\n  \"error\": \"No tool 'nope'.\",\n  \"error_code\": \"unknown-tool\",\n  \"error_detail\": {\n    \"code\": \"unknown-tool\",\n    \"message\": \"No tool 'nope'.\",\n    \"retryable\": false,\n    \"valid\": [\n      \"apps\",\n      \"baseline\",\n      \"cancel\",\n      \"diff\",\n      \"environment\",\n      \"findings\",\n      \"goals\",\n      \"job_status\",\n      \"projects\",\n      \"read_output\",\n      \"record_app\",\n      \"rerun\",\n      \"sessions\",\n      \"start_profile\"\n    ]\n  }\n}\n",
+   "stdout": "{\n  \"contract\": 1,\n  \"error\": \"No tool 'nope'.\",\n  \"error_code\": \"unknown-tool\",\n  \"error_detail\": {\n    \"code\": \"unknown-tool\",\n    \"message\": \"No tool 'nope'.\",\n    \"retryable\": false,\n    \"valid\": [\n      \"apps\",\n      \"attach\",\n      \"baseline\",\n      \"cancel\",\n      \"diff\",\n      \"environment\",\n      \"findings\",\n      \"goals\",\n      \"job_status\",\n      \"jvms\",\n      \"projects\",\n      \"read_output\",\n      \"record_app\",\n      \"rerun\",\n      \"sessions\",\n      \"start_profile\"\n    ]\n  }\n}\n",
    "stderr": ""
   },
   {
