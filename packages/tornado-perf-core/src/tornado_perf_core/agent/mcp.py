@@ -54,6 +54,8 @@ class McpServer:
         self.write_lock = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mcp")
         self.cancels: dict = {}  # request id -> Event
+        self.client_cancelled: set = set()  # request ids the client cancelled: no answer
+        self.closing = False
         self.tools = tool_definitions()
 
     # --- transport --------------------------------------------------------------------------------
@@ -61,8 +63,11 @@ class McpServer:
     def send(self, message: dict) -> None:
         line = json.dumps(message, default=str, ensure_ascii=False)
         with self.write_lock:
-            self.stdout.write(line + "\n")
-            self.stdout.flush()
+            try:
+                self.stdout.write(line + "\n")
+                self.stdout.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                pass  # the client stopped reading
 
     def serve(self) -> int:
         try:
@@ -81,10 +86,13 @@ class McpServer:
                     continue
                 self.dispatch(message)
         finally:
+            # stdin closed: calls in flight stop waiting and answer with what they have (a pipe may
+            # still read stdout); then every run is stopped.
+            self.closing = True
             for event in list(self.cancels.values()):
-                event.set()  # nobody waits for answers any more
-            self.pool.shutdown(wait=True)  # calls in flight end (and may have started a run)
-            self.api.shutdown()  # then stop every run
+                event.set()
+            self.pool.shutdown(wait=True)
+            self.api.shutdown()
         return 0
 
     def dispatch(self, msg: dict) -> None:
@@ -95,6 +103,7 @@ class McpServer:
             if method == "notifications/cancelled":
                 event = self.cancels.get(params.get("requestId"))
                 if event:
+                    self.client_cancelled.add(params.get("requestId"))
                     event.set()
             return
         if method == "tools/call":
@@ -190,17 +199,20 @@ class McpServer:
             except AgentError as exc:
                 result, is_error = {"agent_api": AGENT_API_VERSION, "error": exc.to_dict()}, True
             except Exception as exc:  # noqa: BLE001
+                import traceback
+                traceback.print_exc(file=sys.stderr)  # stdout carries only protocol messages
                 result = {"agent_api": AGENT_API_VERSION, "error": {"code": "internal", "message": str(exc),
                                                                     "retryable": False}}
                 is_error = True
             result = trim(result, self.api.policy.max_output_chars)
-            if cancelled.is_set():
+            if mid in self.client_cancelled:
                 return  # the client no longer waits for an answer
             self.send({"jsonrpc": "2.0", "id": mid, "result": {
                 "content": [{"type": "text", "text": json.dumps(result, default=str)}],
                 "structuredContent": result, "isError": is_error}})
         finally:
             self.cancels.pop(mid, None)
+            self.client_cancelled.discard(mid)
 
 
 class _RpcError(Exception):

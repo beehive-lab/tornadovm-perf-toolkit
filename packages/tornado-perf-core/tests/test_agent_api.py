@@ -164,6 +164,45 @@ def test_long_run_status_progress_and_cancel(api, app):
     assert final["status"] == "cancelled" and "partial" in final["note"]
 
 
+def _running_elsewhere(api, owner_pid=None):
+    """A session on disk that another process (desktop app, CLI, other agent server) is running."""
+    session = api.sessions.create("other · PTX", kind="run", status="running", tools=["tornado-profiler"],
+                                  target={"key": "ptx:2:0"}, config={"timeout_s": 60, "repetitions": 1})
+    if owner_pid is not None:
+        (api.sessions.path(session.id) / "agent-owner.json").write_text(
+            json.dumps({"pid": owner_pid, "host": __import__("socket").gethostname()}), encoding="utf-8")
+    return session
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="process ids")
+def test_runs_of_other_processes(api, app):
+    import subprocess
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        live = _running_elsewhere(api, other.pid)
+        status = api.call("job_status", {"session": live.id, "wait_s": 0})
+        assert status["status"] == "running" and status["elsewhere"] and str(other.pid) in status["note"]
+        e = error_of(api, "start_profile", {**program(app), "targets": ["java"], "wait_s": 0})
+        assert e["code"] == "busy" and live.id in e["valid"]  # one profile at a time, across processes
+        assert error_of(api, "cancel", {"session": live.id})["code"] == "not-finished"
+        assert error_of(api, "findings", {"session": live.id})["code"] == "not-finished"
+    finally:
+        other.kill()
+        other.wait()
+    assert api.call("job_status", {"session": live.id, "wait_s": 0})["status"] == "interrupted"  # its owner died
+    assert api.call("start_profile", {**program(app), "targets": ["java"], "wait_s": 30})["status"] == "completed"
+
+
+def test_runs_of_the_desktop_app_or_cli_are_judged_by_their_time_limit(api):
+    recent = _running_elsewhere(api)  # no owner file: started by the desktop app or the CLI
+    assert api.call("job_status", {"session": recent.id, "wait_s": 0})["status"] == "running"
+    old = time.time() - 3600  # longer ago than the launches' time limits allow
+    for root, dirs, files in os.walk(api.sessions.path(recent.id)):
+        for name in [*files, "."]:
+            os.utime(os.path.join(root, name), (old, old))
+    assert api.call("job_status", {"session": recent.id, "wait_s": 0})["status"] == "interrupted"
+
+
 def test_failed_run_shows_the_output(api, app):
     failed = api.call("start_profile", {**program(app), "args": ["--fail"], "targets": ["ptx:2:0"], "wait_s": 30})
     assert failed["status"] == "failed" and "code 3" in failed["message"]
@@ -318,6 +357,8 @@ def test_mcp_server_stops_runs_when_the_client_goes_away(api, app):
     t0 = time.time()
     McpServer(api, stdin=io.StringIO(json.dumps(request) + "\n"), stdout=out).serve()  # EOF after one request
     assert time.time() - t0 < 15
+    answer = json.loads(out.getvalue().splitlines()[0])  # calls in flight still answer (a pipe may read on)
+    assert answer["id"] == 1 and answer["result"]["structuredContent"]["status"] == "running"
     sessions = api.sessions.list()
     assert len(sessions) == 1 and sessions[0].status == "cancelled" and not api.runner.handles
 
