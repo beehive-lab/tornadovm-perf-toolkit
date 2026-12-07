@@ -129,3 +129,17 @@ def test_the_launcher_gets_the_jdk_the_toolkit_reports(tmp_path, monkeypatch):
     monkeypatch.setenv("JAVA_HOME", str(tmp_path / "shell-jdk-21"))  # the shell's JDK, not the toolkit's
     install = detect_tornado(str(tmp_path), java_home=str(jdk))
     assert f"JAVA_HOME={jdk} java={jdk / 'bin' / 'java'}" in install.errors[0]
+
+
+def test_a_jdk_home_with_a_contents_home_it_does_not_have_is_the_jdk(tmp_path):
+    from tornado_perf_core.env.jdk_probe import jdk_home
+    jdk = tmp_path / "25.0.2-tem"
+    (jdk / "bin").mkdir(parents=True)
+    (jdk / "bin" / "java").write_text("", encoding="utf-8")
+    bundle = tmp_path / "jdk-27.jdk" / "Contents" / "Home"
+    (bundle / "bin").mkdir(parents=True)
+    (bundle / "bin" / "java").write_text("", encoding="utf-8")
+    assert jdk_home(str(jdk / "Contents" / "Home")) == str(jdk)  # what the macOS app was given
+    assert jdk_home(str(jdk)) == str(jdk)
+    assert jdk_home(str(tmp_path / "jdk-27.jdk")) == str(bundle)
+    assert jdk_home(str(tmp_path / "nowhere")) == ""

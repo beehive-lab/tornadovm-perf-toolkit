@@ -170,4 +170,17 @@ class RunnerTest {
         Probes.TornadoInstall t = Probes.detectTornado(tmp.resolve("sdk-jdk").toString(), jdk.toString());
         assertTrue(t.errors.get(0).contains("JAVA_HOME=" + jdk + " java=" + jdk.resolve("bin/java")), t.errors.get(0));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aJdkHomeWithAContentsHomeItDoesNotHaveIsTheJdk() throws Exception {
+        Path jdk = Files.createDirectories(tmp.resolve("25.0.2-tem/bin")).getParent();
+        Files.writeString(jdk.resolve("bin/java"), "#!/bin/sh\n");
+        Path bundle = Files.createDirectories(tmp.resolve("jdk-27.jdk/Contents/Home/bin")).getParent();
+        Files.writeString(bundle.resolve("bin/java"), "#!/bin/sh\n");
+        assertEquals(jdk.toString(), Probes.jdkHome(jdk.resolve("Contents/Home").toString()));
+        assertEquals(jdk.toString(), Probes.jdkHome(jdk.toString()));
+        assertEquals(bundle.toString(), Probes.jdkHome(tmp.resolve("jdk-27.jdk").toString()));
+        assertEquals("", Probes.jdkHome(tmp.resolve("nowhere").toString()));
+    }
 }
