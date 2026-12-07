@@ -149,7 +149,28 @@ public final class Probes {
         return one.length() <= 500 ? one : "…" + one.substring(one.length() - 500);
     }
 
+    /**
+     * The environment for the tornado launcher: the SDK, and the JDK the toolkit uses (it reports that one), first on
+     * PATH and as JAVA_HOME. Otherwise the launcher starts the shell's Java, which may be another version (e.g. a
+     * project folder that switches to JDK 21 for a JDK 22+ TornadoVM).
+     */
+    public static Map<String, String> launcherEnv(Map<String, String> base, String sdk, String javaHome) {
+        Map<String, String> env = new HashMap<>(base);
+        if (sdk != null && !sdk.isEmpty()) env.putIfAbsent("TORNADO_SDK", sdk);
+        if (javaHome != null && !javaHome.isEmpty() && Files.isDirectory(Path.of(javaHome, "bin"))) {
+            env.put("JAVA_HOME", javaHome);
+            String key = env.keySet().stream().filter(k -> k.equalsIgnoreCase("PATH")).findFirst().orElse("PATH");
+            String path = env.getOrDefault(key, "");
+            env.put(key, Path.of(javaHome, "bin") + (path.isEmpty() ? "" : java.io.File.pathSeparator + path));
+        }
+        return env;
+    }
+
     public static TornadoInstall detectTornado(String sdk) {
+        return detectTornado(sdk, "");
+    }
+
+    public static TornadoInstall detectTornado(String sdk, String javaHome) {
         TornadoInstall t = new TornadoInstall();
         Map.Entry<String, List<String>> found = findLauncher(sdk);
         if (found.getValue().isEmpty()) {
@@ -160,10 +181,9 @@ public final class Probes {
         t.found = true;
         t.sdk = found.getKey();
         t.launcher = new ArrayList<>(found.getValue());
-        Map<String, String> env = new HashMap<>(System.getenv());
+        Map<String, String> env = launcherEnv(System.getenv(), t.sdk, javaHome);
         TreeSet<String> backends = new TreeSet<>();
         if (!t.sdk.isEmpty()) {
-            env.putIfAbsent("TORNADO_SDK", t.sdk);
             Path file = Path.of(t.sdk, "etc", "tornado.backend");
             try {
                 if (Files.isRegularFile(file)) backends.addAll(Devices.parseBackendFile(Files.readString(file, StandardCharsets.UTF_8)));

@@ -174,15 +174,27 @@ def parse_version(output: str) -> str:
     return match.group(1) if match else ""
 
 
-def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInstall:
+def launcher_env(base: dict, sdk: str = "", java_home: str = "") -> dict:
+    """The environment for the ``tornado`` launcher: the SDK, and the JDK the toolkit uses (it reports
+    that one), first on PATH and as JAVA_HOME. Otherwise the launcher starts the shell's Java, which may
+    be another version (e.g. a project folder that switches to JDK 21 for a JDK 22+ TornadoVM)."""
+    env = dict(base)
+    if sdk:
+        env.setdefault("TORNADO_SDK", sdk)
+    if java_home and (Path(java_home) / "bin").is_dir():
+        env["JAVA_HOME"] = java_home
+        env["PATH"] = os.pathsep.join([str(Path(java_home) / "bin"), *[p for p in [env.get("PATH", "")] if p]])
+    return env
+
+
+def detect_tornado(sdk: str | None = None, timeout: float = 60.0, java_home: str = "") -> TornadoInstall:
     sdk_dir, launcher = find_launcher(sdk)
     if not launcher:
         return TornadoInstall(found=False, errors=["TornadoVM launcher not found: set TORNADO_SDK or add "
                                                    "$TORNADO_SDK/bin to PATH, or choose the SDK folder in Settings."])
     install = TornadoInstall(found=True, sdk=sdk_dir, launcher=launcher)
-    env = dict(os.environ)
+    env = launcher_env(os.environ, sdk_dir, java_home)
     if sdk_dir:
-        env.setdefault("TORNADO_SDK", sdk_dir)
         backend_file = Path(sdk_dir) / "etc" / "tornado.backend"
         if backend_file.is_file():
             install.backends = parse_backend_file(backend_file.read_text(encoding="utf-8", errors="replace"))

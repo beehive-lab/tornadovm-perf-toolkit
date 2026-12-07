@@ -27,8 +27,8 @@ public final class Environment {
 
     public static Environment discover(Settings settings) {
         Probes.Hardware hw = Probes.detectHardware();
-        Probes.TornadoInstall tornado = Probes.detectTornado(settings.tornadoSdk);
         Probes.JdkInfo jdk = Probes.detectJdk(settings.javaHome);
+        Probes.TornadoInstall tornado = Probes.detectTornado(settings.tornadoSdk, jdk.home()); // with the JDK it reports
         return new Environment(hw, tornado, jdk, Tools.detectAll(hw.os(), jdk, tornado.found, settings.toolPaths));
     }
 
