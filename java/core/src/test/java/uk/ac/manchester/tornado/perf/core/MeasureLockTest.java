@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+package uk.ac.manchester.tornado.perf.core;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** One measurement at a time, across threads, processes and both editions. */
+class MeasureLockTest {
+    static final Path PY_SRC = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/src").normalize();
+
+    @TempDir
+    Path tmp;
+
+    @Test
+    void oneHolderAtATime() {
+        MeasureLock first = new MeasureLock(tmp);
+        assertNull(first.busy());
+        assertTrue(first.acquire("s1", false, null, () -> false));
+        ObjectNode holder = new MeasureLock(tmp).busy();
+        assertNotNull(holder);
+        assertEquals("s1", holder.path("session").asText());
+        assertEquals(ProcessHandle.current().pid(), holder.path("pid").asLong());
+        assertFalse(new MeasureLock(tmp).acquire("s2", false, null, () -> false));
+        assertNotNull(new MeasureLock(tmp).busy(), "probing must not release the holder's lock");
+        first.release();
+        assertNull(new MeasureLock(tmp).busy());
+        assertFalse(Files.exists(tmp.resolve(MeasureLock.INFO_FILE)));
+    }
+
+    static Optional<String> python() {
+        return Command.which("python3").or(() -> Command.which("python")).map(Path::toString);
+    }
+
+    /** A Python edition process that holds the lock of {@code root} until it is killed. */
+    static Process pythonHolder(Path root, String session) throws Exception {
+        String code = "import sys, time; from pathlib import Path; from tornado_perf_core.measure_lock import MeasureLock; "
+                + "lock = MeasureLock(Path(sys.argv[1])); lock.acquire(sys.argv[2]); print('locked', flush=True); time.sleep(60)";
+        ProcessBuilder pb = new ProcessBuilder(python().orElseThrow(), "-c", code, root.toString(), session);
+        pb.environment().put("PYTHONPATH", PY_SRC.toString());
+        pb.redirectErrorStream(true);
+        Process p = pb.start();
+        String line = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)).readLine();
+        assumeTrue("locked".equals(line), "the Python edition is not importable here: " + line);
+        return p;
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void bothEditionsExcludeEachOther() throws Exception {
+        assumeTrue(python().isPresent(), "needs Python");
+        Process py = pythonHolder(tmp, "from-python");
+        try {
+            ObjectNode holder = new MeasureLock(tmp).busy();
+            assertNotNull(holder, "Java must see the lock the Python edition holds");
+            assertEquals("from-python", holder.path("session").asText());
+        } finally {
+            py.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+        }
+        assertNull(new MeasureLock(tmp).busy(), "the lock goes with the process");
+        MeasureLock mine = new MeasureLock(tmp);
+        assertTrue(mine.acquire("from-java", false, null, () -> false));
+        try {
+            ProcessBuilder pb = new ProcessBuilder(python().orElseThrow(), "-c", "import sys; from pathlib import Path; "
+                    + "from tornado_perf_core.measure_lock import MeasureLock; print(MeasureLock(Path(sys.argv[1])).busy())",
+                    tmp.toString());
+            pb.environment().put("PYTHONPATH", PY_SRC.toString());
+            Process p = pb.redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            p.waitFor(30, TimeUnit.SECONDS);
+            assertTrue(out.contains("from-java"), "Python must see the lock Java holds: " + out);
+        } finally {
+            mine.release();
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aRunWaitsForAnotherProcess() throws Exception {
+        assumeTrue(python().isPresent(), "needs Python");
+        Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
+        for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(RunnerTest.DATA.resolve(f), bin.resolve(f));
+        Files.copy(RunnerTest.DATA.resolve("fake_tornado.py"), bin.resolve("tornado.py"));
+        Settings settings = new Settings();
+        settings.tornadoSdk = tmp.resolve("sdk").toString();
+        Environment env = Environment.discover(settings);
+        SessionStore store = new SessionStore(tmp.resolve("sessions"));
+        Runner runner = new Runner(store);
+        Process py = pythonHolder(store.root(), "someone-else");
+        Session s;
+        try {
+            RunConfig c = new RunConfig();
+            c.classpath = tmp.toString();
+            c.mainClass = "demo.Main";
+            s = runner.start(env, c, env.target("spirv:0:0"), List.of("tornado-profiler"), false);
+            Thread.sleep(1500);
+            Session waiting = store.get(s.id());
+            assertEquals(Session.PENDING, waiting.status());
+            assertTrue(waiting.message().contains("someone-else"), waiting.message());
+        } finally {
+            py.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+        }
+        Session done = runner.waitFor(s.id());
+        assertEquals(Session.COMPLETED, done.status(), done.message());
+        assertEquals("", done.message());
+        if (MeasureLock.machineLoad() != null) assertTrue(done.json().path("environment").has("load"));
+    }
+}

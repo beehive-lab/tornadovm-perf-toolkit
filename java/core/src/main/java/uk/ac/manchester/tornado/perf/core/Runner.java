@@ -88,10 +88,71 @@ public final class Runner {
 
     public volatile SessionStore store;
     public final Map<String, Handle> handles = new ConcurrentHashMap<>();
+    /** Every runner of this process, for {@link #cancelAll} when the process is ending. */
+    private static final Set<Runner> ALL = Collections.newSetFromMap(Collections.synchronizedMap(new java.util.WeakHashMap<>()));
 
     public Runner(SessionStore store) {
         this.store = store;
         Adapters.init();
+        ALL.add(this);
+    }
+
+    /**
+     * Cancel every running session of every runner in this process (it is ending) and wait until they are saved as
+     * cancelled (a runner drops a handle right after saving). Returns the number of sessions cancelled.
+     */
+    public static int cancelAll(long timeoutMs) {
+        List<Runner> runners;
+        synchronized (ALL) { runners = new ArrayList<>(ALL); }
+        List<Handle> hs = new ArrayList<>();
+        for (Runner r : runners) hs.addAll(r.handles.values());
+        hs.forEach(Handle::cancel);
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline
+                && hs.stream().anyMatch(h -> runners.stream().anyMatch(r -> r.handles.containsKey(h.sessionId)))) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                break;
+            }
+        }
+        return (int) hs.stream().map(h -> h.sessionId).distinct().count();
+    }
+
+    /** Is any session of this process running? */
+    public static boolean anyRunning() {
+        synchronized (ALL) { return ALL.stream().anyMatch(r -> !r.handles.isEmpty()); }
+    }
+
+    /**
+     * Wait until nobody else measures on this machine (see {@link MeasureLock}), then take the measurement lock and
+     * note the machine's load. Returns the lock, or null if cancelled while waiting (the session is then saved as
+     * cancelled and its handle dropped).
+     */
+    MeasureLock acquireMeasurement(Session s, Handle h) {
+        MeasureLock lock = new MeasureLock(store.root());
+        boolean ok = lock.acquire(s.id(), true, holder -> {
+            String who = holder.path("session").asText("");
+            String where = holder.has("pid") ? " (process " + holder.get("pid").asText() + ")" : "";
+            s.status(Session.PENDING).message("Waiting for " + (who.isEmpty() ? "another measurement" : who) + where
+                    + " to finish: one measurement at a time on this machine.");
+            h.log("[tornado-perf] " + s.message());
+            save(s);
+        }, () -> h.cancelled);
+        if (!ok) {
+            s.status(Session.CANCELLED).message("Cancelled while waiting for another measurement.");
+            save(s);
+            handles.remove(s.id());
+            return null;
+        }
+        if (s.message().startsWith("Waiting for ")) s.message("");
+        ObjectNode load = MeasureLock.machineLoad();
+        if (load != null) {
+            JsonNode env = s.json().get("environment");
+            ObjectNode e = env instanceof ObjectNode o ? o : s.json().putObject("environment");
+            e.set("load", load);
+        }
+        return lock;
     }
 
     record Pass(List<String> tools, String wrapper) {}
@@ -454,6 +515,8 @@ public final class Runner {
     }
 
     void run(Handle h, Session s, Environment env, RunConfig config, Target target, List<Pass> passes) {
+        MeasureLock lock = acquireMeasurement(s, h);
+        if (lock == null) return;
         s.status(Session.RUNNING);
         save(s);
         Path[] alias = spaceless(store.path(s.id()));
@@ -527,6 +590,7 @@ public final class Runner {
         } catch (Exception e) {  // report, never crash the UI
             s.status(Session.FAILED).message(e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
+            lock.release();
             if (alias[1] != null) {
                 try {  // the link and its temporary folder only; the session itself stays
                     Files.deleteIfExists(alias[1].resolve("session"));
