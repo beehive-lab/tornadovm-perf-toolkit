@@ -108,7 +108,9 @@ A finished run's result (about 2–3 KB):
   `withGridScheduler` where there is none; the next action sweeps `wg`). For `low-occupancy`,
   `device-idle` and `java-faster`, a kernel with no `@Parallel` loop (and no `KernelContext`) runs as
   one GPU thread: the hint marks its outer loop. For `not-accelerated`, kernel parameters that are
-  arrays of objects or collections are named, with TornadoVM's types to use instead. The sources are the project's
+  arrays of objects or collections are named, with TornadoVM's types to use instead. For `kernel-bound`
+  (a GPU kernel with 80% or more of the time and no vendor profile), the kernel's declaration, unless
+  it already uses `KernelContext`: rewrite it with tiles in local memory. The sources are the project's
   folder, the program's working folder, or `sources` (inside the allowed folders).
 - **Machine load.** A result warns when the machine was busy before the measurement (load average
   above half the CPUs), as other programs may have disturbed the numbers.
@@ -243,7 +245,7 @@ Both editions: implemented and tested. Python: `tests/test_agent_api.py` and `te
 on Python 3.10 and 3.13, including the official MCP Python client. Java: `AgentApiTest`,
 `MeasureLockTest` and the command-line parity test. The loop in `examples/agent/` runs against
 either edition's server. Not yet: Windows (not run; the lock uses `msvcrt` / `LockFileEx` there),
-and a session with a real agent host on a TornadoVM machine.
+and more sessions with a real agent host (one so far, below).
 
 On real hardware (December 2026), with the command line and the example in `examples/matmul`
 (`--transfers=every` against `--transfers=once`, 3 launches each):
@@ -258,6 +260,18 @@ the agent's `diff`); the `tornado` launcher runs with the JDK the toolkit report
 JDK of another version made a JDK 22+ TornadoVM refuse to start); a JDK home given with a
 `Contents/Home` it does not have is corrected, and Settings refuse a JDK home without `bin/java`; a
 launcher that rejects the program's arguments (`--positional` with options) says to use `--params`.
+
+A real agent (Claude Code over MCP, the packaged Java app on the M4 Pro) was asked to profile
+`MatMul 2048 100` on the GPU, fix what slows it down, recompile and show the before/after. It read
+the breakdown (kernel 91.5% of the run), rewrote the kernel with `KernelContext` tiles in local
+memory, copied the inputs once and compiled before the timed loop: 3.75 s → 2.21 s (−41%, "a real
+change"). Asked to go on, it used Metal's simdgroup matrix operations: 1.30 s (kernel 3078 → 733 ms,
+about 0.56 → 2.3 TFLOP/s). It checked the results (checksums, and element by element against the
+previous kernel) and said what it could not check. Two gaps it showed, now closed in both editions:
+the advisor had no finding for a run where the kernel itself takes the time (the agent got there on
+its own; now `kernel-bound`, with a code hint at the kernel), and the agent ran the `tornado`
+launcher by hand for the plain-Java check, which rejected `--sequential` (the `environment` tool now
+says to run plain Java with `start_profile` and the target `java`).
 
 ## 9. Decisions and what is still open
 
@@ -290,8 +304,8 @@ Still open:
 
 1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
    `%ProgramData%`).
-2. **A real agent on a TornadoVM machine**: the command line is checked on CUDA and Metal (section 8);
-   whether an agent's results and next actions lead to good changes is not checked yet.
+2. **More real agent sessions**: one session (Metal, section 8) led to good changes; CUDA and
+   programs other than matrix multiplication are not tried yet.
 3. **Several GPUs in one machine**: the machine-wide lock allows one measurement at a time even on
    different devices; a lock per device would allow parallel runs on separate GPUs (at some cost in
    shared CPU, memory bandwidth and PCIe). `TORNADO_PERF_MACHINE_LOCK=` turns the machine lock off.

@@ -194,6 +194,11 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
                                       re.sub(r"for\s*\(\s*(int|long)\b", r"for (@Parallel \1", loop[1], count=1),
                                       "the kernel has no @Parallel loop, so it runs as one thread; mark the loop "
                                       "whose iterations are independent (each writes its own elements)"))
+        if fid == "kernel-bound" and "KernelContext" not in text:
+            edits.append(_edit(path, root_of[path], k["line"], files[path][k["line"] - 1],
+                               "// rewrite with KernelContext: tiles of the inputs in local memory, reused by the "
+                               "work-group (see the finding's snippet); launch it with a WorkerGrid2D and setLocalWork",
+                               "the kernel reads every input element from global memory each time it uses it"))
         if fid == "not-accelerated":
             for number, kind, name in _parameters(body):
                 if not TORNADO_TYPE.match(kind):
@@ -208,7 +213,7 @@ def code_hints(finding: dict, roots: list[Path]) -> dict:
     out = {"edits": edits[:20], "kernels": kernels, "searched": [str(r) for r in roots], "files": len(files)}
     if not edits and fid in ("transfers-dominate", "repeated-transfers", "first-run-cost", "plan-rebuilt",
                              "wrong-default-device", "fp64-on-gpu", "low-occupancy", "device-idle", "java-faster",
-                             "not-accelerated"):
+                             "not-accelerated", "kernel-bound"):
         out["note"] = "No matching code found in the sources; use the snippet in the finding."
     return out
 

@@ -117,7 +117,7 @@ can be repeated from the IDE.
 ## Finding ids
 
 `not-accelerated`, `problem-too-small`, `transfers-dominate`, `repeated-transfers`,
-`first-run-cost`, `plan-rebuilt`, `dispatch-overhead`, `wrong-default-device`, `java-faster`,
+`first-run-cost`, `plan-rebuilt`, `dispatch-overhead`, `kernel-bound`, `wrong-default-device`, `java-faster`,
 `gc-pressure`, `noisy`, `single-run`, `fp64-on-gpu`, `low-occupancy`, `device-idle`, `memory-bound`,
 `energy`.
 

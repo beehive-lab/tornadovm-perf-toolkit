@@ -48,6 +48,7 @@ def main() -> None:
         run("recompile", ["--recompile"], "opencl:1:0", tools)
         run("fp64", ["--fp64"], "opencl:1:2", tools)
         run("bailout", ["--bailout"], "spirv:0:0", ["tornado-profiler"])
+        run("naive", ["--naive-kernel"], "ptx:2:0", tools)
         cfg = RunConfig(name="cmp", classpath=tmp, main_class="demo.Main", app_args=["512"], device_tasks=["compute.mxm"],
                         baseline_args=["--sequential"])
         ids["comparison"] = runner.start_comparison(env, cfg, [env.target(k) for k in ("spirv:0:0", "opencl:1:0", "opencl:1:1", "java")],

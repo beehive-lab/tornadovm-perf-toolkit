@@ -427,6 +427,22 @@ class AgentApiTest {
     }
 
     @Test
+    void kernelBoundHintPointsAtTheKernel() throws Exception {
+        Path src = Files.createDirectories(work.resolve("kb"));
+        Files.writeString(src.resolve("MatMul.java"), "package demo;\npublic class MatMul {\n"
+                + "    public static void matrixMultiplication(FloatArray a, FloatArray b, FloatArray c, int n) {\n"
+                + "        for (@Parallel int i = 0; i < n; i++) { }\n    }\n}\n");
+        JsonNode finding = Json.parse("{\"id\": \"kernel-bound\", \"tasks\": [{\"task\": \"s0.t0\", \"method\": \"demo.MatMul.matrixMultiplication\"}]}");
+        ObjectNode h = AgentHints.codeHints(finding, List.of(src));
+        assertEquals(1, h.get("edits").size(), h.toString());
+        assertEquals(3, h.at("/edits/0/line").asInt());
+        assertTrue(h.at("/edits/0/suggested").asText().contains("KernelContext"));
+        Files.writeString(src.resolve("MatMul.java"), "package demo;\npublic class MatMul {\n"
+                + "    public static void matrixMultiplication(KernelContext context, FloatArray a) {\n    }\n}\n");
+        assertEquals(0, AgentHints.codeHints(finding, List.of(src)).get("edits").size()); // already uses KernelContext
+    }
+
+    @Test
     void adaptiveRepetitions() throws Exception {
         assertTrue(Runner.precise(List.of(1.0, 1.0, 1.0)) && !Runner.precise(List.of(1.0, 1.5)) && !Runner.precise(List.of(1.0)));
         // ~0.9 s per launch: start-up noise of a few ms stays well under 1% of the mean

@@ -114,6 +114,7 @@ NEXT_GOAL = {
     # first-run-cost: no "Run next": it repeats in every run; the fix is in the program
     "plan-rebuilt": ("breakdown", "See where compilation happens"),
     "dispatch-overhead": ("kernels", "Look at the kernels"),
+    "kernel-bound": ("kernels", "Look at the generated kernel"),
     "wrong-default-device": ("devices", "Compare all devices"),
     "java-faster": ("size", "Find the crossover input size"),
     "fp64-on-gpu": ("kernels", "Look at the generated kernels"),

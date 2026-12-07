@@ -704,6 +704,22 @@ def test_work_group_hints():
         assert edits[0]["line"] == 3 and "withGridScheduler(new GridScheduler" in edits[0]["suggested"]
 
 
+def test_kernel_bound_hint_points_at_the_kernel(tmp_path):
+    from tornado_perf_core.agent.hints import code_hints
+    (tmp_path / "MatMul.java").write_text(
+        "package demo;\npublic class MatMul {\n"
+        "    public static void matrixMultiplication(FloatArray a, FloatArray b, FloatArray c, int n) {\n"
+        "        for (@Parallel int i = 0; i < n; i++) { }\n    }\n}\n", encoding="utf-8")
+    finding = {"id": "kernel-bound", "tasks": [{"task": "s0.t0", "method": "demo.MatMul.matrixMultiplication"}]}
+    hints = code_hints(finding, [tmp_path])
+    [edit] = hints["edits"]
+    assert edit["line"] == 3 and "KernelContext" in edit["suggested"] and hints["kernels"][0]["line"] == 3
+    (tmp_path / "MatMul.java").write_text(
+        "package demo;\npublic class MatMul {\n"
+        "    public static void matrixMultiplication(KernelContext context, FloatArray a) {\n    }\n}\n",
+        encoding="utf-8")
+    assert code_hints(finding, [tmp_path])["edits"] == []  # already tiled with KernelContext
+
 def test_attach_to_a_real_jvm(api, tmp_path):
     import subprocess
     if not api.env.jdk.jcmd or not api.env.jdk.java:

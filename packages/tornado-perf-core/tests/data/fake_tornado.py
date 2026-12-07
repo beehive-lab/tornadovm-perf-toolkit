@@ -52,6 +52,8 @@ if "-cp" in args and args.index("-cp") + 1 < len(args):
     if code.is_file():
         joined += " " + code.read_text(encoding="utf-8").strip()
 heavy = "--heavy-transfers" in joined
+naive = "--naive-kernel" in joined  # the kernel takes nearly all the time (no data reuse)
+kernel_ns = 6_000_000 if naive else 600_000
 if "--bailout" in joined:
     print("[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.")
 if "--dumpProfiler" in args:
@@ -61,8 +63,8 @@ if "--dumpProfiler" in args:
         first = 20 if i == 0 else 1
         compile_ns = 500_000 if (i == 0 or "--recompile" in joined) else 0
         blocks.append(json.dumps({"compute": {
-            "TOTAL_TASK_GRAPH_TIME": str(int((3_000_000 if heavy else 1_000_000) * scale * first)),
-            "TOTAL_KERNEL_TIME": str(int(600_000 * scale)),
+            "TOTAL_TASK_GRAPH_TIME": str(int((3_000_000 if heavy else 6_500_000 if naive else 1_000_000) * scale * first)),
+            "TOTAL_KERNEL_TIME": str(int(kernel_ns * scale)),
             "COPY_IN_TIME": str(int((2_000_000 if heavy else 200_000) * scale)),
             "COPY_OUT_TIME": str(int(100_000 * scale)),
             "TOTAL_GRAAL_COMPILE_TIME": str(compile_ns),
@@ -71,7 +73,7 @@ if "--dumpProfiler" in args:
             "compute.mxm": {"BACKEND": "PTX", "METHOD": "demo.MatMul.matrixMultiplication",
                             "DEVICE_ID": device, "DEVICE": "Fake Device " + device,
                             "POWER_USAGE_mW": str(int(250_000 if scale < 1 else 40_000)),
-                            "TASK_KERNEL_TIME": str(int(600_000 * scale))}}}, indent=4))
+                            "TASK_KERNEL_TIME": str(int(kernel_ns * scale))}}}, indent=4))
     with open(out, "a", encoding="utf-8") as fh:  # TornadoVM appends after every execution
         fh.write("\n\n".join(blocks) + "\n")
 if "--printBytecodes" in args:
