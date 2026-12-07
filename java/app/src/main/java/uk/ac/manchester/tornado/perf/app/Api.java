@@ -99,7 +99,7 @@ public final class Api {
             Object out = m.call(args == null || !args.isArray() ? Json.array() : args);
             return out instanceof JsonNode n ? n : Json.MAPPER.valueToTree(out);
         } catch (Exception e) {
-            e.printStackTrace();
+            if (!(e instanceof IllegalArgumentException)) e.printStackTrace(); // a refused input is expected: only its message
             String msg = e.getMessage();
             return error(msg == null || msg.isBlank() ? e.getClass().getSimpleName() : msg);
         }

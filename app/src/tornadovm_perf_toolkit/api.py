@@ -78,7 +78,8 @@ def safe(method):
         try:
             return method(self, *args, **kwargs)
         except Exception as exc:  # shown in the UI
-            traceback.print_exc()
+            if not isinstance(exc, ValueError):  # a refused input is expected: only its message
+                traceback.print_exc()
             return {"error": str(exc) or exc.__class__.__name__}
     return wrapper
 
