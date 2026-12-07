@@ -96,6 +96,8 @@ public final class AgentApi {
                 case "projects" -> projectsTool(a);
                 case "apps" -> apps();
                 case "record_app" -> recordApp(a, progress, stop);
+                case "jvms" -> jvms();
+                case "attach" -> attach(a, progress, stop);
                 case "start_profile" -> startProfile(a, progress, stop);
                 case "job_status" -> jobStatus(a, progress, stop);
                 case "cancel" -> cancel(a);
@@ -310,6 +312,60 @@ public final class AgentApi {
         return waitView(s.id(), a.get("wait_s"), progress, cancelled, 5);
     }
 
+    ObjectNode jvms() {
+        List<Attach.Jvm> procs;
+        try {
+            procs = Attach.listJvms(env());
+        } catch (IllegalArgumentException e) {
+            throw new AgentError("cannot-run", e.getMessage());
+        }
+        long own = ProcessHandle.current().pid();
+        ArrayNode list = Json.array();
+        for (Attach.Jvm p : procs) {
+            if (p.pid() != own) list.addObject().put("pid", p.pid()).put("main", p.main()).put("tornado", p.tornado());
+        }
+        ObjectNode out = Json.object();
+        out.set("jvms", list);
+        out.put("allowed", policy.allowAttach);
+        out.put("hint", "attach with pid=<pid> records it with JFR for duration_s seconds.");
+        return out;
+    }
+
+    ObjectNode attach(ObjectNode a, Progress progress, BooleanSupplier cancelled) throws IOException {
+        if (!policy.allowAttach) throw new AgentError("policy-denied", "This server does not attach to running JVMs.");
+        Map<Long, Attach.Jvm> procs = new java.util.TreeMap<>();
+        try {
+            for (Attach.Jvm p : Attach.listJvms(env())) if (p.pid() != ProcessHandle.current().pid()) procs.put(p.pid(), p);
+        } catch (IllegalArgumentException e) {
+            throw new AgentError("cannot-run", e.getMessage());
+        }
+        long pid = a.get("pid").asLong();
+        if (!procs.containsKey(pid)) {
+            throw new AgentError("invalid-argument", "No JVM with pid " + pid + " of this user (see the jvms tool).")
+                    .valid(procs.keySet().stream().map(String::valueOf).toList());
+        }
+        List<String> tools = Goals.tools(a.path("goal").asText("quick"), "jvm", env(), null, null);
+        List<String> refused = policy.attachAgents ? List.of() : tools.stream().filter(t -> !t.equals("jfr")).toList();
+        List<String> used = tools.stream().filter(t -> !refused.contains(t)).toList();
+        if (used.isEmpty()) throw new AgentError("cannot-run", "JFR is not available here (it needs a JDK).");
+        double duration = Math.min(a.path("duration_s").asDouble(30), policy.maxRunSeconds);
+        Session s;
+        synchronized (lock) {
+            checkBusy();
+            s = Attach.start(runner, env(), pid, procs.get(pid).main(), used, duration, a.path("name").asText(""), false);
+            jobs.put(s.id(), job(1, null));
+            writeOwner(s.id());
+        }
+        JsonNode waitS = a.has("wait_s") ? a.get("wait_s") : Json.MAPPER.getNodeFactory().numberNode(Math.max(DEFAULT_WAIT_S, duration + 10));
+        ObjectNode result = waitView(s.id(), waitS, progress, cancelled, 5);
+        if (!refused.isEmpty()) {
+            String note = "Not recorded: " + String.join(", ", refused) + " (it loads an agent into the JVM; the server allows it with "
+                    + "attach_agents in its policy).";
+            result.put("note", result.has("note") ? result.get("note").asText() + " " + note : note);
+        }
+        return result;
+    }
+
     // -- tools: running ---------------------------------------------------------------------------------
 
     static ObjectNode job(int total, String command) {
@@ -437,6 +493,7 @@ public final class AgentApi {
         List<String> targets = targetsOf(old);
         int values = Math.max(1, old.config().path("sweep").path("values").size());
         policy.checkLaunches(launches(cfg, old.tools(), targets.size(), values));
+        String compareWith = a.path("compare_with").asText("").isEmpty() ? null : session(a.get("compare_with").asText()).id();
         ObjectNode built = a.path("build").asBoolean(false) ? build(old.project(), progress, cancelled) : null;
         Session s;
         synchronized (lock) {
@@ -444,6 +501,7 @@ public final class AgentApi {
             s = runner.rerun(env(), old.id(), overrides, false);
             ObjectNode job = job(s.kind().equals("run") ? launches(cfg, old.tools(), 1, 1) : targets.size() * values, null);
             job.put("rerun_of", old.id());
+            if (compareWith != null) job.put("compare_with", compareWith);
             if (built != null) job.set("build", built);
             jobs.put(s.id(), job);
             writeOwner(s.id());
@@ -842,7 +900,10 @@ public final class AgentApi {
             Session before = null;
             String against = "";
             String rerunOf = job.path("rerun_of").asText("");
-            if (!rerunOf.isEmpty() && sessions.get(rerunOf).kind().equals(s.kind())) {
+            if (!job.path("compare_with").asText("").isEmpty()) {
+                before = sessions.get(job.get("compare_with").asText());
+                against = "given";
+            } else if (!rerunOf.isEmpty() && sessions.get(rerunOf).kind().equals(s.kind())) {
                 before = sessions.get(rerunOf);
                 against = "rerun_of";
                 Object[] ref = Baselines.referenceFor(sessions, s);
@@ -861,7 +922,13 @@ public final class AgentApi {
         Object[] brief = briefFindings(advice, "low", 5);
         out.set("findings", (ArrayNode) brief[0]);
         if ((Integer) brief[1] > 0) out.put("more_findings", (Integer) brief[1]);
-        out.set("next_actions", nextActions(s, advice));
+        ArrayNode next = nextActions(s, advice);
+        ObjectNode more = moreLaunches(out.get("diff"));
+        if (more != null) {
+            next.insert(0, more);
+            while (next.size() > 5) next.remove(next.size() - 1);
+        }
+        out.set("next_actions", next);
         if (job.has("build")) out.set("build", job.get("build"));
         if (job.has("command")) out.put("equivalent_command", job.get("command").asText());
         return out;
@@ -925,7 +992,13 @@ public final class AgentApi {
                 if (tryKind.equals("repetitions")) {
                     add.accept(action("rerun", args("session", s.id(), "changes", args("repeat", 5)), title + ": measure again with 5 repetitions."), null);
                 }
-                if (nxt.equals("devices") || tryKind.equals("compare-devices")) {
+                if (tryKind.equals("parameter-sweep") && s.kind().equals("run")) {
+                    boolean hasWg = Json.strings(s.config().get("app_args")).stream().anyMatch(x -> x.contains("{wg}"));
+                    add.accept(action("start_profile", args("from_session", s.id(), "kind", "sweep", "targets", keys,
+                            "sweep", args("param", "wg", "values", "32,64,128,256")), title + ": sweep the work-group size."),
+                            hasWg ? null : new String[]{"needs", "args with a {wg} placeholder for the local work size the program passes to "
+                                    + "WorkerGrid.setLocalWork (see the code hints of this finding)"});
+                } else if (nxt.equals("devices") || tryKind.equals("compare-devices")) {
                     add.accept(action("start_profile", args("from_session", s.id(), "goal", "devices", "kind", "compare", "targets", allKeys),
                             nxt.equals("devices") ? why : title + ": compare all devices."), null);
                 } else if (nxt.equals("size") || tryKind.equals("size-sweep")) {
@@ -950,6 +1023,26 @@ public final class AgentApi {
             }
         }
         return actions;
+    }
+
+    /** When a before/after is not conclusive: measure the new run again with more launches, against the same reference. */
+    static ObjectNode moreLaunches(JsonNode d) {
+        if (d == null || !d.isObject()) return null;
+        JsonNode test = d.path("test");
+        int n = 0;
+        for (JsonNode x : test.path("n")) n = Math.max(n, x.asInt());
+        int repeat;
+        String why;
+        if (!test.has("p_value")) {  // single launches: even a "significant" change may be noise
+            repeat = 3;
+            why = "Measured with single launches: run again with 3 to test the change.";
+        } else if (!d.path("significant").asBoolean(false) && test.get("p_value").asDouble() < 0.2 && n < 9) {
+            repeat = 9;
+            why = "Not conclusive yet (p = " + test.get("p_value").asText() + "): run the current code again with 9 launches, compared with the same reference.";
+        } else {
+            return null;
+        }
+        return action("rerun", args("session", d.get("after").asText(), "changes", args("repeat", repeat), "compare_with", d.get("before").asText()), why);
     }
 
     static String sortedJson(JsonNode n) {

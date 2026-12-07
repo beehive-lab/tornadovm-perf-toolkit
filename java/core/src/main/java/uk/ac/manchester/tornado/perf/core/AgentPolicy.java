@@ -25,9 +25,11 @@ public final class AgentPolicy {
     static final List<String> DENIED_JVM_PREFIXES = List.of("-javaagent", "-agentpath", "-agentlib", "-xrun", "-xx:onerror",
             "-xx:onoutofmemoryerror", "-xbootclasspath", "-djava.system.class.loader", "-djava.security.manager", "--patch-module", "@");
     static final Set<String> FIELDS = Set.of("allow_projects", "allow_rerun", "allowed_roots", "projects_only", "allow_apps",
-            "remote_hosts", "max_run_seconds", "max_launches", "max_wait_s", "max_build_seconds", "max_output_chars");
+            "remote_hosts", "allow_attach", "attach_agents", "max_run_seconds", "max_launches", "max_wait_s", "max_build_seconds", "max_output_chars");
 
     public boolean allowProjects = true, allowRerun = true, projectsOnly = false, allowApps = true;
+    /** Record running JVMs of this user with JFR (it loads no code into them); async-profiler only with attachAgents. */
+    public boolean allowAttach = true, attachAgents = false;
     public List<String> allowedRoots = new ArrayList<>();
     public List<String> remoteHosts = new ArrayList<>();
     public double maxRunSeconds = 900, maxWaitS = 60, maxBuildSeconds = 900;
@@ -51,6 +53,8 @@ public final class AgentPolicy {
             p.allowRerun = data.path("allow_rerun").asBoolean(p.allowRerun);
             p.projectsOnly = data.path("projects_only").asBoolean(p.projectsOnly);
             p.allowApps = data.path("allow_apps").asBoolean(p.allowApps);
+            p.allowAttach = data.path("allow_attach").asBoolean(p.allowAttach);
+            p.attachAgents = data.path("attach_agents").asBoolean(p.attachAgents);
             p.allowedRoots = new ArrayList<>(Json.strings(data.get("allowed_roots")));
             p.remoteHosts = new ArrayList<>(Json.strings(data.get("remote_hosts")));
             p.maxRunSeconds = data.path("max_run_seconds").asDouble(p.maxRunSeconds);
@@ -100,6 +104,7 @@ public final class AgentPolicy {
         o.set("allowed_roots", Json.toArray(allowedRoots));
         o.put("projects_only", projectsOnly).put("allow_apps", allowApps);
         o.set("remote_hosts", Json.toArray(remoteHosts));
+        o.put("allow_attach", allowAttach).put("attach_agents", attachAgents);
         o.put("max_run_seconds", maxRunSeconds).put("max_launches", maxLaunches).put("max_wait_s", maxWaitS)
                 .put("max_build_seconds", maxBuildSeconds).put("max_output_chars", maxOutputChars);
         o.put("adhoc_programs", !allowedRoots.isEmpty());

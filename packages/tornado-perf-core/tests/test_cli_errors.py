@@ -66,3 +66,28 @@ def test_terminated_cli_stops_its_program(base, tmp_path):
     assert proc.returncode == 1 and json.loads(out)["error_code"] == "interrupted"
     [session] = store.list()
     assert session.status == "cancelled"
+
+
+def test_the_machine_lock_spans_session_folders(tmp_path, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock, machine_lock_path
+    mine, theirs = MeasureLock(tmp_path / "mine"), MeasureLock(tmp_path / "theirs")  # e.g. another user's
+    assert mine.acquire("s1", wait=False)
+    try:
+        holder = theirs.busy()
+        assert holder is not None and holder["session"] == "s1"
+        assert not theirs.acquire("s2", wait=False)
+        assert mine.busy() is not None  # probing does not release it
+    finally:
+        mine.release()
+    assert theirs.busy() is None
+    monkeypatch.setenv("TORNADO_PERF_MACHINE_LOCK", "")
+    assert machine_lock_path() is None
+    mine, theirs = MeasureLock(tmp_path / "mine"), MeasureLock(tmp_path / "theirs")
+    assert mine.acquire("s1", wait=False)
+    try:
+        assert theirs.busy() is None  # turned off: only the folder's lock
+    finally:
+        mine.release()
+    monkeypatch.delenv("TORNADO_PERF_MACHINE_LOCK")
+    if not sys.platform.startswith("win"):
+        assert machine_lock_path() == Path("/tmp/tornado-perf-measure.lock")

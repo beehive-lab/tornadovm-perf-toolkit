@@ -650,3 +650,78 @@ def test_code_hints_point_at_the_lines(api, app):
     assert [(e["line"], e["when"]) for e in rebuilt] == [(13, "inside a loop"), (17, "inside a loop")]
     assert error_of(api, "findings", {"session": first["session"], "finding": "transfers-dominate",
                                       "sources": "/etc"})["code"] == "policy-denied"
+
+
+def test_inconclusive_before_after_suggests_more_launches(api, app):
+    first = api.call("start_profile", {**program(app, repeat=1), "targets": ["ptx:2:0"], "wait_s": 30})
+    after = api.call("rerun", {"session": first["session"], "wait_s": 30})
+    assert after["diff"]["test"]["method"].startswith("threshold")  # single launches: no test
+    more = after["next_actions"][0]
+    assert more["tool"] == "rerun" and more["arguments"] == {
+        "session": after["session"], "changes": {"repeat": 3}, "compare_with": first["session"]}
+    again = api.call(more["tool"], {**more["arguments"], "wait_s": 30})
+    assert again["diff"]["before"] == first["session"] and again["diff"]["against"] == "given"
+    assert again["diff"]["test"]["n"] == [1, 3]
+
+
+def test_jvms_and_attach(api, app, monkeypatch):
+    from tornado_perf_core import attach as attach_mod
+    from tornado_perf_core.attach import JVMProcess
+    monkeypatch.setattr(attach_mod, "list_jvms", lambda env: [JVMProcess(4242, "demo.Server", False),
+                                                               JVMProcess(os.getpid(), "me", False)])
+    started = {}
+
+    def fake_attach(runner, env, pid, main, tools, duration, name="", wait=False):
+        started.update(pid=pid, tools=tools, duration=duration)
+        session = runner.store.create("attach", kind="attach", status="completed", target={"key": "jvm", "label": main},
+                                      tools=tools, config={"pid": pid})
+        return session
+
+    monkeypatch.setattr(attach_mod, "run_attach", fake_attach)
+    assert [j["pid"] for j in api.call("jvms")["jvms"]] == [4242]  # not the server itself
+    e = error_of(api, "attach", {"pid": os.getpid()})
+    assert e["code"] == "invalid-argument" and e["valid"] == ["4242"]
+    done = api.call("attach", {"pid": 4242, "goal": "java", "duration_s": 99999, "wait_s": 5})
+    assert started["tools"] == ["jfr"] and started["duration"] == api.policy.max_run_seconds
+    assert done["kind"] == "attach" and "async-profiler" in done.get("note", "") or "async-profiler" not in \
+        api.env.tools or not api.env.tools["async-profiler"].installed
+    api.policy.allow_attach = False
+    assert error_of(api, "attach", {"pid": 4242})["code"] == "policy-denied"
+
+
+def test_work_group_hints():
+    from tornado_perf_core.agent.hints import code_hints
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "Main.java"
+        src.write_text("class Main {\n  void run() {\n    WorkerGrid grid = new WorkerGrid1D(n);\n"
+                       "    grid.setLocalWork(16, 1, 1);\n  }\n}\n", encoding="utf-8")
+        edits = code_hints({"id": "low-occupancy"}, [Path(tmp)])["edits"]
+        assert [(e["line"], e["suggested"]) for e in edits] == [(4, "grid.setLocalWork(wg, 1, 1);")]
+        src.write_text("class Main {\n  void run() {\n    TornadoExecutionPlan plan = new TornadoExecutionPlan(g);\n"
+                       "  }\n}\n", encoding="utf-8")
+        edits = code_hints({"id": "device-idle"}, [Path(tmp)])["edits"]
+        assert edits[0]["line"] == 3 and "withGridScheduler(new GridScheduler" in edits[0]["suggested"]
+
+
+def test_attach_to_a_real_jvm(api, tmp_path):
+    import subprocess
+    if not api.env.jdk.jcmd or not api.env.jdk.java:
+        pytest.skip("attach needs a JDK")
+    sleeper = tmp_path / "Sleeper.java"
+    sleeper.write_text("public class Sleeper { public static void main(String[] a) throws Exception "
+                       "{ Thread.sleep(120_000); } }", encoding="utf-8")
+    proc = subprocess.Popen([api.env.jdk.java, str(sleeper)])
+    try:
+        for _ in range(40):
+            if proc.pid in [j["pid"] for j in api.call("jvms")["jvms"]]:
+                break
+            time.sleep(0.25)
+        else:
+            pytest.fail("the JVM is not listed")
+        done = api.call("attach", {"pid": proc.pid, "goal": "java", "duration_s": 2})
+        assert done["kind"] == "attach" and done["status"] == "completed", done
+        assert api.sessions.get(done["session"]).tools == ["jfr"]
+    finally:
+        proc.kill()
+        proc.wait()

@@ -395,6 +395,65 @@ class AgentApiTest {
         }
     }
 
+    @Test
+    void anInconclusiveBeforeAfterSuggestsMoreLaunches() {
+        ObjectNode first = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
+        ObjectNode after = call("rerun", AgentApi.args("session", first.get("session").asText(), "wait_s", 30));
+        assertTrue(after.at("/diff/test/method").asText().startsWith("threshold"), after.toString());
+        JsonNode more = after.at("/next_actions/0");
+        assertEquals("rerun", more.get("tool").asText());
+        assertEquals(after.get("session").asText(), more.at("/arguments/session").asText());
+        assertEquals(first.get("session").asText(), more.at("/arguments/compare_with").asText());
+        ObjectNode args = ((ObjectNode) more.get("arguments")).deepCopy();
+        args.put("wait_s", 30);
+        ObjectNode again = call("rerun", args);
+        assertEquals(first.get("session").asText(), again.at("/diff/before").asText());
+        assertEquals("given", again.at("/diff/against").asText());
+        assertEquals(3, again.at("/diff/test/n/1").asInt());
+    }
+
+    @Test
+    void workGroupHints() throws Exception {
+        Files.writeString(work.resolve("Main.java"), "class Main {\n  void run() {\n    WorkerGrid grid = new WorkerGrid1D(n);\n"
+                + "    grid.setLocalWork(16, 1, 1);\n  }\n}\n");
+        ObjectNode h = AgentHints.codeHints(Json.parse("{\"id\": \"low-occupancy\"}"), List.of(work));
+        assertEquals(1, h.get("edits").size(), h.toString());
+        assertEquals(4, h.at("/edits/0/line").asInt());
+        assertEquals("grid.setLocalWork(wg, 1, 1);", h.at("/edits/0/suggested").asText());
+        Files.writeString(work.resolve("Main.java"), "class Main {\n  void run() {\n    TornadoExecutionPlan plan = new TornadoExecutionPlan(g);\n  }\n}\n");
+        h = AgentHints.codeHints(Json.parse("{\"id\": \"device-idle\"}"), List.of(work));
+        assertEquals(3, h.at("/edits/0/line").asInt());
+        assertTrue(h.at("/edits/0/suggested").asText().contains("withGridScheduler(new GridScheduler"));
+    }
+
+    @Test
+    void attachToARunningJvm() throws Exception {
+        Path sleeper = Files.writeString(tmp.resolve("Sleeper.java"),
+                "public class Sleeper { public static void main(String[] a) throws Exception { Thread.sleep(120_000); } }");
+        String java = Path.of(System.getProperty("java.home"), "bin", Command.IS_WINDOWS ? "java.exe" : "java").toString();
+        Process p = new ProcessBuilder(java, sleeper.toString()).start();
+        try {
+            assumeTrue(api.env().jdk.jcmd() != null && !api.env().jdk.jcmd().isEmpty(), "attach needs jcmd");
+            long pid = p.pid();
+            boolean listed = false;
+            for (int i = 0; i < 40 && !listed; i++) {
+                for (JsonNode j : call("jvms", Json.object()).get("jvms")) if (j.get("pid").asLong() == pid) listed = true;
+                if (!listed) AgentApi.sleep(250);
+            }
+            assertTrue(listed, "the JVM is listed");
+            for (JsonNode j : call("jvms", Json.object()).get("jvms")) assertNotEquals(ProcessHandle.current().pid(), j.get("pid").asLong());
+            assertEquals("invalid-argument", error("attach", AgentApi.args("pid", (int) ProcessHandle.current().pid())).get("code").asText());
+            ObjectNode done = call("attach", AgentApi.args("pid", (int) pid, "goal", "java", "duration_s", 2));
+            assertEquals("attach", done.get("kind").asText());
+            assertEquals("completed", done.get("status").asText(), done.toString());
+            assertTrue(api.sessions.get(done.get("session").asText()).tools().equals(List.of("jfr")));
+            api.policy.allowAttach = false;
+            assertEquals("policy-denied", error("attach", AgentApi.args("pid", (int) pid)).get("code").asText());
+        } finally {
+            p.destroyForcibly().waitFor();
+        }
+    }
+
     // -- the MCP server --------------------------------------------------------------------------------
 
     @Test

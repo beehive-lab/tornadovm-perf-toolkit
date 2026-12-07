@@ -226,6 +226,47 @@ class AgentApi:
             self._write_owner(session.id)
         return self._wait_view(session.id, a.get("wait_s"), progress, cancelled)
 
+    def t_jvms(self, a, **_):
+        from ..attach import list_jvms
+        try:
+            procs = list_jvms(self.env)
+        except ValueError as exc:
+            raise AgentError("cannot-run", str(exc)) from exc
+        own = os.getpid()
+        return {"jvms": [p.to_dict() for p in procs if p.pid != own], "allowed": self.policy.allow_attach,
+                "hint": "attach with pid=<pid> records it with JFR for duration_s seconds."}
+
+    def t_attach(self, a, progress=None, cancelled=None):
+        from ..attach import list_jvms, run_attach
+        if not self.policy.allow_attach:
+            raise AgentError("policy-denied", "This server does not attach to running JVMs.")
+        try:
+            procs = {p.pid: p for p in list_jvms(self.env) if p.pid != os.getpid()}
+        except ValueError as exc:
+            raise AgentError("cannot-run", str(exc)) from exc
+        pid = a["pid"]
+        if pid not in procs:
+            raise AgentError("invalid-argument", f"No JVM with pid {pid} of this user (see the jvms tool).",
+                             valid=[str(p) for p in sorted(procs)])
+        goal = a.get("goal", "quick")
+        tools = goal_tools(goal, "jvm", self.env)
+        refused = [t for t in tools if t != "jfr"] if not self.policy.attach_agents else []
+        tools = [t for t in tools if t not in refused]
+        if not tools:
+            raise AgentError("cannot-run", "JFR is not available here (it needs a JDK).")
+        duration = min(float(a.get("duration_s", 30.0)), self.policy.max_run_seconds)
+        with self._lock:
+            self._check_busy()
+            session = run_attach(self.runner, self.env, pid, procs[pid].main, tools, duration, name=a.get("name") or "")
+            self.jobs[session.id] = {"total": 1, "started": time.time()}
+            self._write_owner(session.id)
+        result = self._wait_view(session.id, a.get("wait_s", max(DEFAULT_WAIT_S, duration + 10)), progress, cancelled)
+        if refused:
+            result["note"] = (result.get("note", "") + " " if result.get("note") else "") + (
+                f"Not recorded: {', '.join(refused)} (it loads an agent into the JVM; the server allows it with "
+                "attach_agents in its policy).")
+        return result
+
     # --- tools: running ----------------------------------------------------------------------------
 
     def t_start_profile(self, a, progress=None, cancelled=None):
@@ -340,12 +381,15 @@ class AgentApi:
         targets = self._targets_of(old)
         values = len((old.config.get("sweep") or {}).get("values") or []) or 1
         self.policy.check_launches(self._launches(cfg, old.tools, len(targets), values))
+        compare_with = self._session(a["compare_with"]).id if a.get("compare_with") else None
         built = self._build(old.project, progress, cancelled) if a.get("build") else None
         with self._lock:
             self._check_busy()
             session = self.runner.rerun(self.env, old.id, overrides)
             total = (self._launches(cfg, old.tools, 1, 1) if session.kind == "run" else len(targets) * values)
             self.jobs[session.id] = {"total": total, "started": time.time(), "rerun_of": old.id}
+            if compare_with:
+                self.jobs[session.id]["compare_with"] = compare_with
             if built:
                 self.jobs[session.id]["build"] = built
             self._write_owner(session.id)
@@ -580,7 +624,9 @@ class AgentApi:
                                for p in (app.get("steps") or {}).get("phases", [])]}
             advice = advise_session(self.sessions, session.id)
             before, against = (None, "")
-            if job.get("rerun_of") and self.sessions.get(job["rerun_of"]).kind == session.kind:
+            if job.get("compare_with"):
+                before, against = self.sessions.get(job["compare_with"]), "given"
+            elif job.get("rerun_of") and self.sessions.get(job["rerun_of"]).kind == session.kind:
                 before, against = self.sessions.get(job["rerun_of"]), "rerun_of"
                 ref, ref_kind = reference_for(self.sessions, session)
                 if ref_kind == "baseline" and ref:
@@ -595,6 +641,9 @@ class AgentApi:
         if more:
             out["more_findings"] = more
         out["next_actions"] = self._next_actions(session, advice)
+        more = _more_launches(out.get("diff"))
+        if more:
+            out["next_actions"] = [more, *out["next_actions"]][:5]
         if job.get("build"):
             out["build"] = job["build"]
         if job.get("command"):
@@ -657,6 +706,14 @@ class AgentApi:
                     add("start_profile", {"from_session": session.id, "goal": "devices", "kind": "compare",
                                           "targets": all_keys}, why if nxt == "devices" else
                         f"{f['title']}: compare all devices.")
+                elif try_kind == "parameter-sweep" and session.kind == "run":
+                    has_wg = any("{wg}" in x for x in session.config.get("app_args") or [])
+                    add("start_profile", {"from_session": session.id, "kind": "sweep", "targets": keys,
+                                          "sweep": {"param": "wg", "values": "32,64,128,256"}},
+                        f"{f['title']}: sweep the work-group size.",
+                        **({} if has_wg else {"needs": "args with a {wg} placeholder for the local work size the "
+                                                        "program passes to WorkerGrid.setLocalWork (see the code "
+                                                        "hints of this finding)"}))
                 elif nxt == "size" or try_kind == "size-sweep":
                     args = {"from_session": session.id, "goal": "size", "kind": "sweep",
                             "targets": list(dict.fromkeys([*run_keys, "java"])),
@@ -1074,6 +1131,24 @@ def _brief_findings(advice: dict, min_severity: str, limit: int) -> tuple[list[d
             items.append(item)
     items.sort(key=lambda x: (SEVERITY_ORDER[x["severity"]], -(x["impact"] or 0)))
     return items[:limit], max(0, len(items) - limit)
+
+
+def _more_launches(d: dict | None) -> dict | None:
+    """When a before/after is not conclusive, the call that measures the program again with more launches
+    (the code on disk now, compared with the same reference)."""
+    if not d:
+        return None
+    test = d.get("test") or {}
+    n = max(test.get("n") or [0])
+    if test.get("p_value") is None:  # single launches: even a "significant" change may be noise
+        repeat, why = 3, "Measured with single launches: run again with 3 to test the change."
+    elif not d.get("significant") and test["p_value"] < 0.2 and n < 9:
+        repeat, why = 9, (f"Not conclusive yet (p = {test['p_value']}): run the current code again with 9 launches, "
+                          "compared with the same reference.")
+    else:
+        return None
+    return {"tool": "rerun", "arguments": {"session": d["after"], "changes": {"repeat": repeat},
+                                           "compare_with": d["before"]}, "why": why}
 
 
 def _top_id(advice: dict) -> str:
