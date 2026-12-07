@@ -119,6 +119,17 @@ public final class Runner {
         return (int) hs.stream().map(h -> h.sessionId).distinct().count();
     }
 
+    /** Adaptive repetitions stop when the mean wall time is known within 1% (standard error). */
+    public static final double TARGET_SEM = 0.01;
+
+    /** Is the mean of these wall times known within {@link #TARGET_SEM} (standard error / mean)? */
+    public static boolean precise(List<Double> times) {
+        if (times.size() < 2) return false;
+        double mean = times.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        double var = times.stream().mapToDouble(t -> (t - mean) * (t - mean)).sum() / (times.size() - 1);
+        return mean > 0 && Math.sqrt(var / times.size()) / mean <= TARGET_SEM;
+    }
+
     /** Is any session of this process running? */
     public static boolean anyRunning() {
         synchronized (ALL) { return ALL.stream().anyMatch(r -> !r.handles.isEmpty()); }
@@ -562,11 +573,19 @@ public final class Runner {
                 save(s);
                 // the first pass is the reference: warm-up launches, then the measured repetitions
                 int warmup = index == 1 ? Math.max(0, config.warmupRuns) : 0, measured = index == 1 ? Math.max(1, config.repetitions) : 1;
+                // adaptive: more measured launches, up to maxRepetitions, until the mean is precise enough
+                int most = index == 1 ? Math.max(measured, config.maxRepetitions) : measured;
+                String shown = most == measured ? String.valueOf(warmup + measured) : (warmup + measured) + "-" + (warmup + most);
                 List<Double> times = new ArrayList<>();
                 int code = 0;
-                for (int launch = 0; launch < warmup + measured; launch++) {
+                String stopped = "";
+                for (int launch = 0; launch < warmup + most; launch++) {
                     if (h.cancelled) break;
-                    if (warmup + measured > 1) h.log("--- launch " + (launch + 1) + "/" + (warmup + measured) + (launch < warmup ? " (warm-up)" : "") + " ---");
+                    if (launch >= warmup + measured && precise(times)) {
+                        stopped = "precise";
+                        break;
+                    }
+                    if (warmup + most > 1) h.log("--- launch " + (launch + 1) + "/" + shown + (launch < warmup ? " (warm-up)" : "") + " ---");
                     if (launch > 0) setAside(runDir, launch);
                     double[] result = launch(h, command, runDir, config, env, extraEnv);
                     code = (int) result[0];
@@ -578,6 +597,11 @@ public final class Runner {
                 ArrayNode wt = record.putArray("wall_times");
                 times.forEach(wt::add);
                 record.put("warmup_runs", warmup);
+                if (most > measured) {
+                    ObjectNode adaptive = record.putObject("adaptive");
+                    adaptive.put("max_repetitions", most).put("target_sem", TARGET_SEM)
+                            .put("stopped", !stopped.isEmpty() ? stopped : times.size() >= most ? "limit" : "");
+                }
                 for (Adapters.Adapter a : adapters) a.collect(ctx).forEach(art -> s.artifacts().add(art));
                 s.artifacts().add(Adapters.artifact("app", "log", ctx.rel(runDir.resolve("stdout.log")), "Pass " + index + " output"));
                 save(s);

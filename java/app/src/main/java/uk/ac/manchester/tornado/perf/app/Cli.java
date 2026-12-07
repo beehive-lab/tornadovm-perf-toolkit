@@ -466,6 +466,8 @@ public final class Cli {
                 .append("--task", "graph.task to place on the target device (repeatable)")
                 .append("--jvm", "extra JVM option (repeatable)")
                 .opt("--repeat", Kind.VALUE, "int", null, null, false, null, "measured launches (median wall time)")
+                .opt("--max-repeat", Kind.VALUE, "int", null, null, false, "N",
+                        "keep launching, up to N measured launches, until the mean wall time is known within 1%")
                 .opt("--warmup", Kind.VALUE, "int", null, null, false, null, "warm-up launches before measuring")
                 .flag("--positional", "pass app arguments positionally, not --params")
                 .flag("--combine", "run vendor tools in the same launch")
@@ -907,6 +909,7 @@ public final class Cli {
         if (given("jvm")) cfg.jvmOptions.addAll(strs("jvm"));
         if (flag("combine")) cfg.combinePasses = true;
         if (a.get("repeat") != null && (Integer) a.get("repeat") != 0) cfg.repetitions = (Integer) a.get("repeat");
+        if (a.get("max_repeat") != null && (Integer) a.get("max_repeat") != 0) cfg.maxRepetitions = (Integer) a.get("max_repeat");
         if (a.get("warmup") != null) cfg.warmupRuns = (Integer) a.get("warmup");
         if (given("launcher")) cfg.launcher = str("launcher");
         if (given("baseline_arg")) cfg.baselineArgs = new ArrayList<>(strs("baseline_arg"));

@@ -122,5 +122,6 @@ can be repeated from the IDE.
 `energy`.
 
 Run options shared by `run`, `compare`, `sweep`, `gate` and `validate`: `--project`, `--goal`, `--tool`, `--task`,
-`--jvm`, `--repeat`, `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
+`--jvm`, `--repeat`, `--max-repeat` (adaptive: up to N launches until the mean is within 1%; the pass records
+`adaptive`), `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
 `--baseline-arg`, `--jmh JAR` (JMH options after `--`).

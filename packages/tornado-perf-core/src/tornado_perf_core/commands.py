@@ -35,6 +35,8 @@ def code_args(mode: str, cfg: dict, targets: list[str], goal: str = "", tools: l
         args += [f"--jvm={opt}"]
     if int(cfg.get("repetitions") or 1) > 1:
         args += ["--repeat", str(cfg["repetitions"])]
+    if int(cfg.get("max_repetitions") or 0) > int(cfg.get("repetitions") or 1):
+        args += ["--max-repeat", str(cfg["max_repetitions"])]
     if int(cfg.get("warmup_runs") or 0) > 0:
         args += ["--warmup", str(cfg["warmup_runs"])]
     if cfg.get("args_style") == "positional":

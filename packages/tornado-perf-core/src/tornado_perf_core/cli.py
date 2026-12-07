@@ -112,6 +112,8 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         cfg.combine_passes = True
     if args.repeat:
         cfg.repetitions = args.repeat
+    if getattr(args, "max_repeat", None):
+        cfg.max_repetitions = args.max_repeat
     if args.warmup is not None:
         cfg.warmup_runs = args.warmup
     if getattr(args, "launcher", None):
@@ -702,6 +704,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--task", action="append", help="graph.task to place on the target device (repeatable)")
         p.add_argument("--jvm", action="append", help="extra JVM option (repeatable)")
         p.add_argument("--repeat", type=int, help="measured launches (median wall time)")
+        p.add_argument("--max-repeat", type=int, metavar="N", help="keep launching, up to N measured launches, "
+                                                                     "until the mean wall time is known within 1%%")
         p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")

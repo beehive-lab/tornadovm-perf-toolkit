@@ -427,6 +427,61 @@ class AgentApiTest {
     }
 
     @Test
+    void adaptiveRepetitions() throws Exception {
+        assertTrue(Runner.precise(List.of(1.0, 1.0, 1.0)) && !Runner.precise(List.of(1.0, 1.5)) && !Runner.precise(List.of(1.0)));
+        // ~0.9 s per launch: start-up noise of a few ms stays well under 1% of the mean
+        ObjectNode steady = call("start_profile", program("args", List.of("--extra-ms", "750"), "repeat", 2, "max_repeat", 6,
+                "targets", List.of("ptx:2:0"), "wait_s", 60));
+        JsonNode adaptive = api.sessions.get(steady.get("session").asText()).passes().get(0).get("adaptive");
+        assertEquals("precise", adaptive.get("stopped").asText(), steady.toString());
+        assertTrue(steady.get("repetitions").asInt() < 6);
+        ObjectNode noisy = call("start_profile", program("args", List.of("--jitter-ms", "300"), "repeat", 2, "max_repeat", 5,
+                "targets", List.of("ptx:2:0"), "wait_s", 60));
+        adaptive = api.sessions.get(noisy.get("session").asText()).passes().get(0).get("adaptive");
+        assertEquals(5, noisy.get("repetitions").asInt());
+        assertEquals("limit", adaptive.get("stopped").asText());
+        ObjectNode plan = call("start_profile", program("repeat", 2, "max_repeat", 6, "targets", List.of("ptx:2:0"), "dry_run", true));
+        assertEquals(6, plan.get("launches").asInt());
+        assertTrue(plan.get("equivalent_command").asText().contains("--repeat 2 --max-repeat 6"), plan.toString());
+    }
+
+    @Test
+    void parallelAndLayoutHints() throws Exception {
+        String src = """
+                package demo;
+
+                public class Nbody {
+                    public static void step(Particle[] bodies, FloatArray pos, int n, java.util.List<Float> weights) {
+                        for (int i = 0; i < n; i++) {
+                            for (int j = 0; j < n; j++) {
+                                pos.set(i, pos.get(j) + 1f); // { not a brace that counts }
+                            }
+                        }
+                    }
+
+                    public static void other(FloatArray a) {
+                        for (int k = 0; k < 4; k++) { a.set(k, 0f); }
+                    }
+                }
+                """;
+        Files.writeString(work.resolve("Nbody.java"), src);
+        JsonNode tasks = Json.parse("[{\"method\": \"demo.Nbody.step\"}]");
+        ObjectNode f = Json.object();
+        f.put("id", "java-faster").set("tasks", tasks);
+        ObjectNode h = AgentHints.codeHints(f, List.of(work));
+        assertEquals(1, h.get("edits").size(), h.toString());
+        assertEquals(5, h.at("/edits/0/line").asInt());
+        assertEquals("for (@Parallel int i = 0; i < n; i++) {", h.at("/edits/0/suggested").asText());
+        f.put("id", "not-accelerated");
+        h = AgentHints.codeHints(f, List.of(work));
+        assertEquals(2, h.get("edits").size(), h.toString());
+        assertTrue(h.at("/edits/0/suggested").asText().contains("bodies") && h.at("/edits/1/suggested").asText().contains("weights"));
+        Files.writeString(work.resolve("Nbody.java"), src.replace("for (int i", "for (@Parallel int i"));
+        f.put("id", "java-faster");
+        assertEquals(0, AgentHints.codeHints(f, List.of(work)).get("edits").size());
+    }
+
+    @Test
     void attachToARunningJvm() throws Exception {
         Path sleeper = Files.writeString(tmp.resolve("Sleeper.java"),
                 "public class Sleeper { public static void main(String[] a) throws Exception { Thread.sleep(120_000); } }");

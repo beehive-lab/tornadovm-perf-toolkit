@@ -407,6 +407,7 @@ public final class AgentApi {
             cfg.jvmOptions.addAll(Json.strings(a.get("jvm_options")));
         }
         if (a.has("repeat")) cfg.repetitions = a.get("repeat").asInt();
+        if (a.has("max_repeat")) cfg.maxRepetitions = a.get("max_repeat").asInt();
         if (a.has("warmup")) cfg.warmupRuns = a.get("warmup").asInt();
         cfg.timeoutS = Math.min(cfg.timeoutS > 0 ? cfg.timeoutS : policy.maxRunSeconds, policy.maxRunSeconds);
         cfg.env = new LinkedHashMap<>();  // nothing injected into the program's environment through the agent API
@@ -482,6 +483,7 @@ public final class AgentApi {
         mapping.put("jvm_options", "jvm_options");
         mapping.put("tasks", "device_tasks");
         mapping.put("repeat", "repetitions");
+        mapping.put("max_repeat", "max_repetitions");
         mapping.put("warmup", "warmup_runs");
         mapping.forEach((key, field) -> { if (changes.has(key)) overrides.set(field, changes.get(key)); });
         if (overrides.has("jvm_options")) policy.checkJvmOptions(Json.strings(overrides.get("jvm_options")));
@@ -1036,9 +1038,10 @@ public final class AgentApi {
         if (!test.has("p_value")) {  // single launches: even a "significant" change may be noise
             repeat = 3;
             why = "Measured with single launches: run again with 3 to test the change.";
-        } else if (!d.path("significant").asBoolean(false) && test.get("p_value").asDouble() < 0.2 && n < 9) {
-            repeat = 9;
-            why = "Not conclusive yet (p = " + test.get("p_value").asText() + "): run the current code again with 9 launches, compared with the same reference.";
+        } else if (!d.path("significant").asBoolean(false) && test.get("p_value").asDouble() < 0.2 && n < 15) {
+            return action("rerun", args("session", d.get("after").asText(), "changes", args("repeat", 5, "max_repeat", 15),
+                    "compare_with", d.get("before").asText()), "Not conclusive yet (p = " + test.get("p_value").asText()
+                    + "): run the current code again, launching until its mean is known within 1% (5 to 15 launches), compared with the same reference.");
         } else {
             return null;
         }
@@ -1410,7 +1413,7 @@ public final class AgentApi {
         } catch (RuntimeException e) {
             extra = 0;
         }
-        return (Math.max(1, cfg.repetitions) + Math.max(0, cfg.warmupRuns) + Math.max(0, extra)) * targets * values;
+        return (Math.max(Math.max(1, cfg.repetitions), cfg.maxRepetitions) + Math.max(0, cfg.warmupRuns) + Math.max(0, extra)) * targets * values;
     }
 
     // -- shaping ---------------------------------------------------------------------------------------
@@ -1458,9 +1461,10 @@ public final class AgentApi {
     static ObjectNode program(RunConfig cfg) {
         ObjectNode all = cfg.toJson(), out = Json.object();
         for (String k : List.of("mode", "launcher", "classpath", "main_class", "jar", "java_file", "app_args", "jvm_options", "device_tasks",
-                "baseline_args", "working_dir", "repetitions", "warmup_runs", "timeout_s")) {
+                "baseline_args", "working_dir", "repetitions", "max_repetitions", "warmup_runs", "timeout_s")) {
             JsonNode v = all.get(k);
             if (v == null || v.isNull() || (v.isTextual() && v.asText().isEmpty()) || (v.isArray() && v.isEmpty())) continue;
+            if (k.equals("max_repetitions") && v.asInt() == 0) continue;
             out.set(k, v);
         }
         return out;

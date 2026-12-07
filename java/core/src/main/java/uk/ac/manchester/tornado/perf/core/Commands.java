@@ -52,6 +52,8 @@ public final class Commands {
         for (String opt : Json.strings(cfg.get("jvm_options"))) args.add("--jvm=" + opt);
         int repetitions = truthy(cfg, "repetitions") ? cfg.get("repetitions").asInt() : 1;
         if (repetitions > 1) args.addAll(List.of("--repeat", str(cfg.get("repetitions"))));
+        int maxRepetitions = truthy(cfg, "max_repetitions") ? cfg.get("max_repetitions").asInt() : 0;
+        if (maxRepetitions > repetitions) args.addAll(List.of("--max-repeat", str(cfg.get("max_repetitions"))));
         int warmup = truthy(cfg, "warmup_runs") ? cfg.get("warmup_runs").asInt() : 0;
         if (warmup > 0) args.addAll(List.of("--warmup", str(cfg.get("warmup_runs"))));
         if ("positional".equals(text(cfg, "args_style", ""))) args.add("--positional");

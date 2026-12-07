@@ -725,3 +725,50 @@ def test_attach_to_a_real_jvm(api, tmp_path):
     finally:
         proc.kill()
         proc.wait()
+
+
+SEQUENTIAL = """package demo;
+
+public class Nbody {
+    public static void step(Particle[] bodies, FloatArray pos, int n, java.util.List<Float> weights) {
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                pos.set(i, pos.get(j) + 1f); // { not a brace that counts }
+            }
+        }
+    }
+
+    public static void other(FloatArray a) {
+        for (int k = 0; k < 4; k++) { a.set(k, 0f); }
+    }
+}
+"""
+
+
+def test_parallel_and_layout_hints(tmp_path):
+    from tornado_perf_core.agent.hints import code_hints
+    (tmp_path / "Nbody.java").write_text(SEQUENTIAL, encoding="utf-8")
+    tasks = [{"method": "demo.Nbody.step"}]
+    edits = code_hints({"id": "java-faster", "tasks": tasks}, [tmp_path])["edits"]
+    assert [(e["line"], e["suggested"]) for e in edits] == [(5, "for (@Parallel int i = 0; i < n; i++) {")]
+    layout = code_hints({"id": "not-accelerated", "tasks": tasks}, [tmp_path])["edits"]
+    assert [e["line"] for e in layout] == [4, 4] and "bodies" in layout[0]["suggested"] \
+        and "weights" in layout[1]["suggested"]  # Particle[] and List<Float>; FloatArray and int are fine
+    (tmp_path / "Nbody.java").write_text(SEQUENTIAL.replace("for (int i", "for (@Parallel int i"), encoding="utf-8")
+    assert code_hints({"id": "java-faster", "tasks": tasks}, [tmp_path])["edits"] == []
+
+
+def test_adaptive_repetitions(api, app):
+    from tornado_perf_core.runner import precise
+    assert precise([1.0, 1.0, 1.0]) and not precise([1.0, 1.5]) and not precise([1.0])
+    # ~0.9 s per launch: start-up noise of a few ms stays well under 1% of the mean
+    steady = api.call("start_profile", {**program(app, args=["--extra-ms", "750"], repeat=2, max_repeat=6),
+                                        "targets": ["ptx:2:0"], "wait_s": 60})
+    adaptive = api.sessions.get(steady["session"]).passes[0]["adaptive"]
+    assert adaptive["stopped"] == "precise" and steady["repetitions"] < 6  # the stand-in is steady
+    noisy = api.call("start_profile", {**program(app, args=["--jitter-ms", "300"], repeat=2, max_repeat=5),
+                                       "targets": ["ptx:2:0"], "wait_s": 60})
+    adaptive = api.sessions.get(noisy["session"]).passes[0]["adaptive"]
+    assert noisy["repetitions"] == 5 and adaptive == {"max_repetitions": 5, "target_sem": 0.01, "stopped": "limit"}
+    plan = api.call("start_profile", {**program(app, repeat=2, max_repeat=6), "targets": ["ptx:2:0"], "dry_run": True})
+    assert plan["launches"] == 6 and "--repeat 2 --max-repeat 6" in plan["equivalent_command"]

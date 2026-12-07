@@ -411,13 +411,21 @@ class Runner:
                 # The first pass is the reference: warm-up launches, then measured repetitions.
                 warmup = max(0, int(config.warmup_runs)) if index == 1 else 0
                 measured = max(1, int(config.repetitions)) if index == 1 else 1
+                # adaptive: more measured launches, up to max_repetitions, until the mean is precise enough
+                most = max(measured, int(config.max_repetitions or 0)) if index == 1 else measured
+                shown = f"{warmup + measured}" if most == measured else f"{warmup + measured}-{warmup + most}"
                 times = []
                 code = 0
-                for launch in range(warmup + measured):
+                launch = 0
+                stopped = ""
+                while launch < warmup + most:
                     if handle.cancelled:
                         break
-                    if warmup + measured > 1:
-                        handle.log.append(f"--- launch {launch + 1}/{warmup + measured}"
+                    if launch >= warmup + measured and precise(times):
+                        stopped = "precise"
+                        break
+                    if warmup + most > 1:
+                        handle.log.append(f"--- launch {launch + 1}/{shown}"
                                           f"{' (warm-up)' if launch < warmup else ''} ---")
                     if launch:
                         _set_aside(run_dir, launch)
@@ -426,8 +434,12 @@ class Runner:
                         break
                     if launch >= warmup:
                         times.append(wall)
+                    launch += 1
                 record.update(exit_code=code, wall_time_s=times[0] if times else None, wall_times=times,
                               warmup_runs=warmup)
+                if most > measured:
+                    record["adaptive"] = {"max_repetitions": most, "target_sem": TARGET_SEM,
+                                          "stopped": stopped or ("limit" if len(times) >= most else "")}
                 for adapter in adapters:
                     session.artifacts += [a.to_dict() for a in adapter.collect(ctx)]
                 session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"),
@@ -494,6 +506,18 @@ class Runner:
     def _save(self, session: Session) -> None:
         self.store.save(session)
         self.on_update(session)
+
+
+TARGET_SEM = 0.01  # adaptive repetitions stop when the mean wall time is known within 1% (standard error)
+
+
+def precise(times: list[float], target: float = TARGET_SEM) -> bool:
+    """Is the mean of these wall times known within ``target`` (standard error / mean)?"""
+    if len(times) < 2:
+        return False
+    mean = sum(times) / len(times)
+    var = sum((t - mean) ** 2 for t in times) / (len(times) - 1)
+    return mean > 0 and (var / len(times)) ** 0.5 / mean <= target
 
 
 def _config_dict(config: RunConfig) -> dict:

@@ -305,6 +305,8 @@ class AgentApi:
             cfg.jvm_options = [*cfg.jvm_options, *a["jvm_options"]]
         if "repeat" in a:
             cfg.repetitions = a["repeat"]
+        if "max_repeat" in a:
+            cfg.max_repetitions = a["max_repeat"]
         if "warmup" in a:
             cfg.warmup_runs = a["warmup"]
         cfg.timeout_s = min(cfg.timeout_s or self.policy.max_run_seconds, self.policy.max_run_seconds)
@@ -368,7 +370,7 @@ class AgentApi:
             return self._rerun_trace(old, a, progress, cancelled)
         overrides = {}
         mapping = {"args": "app_args", "jvm_options": "jvm_options", "tasks": "device_tasks", "repeat": "repetitions",
-                   "warmup": "warmup_runs"}
+                   "max_repeat": "max_repetitions", "warmup": "warmup_runs"}
         for key, field_name in mapping.items():
             if key in changes:
                 overrides[field_name] = changes[key]
@@ -1046,7 +1048,8 @@ class AgentApi:
             extra = len(plan_passes(tools, cfg.combine_passes)) - 1
         except (KeyError, ValueError):
             extra = 0
-        per_run = max(1, int(cfg.repetitions or 1)) + max(0, int(cfg.warmup_runs or 0)) + max(0, extra)
+        measured = max(1, int(cfg.repetitions or 1), int(cfg.max_repetitions or 0))
+        per_run = measured + max(0, int(cfg.warmup_runs or 0)) + max(0, extra)
         return per_run * targets * values
 
 
@@ -1083,8 +1086,9 @@ def _app_config(app: dict) -> RunConfig:
 
 def _program(cfg: RunConfig) -> dict:
     keys = ("mode", "launcher", "classpath", "main_class", "jar", "java_file", "app_args", "jvm_options",
-            "device_tasks", "baseline_args", "working_dir", "repetitions", "warmup_runs", "timeout_s")
-    return {k: v for k, v in asdict(cfg).items() if k in keys and v not in ("", [], None)}
+            "device_tasks", "baseline_args", "working_dir", "repetitions", "max_repetitions", "warmup_runs", "timeout_s")
+    return {k: v for k, v in asdict(cfg).items() if k in keys and v not in ("", [], None)
+            and not (k == "max_repetitions" and not v)}
 
 
 def _run_summary(session: Session) -> dict:
@@ -1142,9 +1146,11 @@ def _more_launches(d: dict | None) -> dict | None:
     n = max(test.get("n") or [0])
     if test.get("p_value") is None:  # single launches: even a "significant" change may be noise
         repeat, why = 3, "Measured with single launches: run again with 3 to test the change."
-    elif not d.get("significant") and test["p_value"] < 0.2 and n < 9:
-        repeat, why = 9, (f"Not conclusive yet (p = {test['p_value']}): run the current code again with 9 launches, "
-                          "compared with the same reference.")
+    elif not d.get("significant") and test["p_value"] < 0.2 and n < 15:
+        return {"tool": "rerun", "arguments": {"session": d["after"], "changes": {"repeat": 5, "max_repeat": 15},
+                                               "compare_with": d["before"]},
+                "why": f"Not conclusive yet (p = {test['p_value']}): run the current code again, launching until its "
+                       "mean is known within 1% (5 to 15 launches), compared with the same reference."}
     else:
         return None
     return {"tool": "rerun", "arguments": {"session": d["after"], "changes": {"repeat": repeat},
