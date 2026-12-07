@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "java/app/src/test/resources/parity/cli"
 
 COMMANDS = ["system", "project", "run", "compare", "sweep", "app", "trace", "collect", "jvms", "attach", "report",
-            "gate", "remote", "baseline", "goals", "rerun", "advise", "diff", "import", "sessions", "validate"]
+            "gate", "remote", "baseline", "goals", "rerun", "advise", "diff", "import", "sessions", "validate", "mcp", "agent"]
 
 CASES = [["-h"], [], ["bogus"], ["--bogus", "system"], ["--json"], ["--settings"], ["goals"], ["--json", "goals"],
          ["goals", "--json"], ["run"], ["run", "--target", "java", "--repeat", "x"], ["run", "--target"],
@@ -31,7 +31,11 @@ CASES = [["-h"], [], ["bogus"], ["--bogus", "system"], ["--json"], ["--settings"
          ["app", "record", "x", "--set", "novalue"], ["--json", "run", "--target", "java", "--goal", "nope", "--", "M"],
          ["run", "--target", "nope", "--", "-cp", "a", "M"], ["--json", "run", "--target", "nope", "M"],
          ["sessions"], ["--json", "sessions"], ["--json", "project", "list"], ["project", "list"],
-         ["report", "x"], ["collect", "start"], ["jvms", "--command-of", "x"], ["--json", "rerun", "nope"]]
+         ["report", "x"], ["collect", "start"], ["jvms", "--command-of", "x"], ["--json", "rerun", "nope"],
+         ["--json", "diff", "nope", "latest"], ["--json", "project", "show", "nope"], ["--json", "run", "--target", "java"],
+         ["--json", "agent", "call"], ["--json", "agent", "call", "nope"], ["--json", "agent", "call", "goals", "{bad"],
+         ["--json", "agent", "call", "start_profile", "{}"], ["--json", "agent", "call", "job_status", "{\"session\": \"x\"}"],
+         ["agent", "bogus"], ["mcp", "--max-run-seconds", "x"]]
 CASES += [[c, "-h"] for c in COMMANDS]
 
 SAMPLE = {"text": "a \"quoted\" \\ path\twith\ncontrol \x01 chars, ünïcödé · → ✔ and 𝄞", "ints": [0, -1, 12345678901234],

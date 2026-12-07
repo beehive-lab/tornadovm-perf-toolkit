@@ -1,9 +1,8 @@
 # Agent API (exploration)
 
 How an AI agent can run the profiling itself and decide what to do next: which goal or tool to run,
-which device or input size to try, and what to change in the code. Status: design plus a prototype
-on the Python edition (`tornado_perf_core.agent`, `tornado-perf mcp`, `tornado-perf agent`). The
-Java edition is not changed yet.
+which device or input size to try, and what to change in the code. Status: implemented in both editions
+(`tornado-perf mcp`, `tornado-perf agent`); see §8.
 
 ## 1. What an agent can do today, and where it gets stuck
 
@@ -187,17 +186,20 @@ flags file next to it):
 
 ## 6. Both editions
 
-| | Python edition (prototype) | Java edition (proposal) |
-|---|---|---|
-| Logic | `tornado_perf_core/agent/` (`api.py`, `policy.py`, `errors.py`) over `Runner`, `advisor`, `comparison`, `sweeps`, `baselines` | `core/…/agent/AgentApi.java`, `Policy`, `AgentError` over the existing `Runner`, `Advisor`, `Comparison`, `Sweeps`, `Baselines` |
-| Tools | `agent/tools.json` | the same file as a resource (like the TOML files today: one source of truth) |
-| MCP | `agent/mcp.py`, standard library only | `McpServer` in `app`, JSON-RPC with Jackson (already a dependency); no MCP SDK needed |
-| CLI | `tornado-perf mcp`, `tornado-perf agent tools\|call` | the same commands in the Java `tornado-perf` |
-| Sessions | same folders and format | same folders and format: an agent's sessions show in either app |
-| Parity | `tests/test_agent_api.py` | `examples/agent/mcp_loop.py --server "java/tornado-perf"` drives the Java server through the same loop; plus result-shape parity like the existing CLI parity tests |
+Both editions serve the same tools with the same arguments, results and error codes.
 
-The `--json` contract (TornadoInsight, CI) is not changed: `mcp` and `agent` are new commands, and
-`agent call` errors are the contract's error document with an added `error_detail`.
+| | Python edition | Java edition |
+|---|---|---|
+| Logic | `tornado_perf_core/agent/` (`api.py`, `policy.py`, `errors.py`, `stats.py`, `hints.py`, `build.py`, `remote.py`) over `Runner`, `advisor`, `comparison`, `sweeps`, `baselines` | `core/…/AgentApi.java`, `AgentPolicy`, `AgentError`, `AgentStats`, `AgentHints`, `AgentBuild`, `AgentRemote` over the existing `Runner`, `Advisor`, `Comparison`, `Sweeps`, `Baselines` |
+| Tools | `agent/tools.json` | the same file, packaged as a resource by `core/pom.xml` (like the TOML files: one source of truth) |
+| MCP | `agent/mcp.py`, standard library only | `McpServer.java`, JSON-RPC with Jackson (already a dependency); no MCP library |
+| CLI | `tornado-perf mcp`, `tornado-perf agent tools\|call` | the same commands (`AgentCli.java`), the same help texts and error documents (`tools/make_cli_parity.py`) |
+| Measurement lock | `measure_lock.py` (`fcntl.lockf`, `msvcrt` on Windows) | `MeasureLock.java` (`FileChannel.lock`): the same file and the same kind of lock, so the two editions wait for each other (`MeasureLockTest`) |
+| Sessions | same folders and format | same folders and format: an agent's sessions show in either app |
+| Tests | `tests/test_agent_api.py`, `tests/test_cli_errors.py` | `AgentApiTest`, `MeasureLockTest`, `CliTest` (parity); and `test_end_to_end_loop_over_stdio[java]` drives the Java server through the loop of `examples/agent/mcp_loop.py` when it is built |
+
+The `--json` contract (TornadoInsight, CI) keeps its documents: `mcp` and `agent` are new commands,
+errors gained `error_code`, and `agent call` errors add `error_detail`.
 
 ## 7. Using it
 
@@ -215,10 +217,11 @@ Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- torn
 
 ## 8. Status
 
-Python edition: implemented and tested (`tests/test_agent_api.py`, `tests/test_cli_errors.py`) on
-Python 3.10 and 3.13, including the official MCP Python client and the loop in `examples/agent/`.
-Not yet: Windows (not run; the lock uses `msvcrt` there), a session with a real agent host on a
-TornadoVM machine, and the Java edition.
+Both editions: implemented and tested. Python: `tests/test_agent_api.py` and `tests/test_cli_errors.py`
+on Python 3.10 and 3.13, including the official MCP Python client. Java: `AgentApiTest`,
+`MeasureLockTest` and the command-line parity test. The loop in `examples/agent/` runs against
+either edition's server. Not yet: Windows (not run; the lock uses `msvcrt` / `LockFileEx` there),
+and a session with a real agent host on a TornadoVM machine.
 
 ## 9. Decisions and what is still open
 

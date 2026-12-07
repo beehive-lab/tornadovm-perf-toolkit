@@ -26,6 +26,10 @@ Windows with only a JDK, so it no longer depends on a Python installation and it
 - **Same command line.** `tornado-perf` has the same commands, options, texts, `--json` documents
   (the contract used by TornadoInsight and CI scripts) and exit codes as the Python edition. Help, usage
   errors and JSON formatting are compared with the Python edition's output (`tools/make_cli_parity.py`).
+- **Same agent API.** `tornado-perf mcp` (an MCP server on stdin/stdout for AI agents) and
+  `tornado-perf agent tools|call` serve the tools of the Python edition's `agent/tools.json` with the same
+  results and errors (`AgentApi`, `McpServer`; see docs/AGENT_API.md). Runs of either edition share one
+  measurement lock in the session folder, so they never measure at the same time.
 
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `viz` (TornadoViz: bytecode log
 parser and charts), `core` (discovery, settings,

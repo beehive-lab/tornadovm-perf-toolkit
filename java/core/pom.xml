@@ -16,8 +16,8 @@
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
-      <!-- One source of truth: the compatibility matrix, install help and app recipes are data
-           files shared with the Python edition. -->
+      <!-- One source of truth: the compatibility matrix, install help, app recipes and the agent API's
+           tool definitions are data files shared with the Python edition. -->
       <resource>
         <directory>${project.basedir}/../../packages/tornado-perf-core/src/tornado_perf_core/compat</directory>
         <targetPath>tornado-perf/compat</targetPath>
@@ -27,6 +27,12 @@
         <directory>${project.basedir}/../../packages/tornado-perf-core/src/tornado_perf_core/recipes</directory>
         <targetPath>tornado-perf/recipes</targetPath>
         <includes><include>*.toml</include></includes>
+      </resource>
+      <!-- The agent API's tool definitions (names, descriptions, JSON Schemas), shared with the Python edition. -->
+      <resource>
+        <directory>${project.basedir}/../../packages/tornado-perf-core/src/tornado_perf_core/agent</directory>
+        <targetPath>tornado-perf/agent</targetPath>
+        <includes><include>tools.json</include></includes>
       </resource>
     </resources>
   </build>
