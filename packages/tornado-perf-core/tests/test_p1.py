@@ -197,6 +197,18 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     assert uses_matrix_units('extern "C" __global__ __launch_bounds__(256) void k(float *d) {\n'
                              '  acc = __builtin_amdgcn_mfma_f32_32x32x8f16(a, b, acc, 0, 0, 0);\n}')  # HIP
 
+def test_diff_says_when_the_runs_used_different_tools(env, store):
+    runner = Runner(store)
+    config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
+    quick = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    traced = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler", "tornado-bytecodes"], wait=True)
+    result = diff(quick, traced)
+    assert result["tools"] == {"before": ["tornado-profiler"], "after": ["tornado-bytecodes", "tornado-profiler"]}
+    assert result["summary"].endswith("The runs used different tools (before: tornado-profiler; after: "
+                                      "tornado-bytecodes, tornado-profiler): profilers add their own overhead, so "
+                                      "compare runs made with the same goal.")
+    assert "tools" not in diff(quick, quick)
+
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock
     monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")

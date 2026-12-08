@@ -140,6 +140,17 @@ class CliTest {
         assertEquals(List.of("contract", "session", "folder", "advice", "is_baseline"), fields(doc));
         String second = doc.get("session").get("id").asText();
 
+        // a sweep can profile every value with a run goal; a compare goal still needs `compare` (own sessions folder)
+        Path own = tmp.resolve("sweep-settings.json");
+        Files.writeString(own, "{\"sessions_dir\": " + Json.compact(tmp.resolve("sweep-sessions").toString()) + "}");
+        Out sweep = cli(own, root, "--json", "sweep", "--param", "kernel", "--values", "simd,tiled", "--target", "ptx:2:0",
+                "--goal", "kernels", "--", "-cp", "a.jar", "demo.Main", "--kernel={kernel}");
+        assertEquals(0, sweep.code, sweep.stdout + sweep.stderr);
+        assertTrue(sweep.json().at("/session/tools").toString().contains("tornado-kernels"), sweep.stdout);
+        Out wrong = cli(own, root, "--json", "sweep", "--param", "n", "--values", "1,2", "--target", "ptx:2:0",
+                "--goal", "devices", "--", "-cp", "a.jar", "demo.Main", "{n}");
+        assertEquals("goal-needs-command", wrong.json().path("error_code").asText(), wrong.stdout);
+
         Out diff = cli(settings, root, "diff", first, second);
         assertEquals(0, diff.code, diff.stderr);
         assertTrue(diff.stdout.startsWith("Wall time (median)"), diff.stdout);

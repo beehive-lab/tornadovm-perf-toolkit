@@ -845,7 +845,8 @@ public final class AgentApi {
             for (JsonNode hnt : Comparison.dropCovered(comp.get("hints"), advice)) if (hints.size() < 5) hints.add(hnt.path("text").asText());
             c.set("hints", Json.toArray(hints));
         } else if (s.kind().equals("sweep")) {
-            ObjectNode sw = Sweeps.result(s, children(s));
+            List<Session> sweepChildren = children(s);
+            ObjectNode sw = Sweeps.result(s, sweepChildren);
             ObjectNode o = out.putObject("sweep");
             o.set("parameter", sw.path("spec").path("parameter"));
             o.set("values", sw.get("values"));
@@ -870,6 +871,7 @@ public final class AgentApi {
                     }
                 }
                 if (fastest == null) x.putNull("fastest"); else x.put("fastest", fastest);
+                sweepPoint(x, sweepChildren, row.path("value").asText(""));
             }
             o.set("crossover", sw.get("crossover"));
             o.set("best_value", sw.get("best_value"));
@@ -1408,7 +1410,7 @@ public final class AgentApi {
             throw new AgentError("unknown-goal", "The goal " + PyFormat.repr(goal) + " is not for programs started here.")
                     .valid(Goals.GOALS.stream().filter(x -> x.targets().contains("code")).map(Goals.Goal::id).toList());
         }
-        if (!g.mode().equals(kind)) {
+        if (!g.mode().equals(kind) && !(kind.equals("sweep") && g.mode().equals("run"))) { // a sweep runs the goal at every value
             ObjectNode fixArgs = publicArgs(a);
             fixArgs.put("kind", g.mode());
             throw new AgentError("goal-needs-kind", "The goal " + PyFormat.repr(goal) + " needs kind " + g.mode() + ".").fix("start_profile", fixArgs);
@@ -1506,6 +1508,19 @@ public final class AgentApi {
         if (x == null) return null;
         double f = Math.pow(10, digits);
         return Math.round(x * f) / f;
+    }
+
+    /** A sweep value's sessions (for findings and diff) and kernel times per target: with a run goal such as kernels, each value is a full profile. */
+    static void sweepPoint(ObjectNode row, List<Session> children, String value) {
+        ObjectNode sessionsOut = row.putObject("sessions"), kernel = Json.object();
+        for (Session c : children) {
+            if (!c.config().path("sweep_value").asText("").equals(value)) continue;
+            String key = c.target() == null ? "" : c.target().path("key").asText("");
+            sessionsOut.put(key, c.id());
+            JsonNode k = c.summaries().path("tornado-profiler").path("metrics").path("kernel_time");
+            if (k.isNumber() && k.asDouble() != 0) putNum(kernel, key, ms(k.asDouble()));
+        }
+        if (!kernel.isEmpty()) row.set("kernel_ms", kernel);
     }
 
     static Double ms(Double ns) {

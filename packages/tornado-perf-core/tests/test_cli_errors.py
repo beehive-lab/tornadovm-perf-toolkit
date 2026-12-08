@@ -232,3 +232,14 @@ def test_a_lock_file_this_user_cannot_open_is_judged_by_its_holder_file(tmp_path
     assert mine.others("s1") == []  # nobody says they hold it: free
     (tmp_path / ".measure-cuda-0-1.lock.json").write_text(json.dumps({"session": "theirs"}), encoding="utf-8")
     assert mine.others("s1") == [{"device": "cuda-0-1", "session": "theirs"}]
+
+
+def test_a_sweep_can_profile_every_value_with_a_run_goal(base, capsys):
+    argv = [*base, "sweep", "--param", "kernel", "--values", "simd,tiled", "--target", "ptx:2:0", "--goal", "kernels",
+            "--", "-cp", "a", "demo.Main", "--kernel={kernel}"]
+    assert main(argv) == 0, capsys.readouterr()
+    out = json.loads(capsys.readouterr().out)
+    assert out["session"]["kind"] == "sweep" and "tornado-kernels" in out["session"]["tools"]
+    assert main([*base, "sweep", "--param", "n", "--values", "1,2", "--target", "ptx:2:0", "--goal", "devices",
+                 "--", "-cp", "a", "demo.Main", "{n}"]) == 1  # a compare goal still needs `compare`
+    assert json.loads(capsys.readouterr().out)["error_code"] == "goal-needs-command"

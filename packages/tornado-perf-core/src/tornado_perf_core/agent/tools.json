@@ -320,7 +320,7 @@
             "properties": {
               "param": {
                 "type": "string",
-                "description": "Placeholder in args, default size. Also compares variants the program selects with an argument (e.g. two kernels): args [\"--kernel={kernel}\"], param kernel, values [\"simd\", \"tiled\"]; one measured run per value, so no hand-made benchmark is needed"
+                "description": "Placeholder in args, default size. Also compares variants the program selects with an argument (e.g. two kernels): args [\"--kernel={kernel}\"], param kernel, values [\"simd\", \"tiled\"]; one measured run per value, so no hand-made benchmark is needed. With a run goal (e.g. goal kernels), every value is profiled with that goal's tools; each row gives the value's sessions (for findings and diff) and kernel_ms"
               },
               "values": {
                 "description": "List, or text like 128..4096x2 or 64,256,1024",
