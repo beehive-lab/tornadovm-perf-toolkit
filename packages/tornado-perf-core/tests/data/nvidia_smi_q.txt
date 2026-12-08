@@ -1,0 +1,55 @@
+
+==============NVSMI LOG==============
+
+Timestamp                                              : Tue Dec  8 12:23:35 2026
+Driver Version                                         : 580.178.04
+CUDA Version                                           : 13.0
+
+Attached GPUs                                          : 1
+GPU 00000000:64:00.0
+    Product Name                                       : NVIDIA GeForce RTX 5080 Laptop GPU
+    Performance State                                  : P4
+    Clocks Event Reasons
+        Idle                                           : Not Active
+        Applications Clocks Setting                    : Not Active
+        SW Power Cap                                   : Not Active
+        HW Slowdown                                    : Not Active
+            HW Thermal Slowdown                        : Not Active
+            HW Power Brake Slowdown                    : Not Active
+        Sync Boost                                     : Not Active
+        SW Thermal Slowdown                            : Active
+        Display Clock Setting                          : Not Active
+    Clocks Event Reasons Counters
+        SW Power Capping                               : 7261020450 us
+        Sync Boost                                     : 0 us
+        SW Thermal Slowdown                            : 7261020450 us
+        HW Thermal Slowdown                            : 0 us
+        HW Power Braking                               : 0 us
+    Sparse Operation Mode                              : N/A
+    GPU Power Readings
+        Average Power Draw                             : 40.38 W
+        Instantaneous Power Draw                       : 21.63 W
+        Current Power Limit                            : 80.00 W
+        Requested Power Limit                          : 80.00 W
+        Default Power Limit                            : 80.00 W
+        Min Power Limit                                : 5.00 W
+        Max Power Limit                                : 120.00 W
+    Temperature
+        GPU Current Temp                               : 71 C
+        GPU T.Limit Temp                               : 16 C
+    Clocks
+        Graphics                                       : 1492 MHz
+        SM                                             : 1492 MHz
+        Memory                                         : 9001 MHz
+        Video                                          : 1305 MHz
+    Applications Clocks
+        Graphics                                       : N/A
+        Memory                                         : N/A
+    Max Clocks
+        Graphics                                       : 3090 MHz
+        SM                                             : 3090 MHz
+        Memory                                         : 14001 MHz
+        Video                                          : 3090 MHz
+    SM Clock Samples
+        Duration                                       : N/A
+        Max                                            : N/A

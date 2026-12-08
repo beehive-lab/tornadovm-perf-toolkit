@@ -182,6 +182,14 @@ flags file next to it):
   apart too: other users, other settings files. The folder lock is always taken first, so two
   processes never wait for each other. `TORNADO_PERF_MACHINE_LOCK` (Java also the system property
   `tornado.perf.machineLock`) names another file, or turns it off when empty; the tests use their own.
+- **The GPU's state (NVIDIA).** Laptop GPUs run at a fraction of their clock on battery, in quiet power
+  modes or when hot: on the RTX 5080 Laptop the same kernel took 590 ms one day and 1010 ms the next,
+  with `nvidia-smi` showing P4 at 1492 of 3090 MHz and two hours of thermal and power capping since
+  boot. Runs on NVIDIA devices record `nvidia-smi -q` just before and after their launches
+  (`environment.gpu`: performance state, SM clock and its maximum, power draw and limit, temperature,
+  throttle counters) and the seconds each throttle reason was active in between (`throttled_s`). The
+  agent's run summary shows the state and warns when the GPU was held back for 0.5 s or more, and
+  `diff` names it (`gpu_throttled_s`).
 - **Per device (opt-in).** `TORNADO_PERF_LOCK_SCOPE=device` (Java also the system property
   `tornado.perf.lockScope`) takes both locks per device instead (`.measure-cuda-0-0.lock`,
   `/tmp/tornado-perf-measure-cuda-0-0.lock`; an app recording, which may run on any device, takes a

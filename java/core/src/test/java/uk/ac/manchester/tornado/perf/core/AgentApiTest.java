@@ -250,6 +250,20 @@ class AgentApiTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void theAgentSeesTheGpuStateAndThrottling() {
+        System.setProperty("tornado.perf.nvidiaSmi", RunnerTest.DATA.resolve("fake_nvidia_smi.py").toString());
+        try {
+            ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
+            assertEquals(1492.0, done.at("/gpu/sm_clock_mhz").asDouble(), done.toString());
+            assertEquals(2.0, done.at("/gpu/throttled_s/sw_thermal").asDouble());
+            assertTrue(done.get("warnings").toString().contains("held back"));
+        } finally {
+            System.clearProperty("tornado.perf.nvidiaSmi");
+        }
+    }
+
+    @Test
     void statistics() {
         assertEquals(0.75, AgentStats.tCdf(1.0, 1), 1e-9);
         assertEquals(0.5 + 1.5 / (2 * Math.sqrt(2 + 1.5 * 1.5)), AgentStats.tCdf(1.5, 2), 1e-9);

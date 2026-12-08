@@ -830,3 +830,16 @@ def test_per_device_locks_let_an_agent_measure_on_a_free_device(api, app, monkey
         assert busy.value.code == "busy"
     finally:
         other.release()
+
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="fake nvidia-smi is a POSIX script")
+def test_the_agent_sees_the_gpu_state_and_throttling(api, app, monkeypatch, tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "nvidia-smi").symlink_to(DATA / "fake_nvidia_smi.py")
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_SMI_STATE", str(tmp_path / "calls"))
+    done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
+    assert done["gpu"]["sm_clock_mhz"] == 1492.0 and done["gpu"]["throttled_s"] == {"sw_thermal": 2.0}
+    assert any("held back" in w for w in done["warnings"])

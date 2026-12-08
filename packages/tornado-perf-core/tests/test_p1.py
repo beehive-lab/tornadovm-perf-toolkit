@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Projects, repetitions, re-run, before/after diff, advisor and the JSON command-line contract."""
 import json
+import os
 import shutil
+import sys
 import zipfile
 from pathlib import Path
 
@@ -213,6 +215,40 @@ def test_diff_says_when_the_runs_used_different_tools(env, store):
                                       "tornado-bytecodes, tornado-profiler): profilers add their own overhead, so "
                                       "compare runs made with the same goal.")
     assert "tools" not in diff(quick, quick)
+
+def test_the_nvidia_gpu_state_is_parsed_from_nvidia_smi():
+    from tornado_perf_core.env.gpu_state import parse_nvidia_smi, throttled
+    [gpu] = parse_nvidia_smi((DATA / "nvidia_smi_q.txt").read_text(encoding="utf-8"))
+    assert gpu["name"] == "NVIDIA GeForce RTX 5080 Laptop GPU" and gpu["pstate"] == "P4"
+    assert (gpu["sm_clock_mhz"], gpu["sm_clock_max_mhz"], gpu["power_w"], gpu["power_limit_w"], gpu["temperature_c"]) == \
+        (1492.0, 3090.0, 21.63, 80.0, 71.0)
+    assert gpu["throttle_counters_s"] == {"sw_power_cap": 7261.02, "sw_thermal": 7261.02, "hw_thermal": 0.0,
+                                          "hw_power_brake": 0.0}
+    assert gpu["active_reasons"] == ["SW Thermal Slowdown"]
+    later = {**gpu, "throttle_counters_s": {**gpu["throttle_counters_s"], "sw_thermal": 7263.52}}
+    assert throttled([gpu], [later]) == {"sw_thermal": 2.5}
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="fake nvidia-smi is a POSIX script")
+def test_a_run_records_the_gpu_state_and_diff_says_when_it_was_held_back(env, store, monkeypatch, tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "nvidia-smi").symlink_to(DATA / "fake_nvidia_smi.py")
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_SMI_STATE", str(tmp_path / "calls"))
+    runner = Runner(store)
+    config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
+    hot = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    gpu = hot.environment["gpu"]
+    assert gpu["before"][0]["sm_clock_mhz"] == 1492.0 and gpu["throttled_s"] == {"sw_thermal": 2.0}
+    on_cpu = runner.start(env, config, env.target("opencl:1:1"), ["tornado-profiler"], wait=True)
+    assert "gpu" not in on_cpu.environment  # not an NVIDIA device
+    cool = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    cool.environment["gpu"]["throttled_s"] = {}
+    result = diff(cool, hot)
+    assert result["gpu_throttled_s"] == {"after": {"sw_thermal": 2.0}}
+    assert "The GPU was held back during the runs (after: thermal slowdown 2.0 s)" in result["summary"]
+    assert "gpu_throttled_s" not in diff(cool, cool)
 
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock

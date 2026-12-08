@@ -251,6 +251,28 @@ public final class Comparison {
             tools.set("after", Json.toArray(toolsAfter));
             o.set("tools", tools);
         }
+        // NVIDIA GPUs held back by power or temperature during a side (GpuState): kernel times then depend on the GPU's state
+        ObjectNode held = Json.object();
+        List<String> heldSides = new ArrayList<>();
+        for (Object[] side : new Object[][]{{"before", before}, {"after", after}}) {
+            JsonNode reasons = ((Session) side[1]).json().path("environment").path("gpu").path("throttled_s");
+            java.util.TreeMap<String, Double> big = new java.util.TreeMap<>();
+            reasons.fields().forEachRemaining(f -> { if (f.getValue().asDouble() >= GpuState.THROTTLED_S) big.put(f.getKey(), f.getValue().asDouble()); });
+            if (big.isEmpty()) continue;
+            ObjectNode r = held.putObject((String) side[0]);
+            List<String> parts = new ArrayList<>();
+            big.forEach((k, v) -> {
+                r.put(k, v);
+                parts.add(GpuState.THROTTLE_NAMES.getOrDefault(k, k) + " " + PyFormat.fixed(v, 1) + " s");
+            });
+            heldSides.add(side[0] + ": " + String.join(", ", parts));
+        }
+        if (!held.isEmpty()) {
+            o.set("gpu_throttled_s", held);
+            summary = summary + " The GPU was held back during the runs (" + String.join("; ", heldSides) + "): its clock follows its power and "
+                    + "temperature limits, so compare runs made in the same state (on mains power, cool).";
+            o.put("summary", summary);
+        }
         // per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
         ObjectNode concurrent = Json.object();
         List<String> sides = new ArrayList<>();

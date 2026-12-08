@@ -81,6 +81,14 @@ def main() -> None:
                         ("steady", [1.0, 1.0001, 0.9999]), ("nudged", [1.012, 1.0121, 1.0119])):
         craft(name, target=gpu, passes=[{"index": 1, "exit_code": 0, "wall_time_s": times[0], "wall_times": times,
                                          "dir": "pass-1"}])
+    # NVIDIA GPU state: one side held back by its thermal limit (diff says so; under 0.5 s is ignored)
+    for name, held in (("cool", {"sw_power_cap": 0.2}), ("hot", {"sw_thermal": 2.0, "sw_power_cap": 0.2})):
+        craft(name, target=gpu, passes=[{"index": 1, "exit_code": 0, "wall_time_s": 1.0, "wall_times": [1.0, 1.02, 0.99],
+                                         "dir": "pass-1"}])
+        s = store.get(ids[name])
+        s.environment = {"gpu": {"before": [{"bus_id": "00000000:64:00.0", "pstate": "P0", "sm_clock_mhz": 2900.0}],
+                                 "throttled_s": held}}
+        store.save(s)
     # a kernel-bound run whose vendor profile has kernel times only (Nsight Systems): the finding stays
     naive = store.get(ids["naive"])
     nsys = store.create("nsys", kind="run", status=COMPLETED, target=naive.target, tools=[*naive.tools, "nsight-systems"])
@@ -98,7 +106,8 @@ def main() -> None:
     comparison["hints_shown"] = drop_covered(comparison["hints"], expected["comparison"])
     diffs = {f"{a}->{b}": diff(store.get(ids[a]), store.get(ids[b]))
              for a, b in (("plain", "heavy"), ("plain", "recompile"), ("heavy", "plain"), ("vendor", "java"),
-                                ("timed", "slower"), ("timed", "slightly"), ("steady", "nudged"))}
+                                ("timed", "slower"), ("timed", "slightly"), ("steady", "nudged"),
+                                ("cool", "hot"))}
     (OUT / "expected.json").write_text(json.dumps({"ids": ids, "advice": expected, "comparison": comparison,
                                                    "diffs": diffs}, indent=1), encoding="utf-8")
     print(f"{len(ids)} sessions, {sum(len(r['findings']) for a in expected.values() for r in a['runs'])} findings -> {OUT}")

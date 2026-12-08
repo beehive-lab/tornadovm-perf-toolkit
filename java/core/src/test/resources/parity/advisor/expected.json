@@ -18,7 +18,9 @@
   "tiled": "20261207-205100-tiled-ptx-2-0-nvidia-geforce-rtx-3070-4d8d",
   "simd": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6",
   "nsys": "20261208-082401-nsys-59f1",
-  "unrecorded": "20261208-100945-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-33f0"
+  "unrecorded": "20261208-100945-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-33f0",
+  "cool": "20261208-104922-cool-3797",
+  "hot": "20261208-104922-hot-13dc"
  },
  "advice": {
   "plain": {
@@ -1591,6 +1593,26 @@
      ]
     }
    ]
+  },
+  "cool": {
+   "session": "20261208-104922-cool-3797",
+   "runs": [
+    {
+     "session": "20261208-104922-cool-3797",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "hot": {
+   "session": "20261208-104922-hot-13dc",
+   "runs": [
+    {
+     "session": "20261208-104922-hot-13dc",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
   }
  },
  "comparison": {
@@ -2121,6 +2143,41 @@
     ],
     "p_value": 0.0,
     "significant": false
+   }
+  },
+  "cool->hot": {
+   "before": "20261208-104922-cool-3797",
+   "after": "20261208-104922-hot-13dc",
+   "rows": [
+    {
+     "metric": "Wall time (median)",
+     "unit": "s",
+     "before": 1.0,
+     "after": 1.0,
+     "change": 0.0,
+     "verdict": null
+    }
+   ],
+   "tasks": [],
+   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.966 to 1.035); repeat with more repetitions. The GPU was held back during the runs (after: thermal slowdown 2.0 s): its clock follows its power and temperature limits, so compare runs made in the same state (on mains power, cool).",
+   "test": {
+    "n": [
+     3,
+     3
+    ],
+    "method": "welch-t on log wall times",
+    "ratio": 1.0,
+    "ci95": [
+     0.9662,
+     1.035
+    ],
+    "p_value": 1.0,
+    "significant": false
+   },
+   "gpu_throttled_s": {
+    "after": {
+     "sw_thermal": 2.0
+    }
    }
   }
  }
