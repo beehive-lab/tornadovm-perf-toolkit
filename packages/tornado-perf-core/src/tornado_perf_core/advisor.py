@@ -260,6 +260,8 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
         timed_note = (f" {VENDOR_NAMES.get(timed, timed)} recorded the kernel times, not why they are long."
                       if timed else "")
         tiled = bool(session.summaries.get("tornado-kernels", {}).get("local_memory"))
+        # Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.
+        recorded = "local_memory" in session.summaries.get("tornado-kernels", {})
         matrix = bool(session.summaries.get("tornado-kernels", {}).get("matrix_units"))
         if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor and tiled:
             findings.append(Finding(
@@ -298,12 +300,19 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
                             f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. A faster "
                             "run now needs a faster kernel: how it uses the device's memory and threads, not how "
-                            "the program calls it." + timed_note,
-                fix="Reuse data from local (on-chip) memory instead of reading global memory again: tile the "
-                    "computation with the KernelContext API. Also check that neighbouring threads access "
-                    "neighbouring elements, tune the work-group size, and use float instead of double."
-                    + KERNEL_PROFILER_NOTE,
+                            "the program calls it."
+                            + ("" if recorded else " The generated kernel was not recorded in this run, so whether it "
+                               "already uses local memory is not known (goal kernels records it).") + timed_note,
+                fix=("Reuse data from local (on-chip) memory instead of reading global memory again: tile the "
+                     "computation with the KernelContext API." if recorded else
+                     "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of "
+                     "reading global memory again: tile the computation with the KernelContext API. If it already "
+                     "does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) "
+                     "and step through more of the shared dimension per tile.")
+                    + " Also check that neighbouring threads access neighbouring elements, tune the work-group size, "
+                    "and use float instead of double." + KERNEL_PROFILER_NOTE,
                 evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
+                          **({} if recorded else {"generated kernel": "not recorded"}),
                           **({"kernel times from": VENDOR_NAMES.get(timed, timed)} if timed else {})},
                 snippet=("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
                          "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"

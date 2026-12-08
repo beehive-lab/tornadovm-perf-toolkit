@@ -215,7 +215,8 @@
       },
       "fp64": false,
       "fp64_examples": [],
-      "local_memory": true
+      "local_memory": true,
+      "matrix_units": false
     }
   },
   "children": [],

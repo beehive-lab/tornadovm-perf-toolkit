@@ -319,6 +319,8 @@ public final class Advisor {
             String timedName = VENDOR_NAMES.getOrDefault(timed, timed);
             String timedNote = timed.isEmpty() ? "" : " " + timedName + " recorded the kernel times, not why they are long.";
             boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
+            // Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.
+            boolean recorded = session.summaries().path("tornado-kernels").has("local_memory");
             boolean matrix = session.summaries().path("tornado-kernels").path("matrix_units").asBoolean(false);
             boolean kernelBound = "gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor;
             if (kernelBound && tiled) {
@@ -351,11 +353,20 @@ public final class Advisor {
                 findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
                         "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
                                 + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "
-                                + "kernel: how it uses the device's memory and threads, not how the program calls it." + timedNote,
-                        "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
-                                + "KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group "
-                                + "size, and use float instead of double." + KERNEL_PROFILER_NOTE)
+                                + "kernel: how it uses the device's memory and threads, not how the program calls it."
+                                + (recorded ? "" : " The generated kernel was not recorded in this run, so whether it already uses local memory "
+                                        + "is not known (goal kernels records it).") + timedNote,
+                        (recorded
+                                ? "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
+                                        + "KernelContext API."
+                                : "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global "
+                                        + "memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per "
+                                        + "thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension "
+                                        + "per tile.")
+                                + " Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float "
+                                + "instead of double." + KERNEL_PROFILER_NOTE)
                         .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions)
+                        .evIf(!recorded, "generated kernel", "not recorded")
                         .evIf(!timed.isEmpty(), "kernel times from", timedName)
                         .snippet("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
                                 + "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
