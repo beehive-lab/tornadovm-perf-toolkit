@@ -40,7 +40,10 @@ class NsightSystemsAdapter(ProfilerAdapter):
     gui = "nsys-ui"
 
     def wrap(self, ctx: RunContext, command: list[str]) -> list[str]:
-        trace = "cuda,nvtx,osrt" if ctx.target.backend in ("ptx", "cuda") else "osrt"
+        # CUDA kernels and copies are what the toolkit reads (cuda_gpu_kern_sum, cuda_gpu_mem_time_sum). OS
+        # runtime tracing (osrt) records every call of every JVM thread: on an RTX 5080 it made nsys take
+        # 44 s instead of 7 s for one launch, and minutes more to export. Ask for it with the trace option.
+        trace = "cuda,nvtx" if ctx.target.backend in ("ptx", "cuda") else "osrt"
         # --wait=primary: stop when the JVM exits. The default (all) also waits for every process it
         # started; a helper the JVM or the GPU runtime leaves behind then keeps nsys waiting forever.
         return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "--wait=primary", "-t",

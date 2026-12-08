@@ -207,7 +207,7 @@ Example commands (flags **verify**):
 - Native profiler (Pulse): `tornado --enableProfiler silent --dumpProfiler <session>/prof.json ...`
 - Bytecode log (Viz): `tornado --printBytecodes ... > <session>/bytecodes.log`
 - JFR: `-XX:StartFlightRecording=filename=<session>/app.jfr,settings=profile`
-- Nsight Systems: `nsys profile -t cuda,nvtx,osrt -o <session>/nsys tornado ...` → `nsys stats --format csv`
+- Nsight Systems: `nsys profile --wait=primary -t cuda,nvtx -o <session>/nsys tornado ...` (OS runtime tracing, `osrt`, only on request: it made one launch take 44 s instead of 7 s) → `nsys stats --format csv`
 - VTune: `vtune -collect gpu-hotspots|hotspots|threading -r <session>/vtune -- tornado ...` → `vtune -report summary -format csv`
 - AMD uProf: `AMDuProfCLI collect --config tbp -o <session>/uprof tornado ...`
 - RGP: no headless capture — guided capture through the Radeon Developer Panel, then import of the `.rgp` file. `rocprofv3` (Linux) is evaluated as a scriptable AMD GPU alternative.
