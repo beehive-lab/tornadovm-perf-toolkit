@@ -171,11 +171,14 @@ public final class Probes {
     /**
      * The environment for the tornado launcher: the SDK, and the JDK the toolkit uses (it reports that one), first on
      * PATH and as JAVA_HOME. Otherwise the launcher starts the shell's Java, which may be another version (e.g. a
-     * project folder that switches to JDK 21 for a JDK 22+ TornadoVM).
+     * project folder that switches to JDK 21 for a JDK 22+ TornadoVM). The SDK goes in TORNADO_SDK and TORNADOVM_HOME.
      */
     public static Map<String, String> launcherEnv(Map<String, String> base, String sdk, String javaHome) {
         Map<String, String> env = new HashMap<>(base);
-        if (sdk != null && !sdk.isEmpty()) env.putIfAbsent("TORNADO_SDK", sdk);
+        if (sdk != null && !sdk.isEmpty()) { // TORNADOVM_HOME too (the 8.x launcher reads it), replacing the shell's: with it pointing at
+            env.put("TORNADO_SDK", sdk);       // another install, choosing a HIP SDK ran the CUDA one
+            env.put("TORNADOVM_HOME", sdk);
+        }
         if (javaHome != null && !javaHome.isEmpty() && Files.isDirectory(Path.of(javaHome, "bin"))) {
             env.put("JAVA_HOME", javaHome);
             String key = env.keySet().stream().filter(k -> k.equalsIgnoreCase("PATH")).findFirst().orElse("PATH");

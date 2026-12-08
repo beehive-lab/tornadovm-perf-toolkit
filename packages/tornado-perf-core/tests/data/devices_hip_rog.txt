@@ -1,0 +1,14 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+
+Number of Tornado drivers: 1
+Driver: [31mHIPDriver[0m
+  Total number of HIPDriver devices  : 1
+  Tornado device=0:0  (DEFAULT)
+	[31mHIP[0m --  [AMD HIP] -- AMD Radeon 890M Graphics
+		Global Memory Size: 15.0 GB
+		Local Memory Size: 64.0 KB
+		Workgroup Dimensions: 3
+		Total Number of Block Threads: [1024]
+		Max WorkGroup Configuration: [1024, 1024, 1024]
+		Device OpenCL C version: HIP C++
+

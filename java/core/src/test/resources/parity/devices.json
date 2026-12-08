@@ -81,5 +81,18 @@
    "key": "cuda:0:0",
    "label": "CUDA 0:0 \u00b7 NVIDIA GeForce RTX 5080 Laptop GPU"
   }
+ ],
+ "devices_hip_rog": [
+  {
+   "backend": "hip",
+   "vendor": "amd",
+   "device_type": "gpu",
+   "name": "AMD Radeon 890M Graphics",
+   "device_id": "0:0",
+   "runtime": "AMD HIP",
+   "is_default": true,
+   "key": "hip:0:0",
+   "label": "HIP 0:0 \u00b7 AMD Radeon 890M Graphics"
+  }
  ]
 }
