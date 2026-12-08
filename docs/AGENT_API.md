@@ -300,6 +300,17 @@ back to it for sizes that are not a multiple of 32, and named the next steps the
 outputs per thread; copying C back only when needed). Its correctness check was weaker than on Metal:
 one checksum element, not the whole matrix, which it said.
 
+A second CUDA session ran the kernels goal (Nsight Systems) and compared the tiled and the naive kernel.
+It showed four gaps, closed since in both editions: with Nsight Systems' kernel times the advisor said
+nothing about the kernel (now `kernel-bound`, noting that Nsight Systems records times, not causes);
+each profile waited minutes for `nsys stats` (the report is now converted once, not for every report);
+`diff` compared a run under Nsight with one without it without saying so (it now names different
+tools); and a sweep could not use the kernels goal (a run goal now profiles every sweep value, and the
+agent's sweep rows give each value's sessions and kernel times). The example now prints
+`matrix_sum` and `matrix_digest`, so a device run can be checked against plain Java as a whole. On
+the RTX 5080 the 32x32 tiled kernel was not clearly faster than the naive one (p = 0.18, 3 launches
+each).
+
 ## 9. Decisions and what is still open
 
 Decided (December 2026), as recommended in the review of the open questions:

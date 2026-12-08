@@ -233,8 +233,24 @@ public final class Comparison {
         o.put("before", before.id()).put("after", after.id());
         o.set("rows", rows);
         o.set("tasks", tasks);
+        // Different tools: each profiler adds its own overhead (Nsight's tracing, the bytecode log, JFR), so a change can come
+        // from the tools rather than the program.
+        List<String> toolsBefore = new ArrayList<>(before.tools()), toolsAfter = new ArrayList<>(after.tools());
+        java.util.Collections.sort(toolsBefore);
+        java.util.Collections.sort(toolsAfter);
+        if (!toolsBefore.equals(toolsAfter)) {
+            summary = summary + " The runs used different tools (before: " + (toolsBefore.isEmpty() ? "none" : String.join(", ", toolsBefore))
+                    + "; after: " + (toolsAfter.isEmpty() ? "none" : String.join(", ", toolsAfter))
+                    + "): profilers add their own overhead, so compare runs made with the same goal.";
+        }
         o.put("summary", summary);
         o.set("test", test);
+        if (!toolsBefore.equals(toolsAfter)) {
+            ObjectNode tools = Json.object();
+            tools.set("before", Json.toArray(toolsBefore));
+            tools.set("after", Json.toArray(toolsAfter));
+            o.set("tools", tools);
+        }
         // per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
         ObjectNode concurrent = Json.object();
         List<String> sides = new ArrayList<>();

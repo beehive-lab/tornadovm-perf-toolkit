@@ -190,6 +190,15 @@ def diff(before: Session, after: Session) -> dict:
         else:
             summary = f"Wall time {direction} by {pct:.1f}%."
     result = {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
+    # Different tools: each profiler adds its own overhead (Nsight's tracing, the bytecode log, JFR), so
+    # a change can come from the tools rather than the program.
+    tools_before, tools_after = sorted(before.tools or []), sorted(after.tools or [])
+    if tools_before != tools_after:
+        result["tools"] = {"before": tools_before, "after": tools_after}
+        summary = (f"{summary} The runs used different tools (before: {', '.join(tools_before) or 'none'}; after: "
+                   f"{', '.join(tools_after) or 'none'}): profilers add their own overhead, so compare runs made with "
+                   "the same goal.")
+        result["summary"] = summary
     # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
     concurrent = {side: s.environment.get("concurrent") for side, s in (("before", before), ("after", after))
                   if (s.environment or {}).get("concurrent")}

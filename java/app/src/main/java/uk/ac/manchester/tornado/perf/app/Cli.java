@@ -925,7 +925,7 @@ public final class Cli {
             return kind.equals("code") && !plainJava ? List.of("tornado-profiler") : List.of("jfr");
         }
         Goals.Goal goal = Goals.get(goalId);
-        if (kind.equals("code") && !goal.mode().equals(mode)) {
+        if (kind.equals("code") && !goal.mode().equals(mode) && !(mode.equals("sweep") && goal.mode().equals("run"))) { // a sweep runs it per value
             throw new IllegalArgumentException("The goal '" + goal.name() + "' needs `tornado-perf " + goal.mode() + "`.");
         }
         List<String> tools = Goals.tools(goalId, kind, env, targets, null);

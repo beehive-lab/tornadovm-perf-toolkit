@@ -231,4 +231,19 @@ class RunnerTest {
         assumeTrue(!python.isEmpty(), "needs Python");
         assertEquals(List.of("-Dhome=" + jdk, "--enable-preview"), Launch.javaFlags(List.of(python, launcher.toString()), "", jdk.toString()));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void nsightSystemsExportsItsReportOnce() throws Exception {
+        Tools.Status nsys = env.tools.get("nsight-systems");
+        assumeTrue(nsys != null, "no nsight-systems tool entry");
+        nsys.installed = true;
+        nsys.path = DATA.resolve("fake_nsys.py").toString();
+        Session s = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler", "nsight-systems"), true);
+        assertEquals(Session.COMPLETED, s.status(), s.message());
+        assertEquals("matrixMultiplication", s.summaries().at("/nsight-systems/kernels/0/name").asText());
+        assertEquals(800_000.0, s.summaries().at("/nsight-systems/metrics").path("[CUDA memcpy Host-to-Device] (ns)").asDouble());
+        Path calls = runner.store.path(s.id()).resolve("pass-2/nsys-stats-calls.log");
+        assertEquals(List.of("--force-export=true cuda_gpu_kern_sum cuda_gpu_mem_time_sum"), Files.readAllLines(calls)); // one export
+    }
 }

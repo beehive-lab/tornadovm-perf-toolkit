@@ -212,7 +212,7 @@ class AgentApiTest {
     }
 
     @Test
-    void aSweepComparesVariantsTheProgramSelectsWithAnArgument() {
+    void aSweepComparesVariantsTheProgramSelectsWithAnArgument() throws Exception {
         ObjectNode sweep = call("start_profile", program("kind", "sweep", "targets", List.of("ptx:2:0"),
                 "args", List.of("--kernel={kernel}", "--size", "512"),
                 "sweep", AgentApi.args("param", "kernel", "values", List.of("simd", "tiled")), "wait_s", 60));
@@ -220,6 +220,15 @@ class AgentApiTest {
         assertEquals("simd", sweep.at("/sweep/rows/0/value").asText());
         assertEquals("tiled", sweep.at("/sweep/rows/1/value").asText());
         assertEquals("ptx:2:0", sweep.at("/sweep/rows/1/fastest").asText());
+        assertFalse(sweep.at("/sweep/rows/0/sessions/ptx:2:0").asText().isEmpty());
+        assertTrue(sweep.at("/sweep/rows/0/kernel_ms").path("ptx:2:0").asDouble() > 0, sweep.toString());
+        // a run goal in a sweep: every value is profiled with its tools (here the generated kernels)
+        ObjectNode kernels = call("start_profile", program("kind", "sweep", "goal", "kernels", "targets", List.of("ptx:2:0"),
+                "args", List.of("--kernel={kernel}"), "repeat", 1,
+                "sweep", AgentApi.args("param", "kernel", "values", List.of("simd", "tiled")), "wait_s", 60));
+        assertEquals("completed", kernels.path("status").asText(), kernels.toString());
+        String point = kernels.at("/sweep/rows/0/sessions").path("ptx:2:0").asText();
+        assertTrue(api.sessions.get(point).tools().contains("tornado-kernels"));
     }
 
     @Test

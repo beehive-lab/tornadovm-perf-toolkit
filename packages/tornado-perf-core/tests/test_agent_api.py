@@ -804,6 +804,14 @@ def test_a_sweep_compares_variants_the_program_selects_with_an_argument(api, app
     assert sweep["status"] == "completed", sweep
     rows = sweep["sweep"]["rows"]
     assert [r["value"] for r in rows] == ["simd", "tiled"] and all(r.get("fastest") == "ptx:2:0" for r in rows), rows
+    assert all(r["sessions"]["ptx:2:0"] and r["kernel_ms"]["ptx:2:0"] > 0 for r in rows), rows
+    # a run goal in a sweep: every value is profiled with its tools (here the generated kernels)
+    kernels = api.call("start_profile", {**program(app), "kind": "sweep", "goal": "kernels", "targets": ["ptx:2:0"],
+                                         "args": ["--kernel={kernel}"], "repeat": 1,
+                                         "sweep": {"param": "kernel", "values": ["simd", "tiled"]}, "wait_s": 60})
+    assert kernels["status"] == "completed", kernels
+    point = api.sessions.get(kernels["sweep"]["rows"][0]["sessions"]["ptx:2:0"])
+    assert "tornado-kernels" in point.tools
 
 
 def test_per_device_locks_let_an_agent_measure_on_a_free_device(api, app, monkeypatch):

@@ -239,15 +239,23 @@ public final class VendorAdapters {
             Path rep = reps.get(0);
             List<ObjectNode> arts = new ArrayList<>(List.of(Adapters.artifact(id(), "report", ctx.rel(rep), "Nsight Systems report")));
             String nsys = toolPath(ctx, id(), "nsys");
-            for (String[] names : new String[][]{{"cuda_gpu_kern_sum", "gpukernsum"}, {"cuda_gpu_mem_time_sum", "gpumemtimesum"}}) {
-                for (String report : names) {
-                    runExport(List.of(nsys, "stats", "--force-export=true", "--report", report, "--format", "csv", "--output",
-                            ctx.runDir().resolve("nsys-stats").toString(), rep.toString()));
-                    List<Path> found = glob(ctx.runDir(), "nsys-stats*" + report + "*.csv");
-                    if (!found.isEmpty()) {
-                        arts.add(Adapters.artifact(id(), "export", ctx.rel(found.get(0)), names[0]));
-                        break;
-                    }
+            String[][] names = {{"cuda_gpu_kern_sum", "gpukernsum"}, {"cuda_gpu_mem_time_sum", "gpumemtimesum"}};
+            // One call for both reports: converting the report to SQLite is the slow part (minutes for a long run), so it is
+            // done once; older Nsight versions name the reports differently: a second call with those names reuses the SQLite file.
+            for (int column = 0; column < 2; column++) {
+                List<String[]> missing = new ArrayList<>();
+                for (String[] pair : names) {
+                    boolean have = arts.stream().anyMatch(a -> Json.text(a, "label").equals(pair[0]));
+                    if (!have) missing.add(pair);
+                }
+                if (missing.isEmpty()) break;
+                List<String> cmd = new ArrayList<>(List.of(nsys, "stats", "--force-export=" + (column == 0 ? "true" : "false")));
+                for (String[] pair : missing) cmd.addAll(List.of("--report", pair[column]));
+                cmd.addAll(List.of("--format", "csv", "--output", ctx.runDir().resolve("nsys-stats").toString(), rep.toString()));
+                runExport(cmd);
+                for (String[] pair : missing) {
+                    List<Path> found = glob(ctx.runDir(), "nsys-stats*" + pair[column] + "*.csv");
+                    if (!found.isEmpty()) arts.add(Adapters.artifact(id(), "export", ctx.rel(found.get(0)), pair[0]));
                 }
             }
             return arts;

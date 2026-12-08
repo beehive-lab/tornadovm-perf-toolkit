@@ -611,7 +611,8 @@ class AgentApi:
                             "targets": [t["key"] for t in sw["targets"]],
                             "rows": [{"value": r["value"], "times_s": {k: _r(v) for k, v in r["times"].items()},
                                       "fastest": min(((v, k) for k, v in r["times"].items() if v),
-                                                     default=(None, None))[1]} for r in sw["rows"]],
+                                                     default=(None, None))[1],
+                                      **_sweep_point(children, r["value"])} for r in sw["rows"]],
                             "crossover": sw["crossover"], "best_value": sw["best_value"], "summary": sw["summary"]}
             advice = advise_session(self.sessions, session.id)
         else:
@@ -1031,7 +1032,7 @@ class AgentApi:
         if "code" not in g.targets:
             raise AgentError("unknown-goal", f"The goal {goal!r} is not for programs started here.",
                              valid=[x.id for x in goals_for("code")])
-        if g.mode != kind:
+        if g.mode != kind and not (kind == "sweep" and g.mode == "run"):  # a sweep runs the goal at every value
             raise AgentError("goal-needs-kind", f"The goal {goal!r} needs kind {g.mode}.",
                              fix={"tool": "start_profile", "arguments": {**_public(a), "kind": g.mode}})
         tools = goal_tools(goal, "code", self.env, targets)
@@ -1169,6 +1170,18 @@ def _more_launches(d: dict | None) -> dict | None:
         return None
     return {"tool": "rerun", "arguments": {"session": d["after"], "changes": {"repeat": repeat},
                                            "compare_with": d["before"]}, "why": why}
+
+
+def _sweep_point(children: list[Session], value: str) -> dict:
+    """A sweep value's sessions (for findings and diff) and kernel times per target: with a run goal
+    such as kernels, each value is a full profile."""
+    point = [c for c in children if c.config.get("sweep_value", "") == value]
+    out = {"sessions": {c.target.get("key", ""): c.id for c in point}}
+    kernel = {c.target.get("key", ""): _ms(c.summaries.get("tornado-profiler", {}).get("metrics", {}).get("kernel_time"))
+              for c in point if c.summaries.get("tornado-profiler", {}).get("metrics", {}).get("kernel_time")}
+    if kernel:
+        out["kernel_ms"] = kernel
+    return out
 
 
 def _top_id(advice: dict) -> str:

@@ -133,7 +133,7 @@ def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
         plain_java = bool(targets) and all(t.backend == "java" for t in targets)
         return ["tornado-profiler"] if kind == "code" and not plain_java else ["jfr"]
     goal = get_goal(goal_id)
-    if kind == "code" and goal.mode != mode:
+    if kind == "code" and goal.mode != mode and not (mode == "sweep" and goal.mode == "run"):  # a sweep runs it per value
         command = {"run": "run", "compare": "compare", "sweep": "sweep"}[goal.mode]
         raise ValueError(f"The goal '{goal.name}' needs `tornado-perf {command}`.")
     tools = goal_tools(goal_id, kind, env, targets)

@@ -1924,7 +1924,7 @@
     }
    ],
    "tasks": [],
-   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.615 to 1.626); repeat with more repetitions.",
+   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.615 to 1.626); repeat with more repetitions. The runs used different tools (before: nsight-systems; after: jfr): profilers add their own overhead, so compare runs made with the same goal.",
    "test": {
     "n": [
      3,
@@ -1938,6 +1938,14 @@
     ],
     "p_value": 1.0,
     "significant": false
+   },
+   "tools": {
+    "before": [
+     "nsight-systems"
+    ],
+    "after": [
+     "jfr"
+    ]
    }
   },
   "timed->slower": {
