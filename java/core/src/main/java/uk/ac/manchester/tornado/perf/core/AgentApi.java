@@ -1570,18 +1570,12 @@ public final class AgentApi {
             for (String k : List.of("pstate", "sm_clock_mhz", "sm_clock_max_mhz", "power_limit_w", "temperature_c")) {
                 if (first.has(k) && !first.get(k).isNull()) g.set(k, first.get(k));
             }
-            java.util.TreeMap<String, Double> held = new java.util.TreeMap<>();
-            gpuState.path("throttled_s").fields().forEachRemaining(f -> { if (f.getValue().asDouble() >= GpuState.THROTTLED_S) held.put(f.getKey(), f.getValue().asDouble()); });
-            if (!held.isEmpty()) {
-                ObjectNode h = g.putObject("throttled_s");
-                List<String> parts = new ArrayList<>();
-                held.forEach((k, v) -> {
-                    h.put(k, v);
-                    parts.add(GpuState.THROTTLE_NAMES.getOrDefault(k, k) + " " + PyFormat.fixed(v, 1) + " s");
-                });
-                ArrayNode warnings = out.has("warnings") ? (ArrayNode) out.get("warnings") : out.putArray("warnings");
-                warnings.add("The GPU was held back while it was busy in this run (" + String.join(", ", parts) + "): kernel times depend on its power and "
-                        + "thermal state; compare runs made in the same state.");
+            ObjectNode cond = GpuState.condition(s.json().get("environment"));
+            if (cond.path("busy_sm_clock_mhz").isNumber()) g.set("busy_sm_clock_mhz", cond.get("busy_sm_clock_mhz"));
+            if (!cond.path("held").isEmpty()) {
+                g.set("throttled_s", cond.get("held"));
+                g.put("note", "Held back while busy (" + GpuState.describe(cond) + "): kernel times depend on the GPU's power and thermal state; "
+                        + "compare runs made in the same state.");
             }
         }
         JsonNode pulse = s.summaries() == null ? null : s.summaries().get("tornado-profiler");

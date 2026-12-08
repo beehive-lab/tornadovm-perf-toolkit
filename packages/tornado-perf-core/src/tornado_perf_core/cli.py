@@ -562,7 +562,7 @@ def cmd_diff(ctx: Ctx) -> int:
     for r in result["rows"]:
         change = "" if r["change"] is None else f"{r['change']:+.1%}"
         lines.append(f"{r['metric']:<28} {cell(r['before']):>12} → {cell(r['after']):<12} {r['unit']:<3} {change}")
-    text = "\n".join(lines) + f"\n{result['summary']}"
+    text = "\n".join([*lines, result["summary"]])
     ctx.out({"diff": result}, text)
     if ctx.args.fail_above is not None:
         wall = next((r for r in result["rows"] if r["metric"].startswith("Wall")), None)

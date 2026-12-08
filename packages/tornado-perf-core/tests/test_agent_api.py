@@ -842,7 +842,9 @@ def test_the_agent_sees_the_gpu_state_and_throttling(api, app, monkeypatch, tmp_
     monkeypatch.setenv("FAKE_SMI_STATE", str(tmp_path / "calls"))
     done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
     assert done["gpu"]["sm_clock_mhz"] == 1492.0 and done["gpu"]["throttled_s"]["sw_thermal"] >= 0.5
-    assert any("held back" in w for w in done["warnings"])
+    assert done["gpu"]["busy_sm_clock_mhz"] == 1492.0
+    assert done["gpu"]["note"].startswith("Held back while busy (thermal slowdown ")
+    assert not any("held back" in w for w in done.get("warnings", []))  # a state, not a warning
 
 
 def test_tool_options_through_the_agent(api, app):

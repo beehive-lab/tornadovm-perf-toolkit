@@ -239,10 +239,13 @@ public final class Comparison {
         for (Object[] side : new Object[][]{{"before", before}, {"after", after}}) {
             Session x = (Session) side[1];
             if (!x.status().equals("failed") && !x.status().equals("cancelled")) continue;
-            unfinished.putObject((String) side[0]).put("status", x.status()).put("message", x.message());
-            said.add("The " + side[0] + " session " + x.id() + " " + x.status() + (x.message().isEmpty() ? "." : ": " + x.message()));
+            String cause = x.message().split(" Last output:", 2)[0].strip(); // the cause, not the program's output
+            unfinished.putObject((String) side[0]).put("status", x.status()).put("message", cause);
+            said.add("The " + side[0] + " session " + x.id() + " " + x.status() + (cause.isEmpty() ? "." : ": " + cause));
         }
         if (!unfinished.isEmpty()) {
+            o.set("rows", Json.array());
+            o.set("tasks", Json.array());
             o.put("summary", String.join(" ", said) + " Nothing to compare: run it again.");
             o.set("test", test);
             o.set("unfinished", unfinished);
@@ -266,26 +269,20 @@ public final class Comparison {
             tools.set("after", Json.toArray(toolsAfter));
             o.set("tools", tools);
         }
-        // NVIDIA GPUs held back by power or temperature during a side (GpuState): kernel times then depend on the GPU's state
-        ObjectNode held = Json.object();
-        List<String> heldSides = new ArrayList<>();
-        for (Object[] side : new Object[][]{{"before", before}, {"after", after}}) {
-            JsonNode reasons = ((Session) side[1]).json().path("environment").path("gpu").path("throttled_s");
-            java.util.TreeMap<String, Double> big = new java.util.TreeMap<>();
-            reasons.fields().forEachRemaining(f -> { if (f.getValue().asDouble() >= GpuState.THROTTLED_S) big.put(f.getKey(), f.getValue().asDouble()); });
-            if (big.isEmpty()) continue;
-            ObjectNode r = held.putObject((String) side[0]);
-            List<String> parts = new ArrayList<>();
-            big.forEach((k, v) -> {
-                r.put(k, v);
-                parts.add(GpuState.THROTTLE_NAMES.getOrDefault(k, k) + " " + PyFormat.fixed(v, 1) + " s");
-            });
-            heldSides.add(side[0] + ": " + String.join(", ", parts));
-        }
-        if (!held.isEmpty()) {
-            o.set("gpu_throttled_s", held);
-            summary = summary + " The GPU was held back while it was busy (" + String.join("; ", heldSides) + "): its clock follows its power and "
-                    + "temperature limits, so compare runs made in the same state (on mains power, cool).";
+        // NVIDIA GPUs (GpuState): kernel times follow the GPU's power and thermal state, so diff says so when the two runs worked in
+        // different states. A laptop GPU at its power limit in both is the same state.
+        ObjectNode condB = GpuState.condition(before.json().get("environment")), condA = GpuState.condition(after.json().get("environment"));
+        if (condB != null && condA != null && GpuState.statesDiffer(condB, condA)) {
+            ObjectNode held = Json.object();
+            if (!condB.path("held").isEmpty()) held.set("before", condB.get("held"));
+            if (!condA.path("held").isEmpty()) held.set("after", condA.get("held"));
+            if (!held.isEmpty()) o.set("gpu_throttled_s", held);
+            ObjectNode state = o.putObject("gpu_state");
+            state.set("before", condB);
+            state.set("after", condA);
+            summary = summary + " The GPU worked in a different state in the two runs (before: " + GpuState.describe(condB) + "; after: "
+                    + GpuState.describe(condA) + "): its clock follows its power and temperature limits, so compare runs made in the same "
+                    + "state (on mains power, cool).";
             o.put("summary", summary);
         }
         // per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side

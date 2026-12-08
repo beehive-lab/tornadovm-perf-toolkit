@@ -192,8 +192,9 @@ flags file next to it):
   against the maximum). `throttled_s` is the time a throttle reason was active **while the GPU was
   busy** (utilisation of 30% or more). The driver's counters are kept (`counters_s`) but not used: on
   the RTX 5080 Laptop both SW counters grew by 10 s in 10 s with the GPU idle, so every run looked
-  held back. The agent's run summary shows the state and warns when the GPU was held back for 0.5 s
-  or more, and `diff` names it (`gpu_throttled_s`).
+  held back. The agent's run summary shows the state, with the busy clock and a `note` when the
+  GPU was held back for 0.5 s or more (a state, not a warning: a laptop GPU under load is usually at its
+  power limit). `diff` speaks up only when the two runs worked in different states (`gpu_state`).
 - **Per device (opt-in).** `TORNADO_PERF_LOCK_SCOPE=device` (Java also the system property
   `tornado.perf.lockScope`) takes both locks per device instead (`.measure-cuda-0-0.lock`,
   `/tmp/tornado-perf-measure-cuda-0-0.lock`; an app recording, which may run on any device, takes a

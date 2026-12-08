@@ -1,1 +1,0 @@
-/usr/local/bin/python3 /tmp/tmpa95nzvqe/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154625-cmp-opencl-1-0-nvidia-geforce-rtx-3070-c6f7/pass-1/profile.json --jvm=-Dcompute.mxm.device=1:0 -cp /tmp/tmpa95nzvqe demo.Main --params=512

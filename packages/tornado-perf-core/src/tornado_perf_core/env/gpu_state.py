@@ -191,3 +191,47 @@ class GpuSampler:
 def start_sampler() -> GpuSampler | None:
     smi = which("nvidia-smi")
     return GpuSampler(str(smi)).start() if smi else None
+
+
+CLOCK_DIFFERS = 0.05  # busy SM clocks this far apart (fraction) are different states
+
+
+def condition(environment: dict | None) -> dict | None:
+    """A session's GPU state while it worked (from environment.gpu): the throttle reasons held for
+    THROTTLED_S or more (``held``), the busy time and median SM clock while busy against the maximum, and
+    the power limit. None without GPU data."""
+    gpu = (environment or {}).get("gpu") or {}
+    if not gpu.get("before"):
+        return None
+    sampled = gpu.get("sampled") or {}
+    out: dict = {"held": {r: v for r, v in (gpu.get("throttled_s") or {}).items() if v >= THROTTLED_S}}
+    for key in ("busy_s", "busy_sm_clock_mhz", "sm_clock_max_mhz"):
+        if sampled.get(key) is not None:
+            out[key] = sampled[key]
+    limit = gpu["before"][0].get("power_limit_w")
+    if limit is not None:
+        out["power_limit_w"] = limit
+    return out
+
+
+def describe(cond: dict) -> str:
+    """``power cap 3.0 s, 1995 of 3090 MHz while busy, 80 W limit`` (the parts that are known)."""
+    parts = [f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s" for r, v in sorted(cond["held"].items())] or ["not held back"]
+    if cond.get("busy_sm_clock_mhz") is not None:
+        parts.append(f"{cond['busy_sm_clock_mhz']:.0f} of {cond.get('sm_clock_max_mhz', 0):.0f} MHz while busy")
+    if cond.get("power_limit_w") is not None:
+        parts.append(f"{cond['power_limit_w']:.0f} W limit")
+    return ", ".join(parts)
+
+
+def states_differ(a: dict, b: dict) -> bool:
+    """Whether two runs worked in different GPU states: different throttle reasons, busy clocks more than
+    CLOCK_DIFFERS apart, or different power limits (battery against mains). A laptop GPU at its power limit
+    in both runs is the same state."""
+    if set(a["held"]) != set(b["held"]):
+        return True
+    ca, cb = a.get("busy_sm_clock_mhz"), b.get("busy_sm_clock_mhz")
+    if ca and cb and abs(ca - cb) / max(ca, cb) > CLOCK_DIFFERS:
+        return True
+    la, lb = a.get("power_limit_w"), b.get("power_limit_w")
+    return la is not None and lb is not None and abs(la - lb) >= 1

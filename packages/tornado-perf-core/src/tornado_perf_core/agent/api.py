@@ -1124,14 +1124,14 @@ def _run_summary(session: Session) -> dict:
         first = gpu["before"][0]
         out["gpu"] = {k: first.get(k) for k in ("pstate", "sm_clock_mhz", "sm_clock_max_mhz", "power_limit_w",
                                                 "temperature_c") if first.get(k) is not None}
-        from ..env.gpu_state import THROTTLE_NAMES, THROTTLED_S
-        held = {r: v for r, v in (gpu.get("throttled_s") or {}).items() if v >= THROTTLED_S}
-        if held:
-            out["gpu"]["throttled_s"] = held
-            out.setdefault("warnings", []).append(
-                "The GPU was held back while it was busy in this run (" + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s"
-                                                                      for r, v in sorted(held.items()))
-                + "): kernel times depend on its power and thermal state; compare runs made in the same state.")
+        from ..env.gpu_state import condition, describe
+        cond = condition(session.environment)
+        if cond.get("busy_sm_clock_mhz") is not None:
+            out["gpu"]["busy_sm_clock_mhz"] = cond["busy_sm_clock_mhz"]
+        if cond["held"]:
+            out["gpu"]["throttled_s"] = cond["held"]
+            out["gpu"]["note"] = (f"Held back while busy ({describe(cond)}): kernel times depend on the GPU's power "
+                                  "and thermal state; compare runs made in the same state.")
     pulse = session.summaries.get("tornado-profiler")
     if pulse:
         m = pulse.get("metrics", {})

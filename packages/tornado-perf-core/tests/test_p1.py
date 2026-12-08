@@ -212,9 +212,11 @@ def test_diff_of_a_failed_run_says_so(env, store):
                                       project="p"), env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
     assert bad.status == "failed"
     result = diff(good, bad)
-    assert result["unfinished"] == {"after": {"status": "failed", "message": bad.message}}
-    assert result["summary"].startswith(f"The after session {bad.id} failed: Pass 1 exited with code")
-    assert result["summary"].endswith("Nothing to compare: run it again.")
+    assert "Last output:" in bad.message  # the session keeps the program's output; diff gives only the cause
+    cause = bad.message.split(" Last output:")[0]
+    assert result["unfinished"] == {"after": {"status": "failed", "message": cause}}
+    assert result["rows"] == [] and result["tasks"] == []
+    assert result["summary"] == f"The after session {bad.id} failed: {cause} Nothing to compare: run it again."
     assert "unfinished" not in diff(good, good)
 
 
@@ -272,8 +274,13 @@ def test_a_run_records_the_gpu_state_and_diff_says_when_it_was_held_back(env, st
     result = diff(idle, hot)
     held = hot.environment["gpu"]["throttled_s"]["sw_thermal"]
     assert result["gpu_throttled_s"] == {"after": {"sw_thermal": held}}
-    assert f"The GPU was held back while it was busy (after: thermal slowdown {held:.1f} s)" in result["summary"]
-    assert "gpu_throttled_s" not in diff(idle, idle)
+    assert result["gpu_state"]["after"]["busy_sm_clock_mhz"] == 1492.0
+    assert (f"The GPU worked in a different state in the two runs (before: not held back, 80 W limit; after: thermal "
+            f"slowdown {held:.1f} s, 1492 of 3090 MHz while busy, 80 W limit)") in result["summary"]
+    # held back the same way in both runs (a laptop GPU at its power limit): the same state, nothing to say
+    same = diff(old, hot)
+    assert "gpu_state" not in same and "gpu_throttled_s" not in same and "GPU" not in same["summary"]
+    assert "gpu_state" not in diff(idle, idle)
 
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock

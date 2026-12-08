@@ -257,7 +257,9 @@ class AgentApiTest {
             ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
             assertEquals(1492.0, done.at("/gpu/sm_clock_mhz").asDouble(), done.toString());
             assertTrue(done.at("/gpu/throttled_s/sw_thermal").asDouble() >= 0.5, done.toString());
-            assertTrue(done.get("warnings").toString().contains("held back"));
+            assertEquals(1492.0, done.at("/gpu/busy_sm_clock_mhz").asDouble());
+            assertTrue(done.at("/gpu/note").asText().startsWith("Held back while busy (thermal slowdown "), done.toString());
+            assertTrue(!done.path("warnings").toString().contains("held back")); // a state, not a warning
         } finally {
             System.clearProperty("tornado.perf.nvidiaSmi");
         }

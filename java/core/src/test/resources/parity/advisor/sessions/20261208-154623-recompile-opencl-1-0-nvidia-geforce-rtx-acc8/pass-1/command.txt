@@ -1,1 +1,0 @@
-/usr/local/bin/python3 /tmp/tmpa95nzvqe/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=1:0 -cp /tmp/tmpa95nzvqe demo.Main --params=--recompile
