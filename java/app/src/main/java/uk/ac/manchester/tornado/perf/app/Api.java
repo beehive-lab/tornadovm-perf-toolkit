@@ -116,8 +116,13 @@ public final class Api {
      * TornadoVM would then pick a Java of its own. Empty: use JAVA_HOME / the java on PATH.
      */
     static JsonNode checkedJavaHome(JsonNode data) {
+        return checkedJavaHome(data, "");
+    }
+
+    /** Only a changed value is checked: a saved JDK home that stopped being a JDK must not block saving other settings. */
+    static JsonNode checkedJavaHome(JsonNode data, String saved) {
         String given = data == null ? "" : data.path("java_home").asText("").strip();
-        if (given.isEmpty()) return data;
+        if (given.isEmpty() || given.equals(saved == null ? "" : saved.strip())) return data;
         if (given.startsWith("~")) given = System.getProperty("user.home") + given.substring(1);
         String home = uk.ac.manchester.tornado.perf.core.Probes.jdkHome(given);
         if (home.isEmpty()) {
@@ -174,7 +179,7 @@ public final class Api {
         methods.put("save_settings", a -> {
             Path oldRoot = settings.sessionsPath();
             String oldDir = settings.sessionsDir;
-            settings.update(checkedJavaHome(a.get(0)));
+            settings.update(checkedJavaHome(a.get(0), settings.javaHome));
             if (!settings.sessionsPath().equals(oldRoot) && !running.isEmpty()) {
                 settings.sessionsDir = oldDir;
                 throw new IllegalArgumentException("A run is in progress: change the sessions folder after it has finished.");

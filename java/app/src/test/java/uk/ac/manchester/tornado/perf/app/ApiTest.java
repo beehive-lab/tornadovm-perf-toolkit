@@ -255,5 +255,10 @@ class ApiTest {
         assertEquals("", call(api, "get_settings").path("settings").path("java_home").asText());
         call(api, "save_settings", java.util.Map.of("java_home", jdk.resolve("Contents/Home").toString()));
         assertEquals(jdk.toString(), call(api, "get_settings").path("settings").path("java_home").asText()); // saved as the JDK folder
+        Files.delete(jdk.resolve("bin/java")); // the saved JDK goes away: other settings can still be saved
+        call(api, "save_settings", java.util.Map.of("java_home", jdk.toString(), "remote_hosts", List.of("me@gpu")));
+        assertEquals("me@gpu", call(api, "get_settings").at("/settings/remote_hosts/0").asText());
+        r = api.invoke("save_settings", Json.MAPPER.valueToTree(List.of(java.util.Map.of("java_home", tmp.resolve("elsewhere").toString()))));
+        assertTrue(r.path("error").asText().contains("is not a JDK"), r.toString()); // a new one is checked
     }
 }

@@ -165,3 +165,8 @@ def test_settings_refuse_a_jdk_home_that_is_no_jdk(store, tmp_path):
     assert "error" not in api.save_settings({"java_home": str(jdk / "Contents" / "Home")})
     assert api._settings.java_home == str(jdk)  # saved as the JDK folder
     assert "error" not in api.save_settings({"java_home": ""}) and api._settings.java_home == ""
+    assert "error" not in api.save_settings({"java_home": str(jdk)})
+    (jdk / "bin" / "java").unlink()  # the saved JDK goes away: other settings can still be saved
+    assert "error" not in api.save_settings({"java_home": str(jdk), "remote_hosts": ["me@gpu"]})
+    assert api._settings.remote_hosts == ["me@gpu"]
+    assert "is not a JDK" in api.save_settings({"java_home": str(tmp_path / "elsewhere")})["error"]  # a new one is checked

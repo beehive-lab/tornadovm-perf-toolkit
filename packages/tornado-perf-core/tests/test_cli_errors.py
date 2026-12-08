@@ -204,3 +204,31 @@ def test_per_device_locks_a_recording_takes_every_device(tmp_path, monkeypatch):
         assert recording.others("recording") == []  # its own locks are not "other devices"
     finally:
         recording.release()
+
+
+def test_looking_at_a_lock_neither_takes_it_nor_writes_who_holds_it(tmp_path, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    mine, free = MeasureLock(tmp_path, "cuda:0:0"), MeasureLock(tmp_path, "cuda:0:1")
+    assert mine.acquire("s1", wait=False)
+    try:
+        assert free.busy() is None and not free.info.exists()  # a free lock: nothing written
+        assert mine.others("s1") == [] and not free.info.exists()
+        before = mine.info.read_text(encoding="utf-8")
+        assert free.others("s2") == [{"device": "cuda-0-0", "session": "s1"}]
+        assert mine.info.read_text(encoding="utf-8") == before  # the holder's record is untouched
+    finally:
+        mine.release()
+
+
+@pytest.mark.skipif(sys.platform.startswith("win") or os.geteuid() == 0, reason="POSIX permissions (not as root)")
+def test_a_lock_file_this_user_cannot_open_is_judged_by_its_holder_file(tmp_path, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    theirs = tmp_path / ".measure-cuda-0-1.lock"  # another user's, not writable for us
+    theirs.write_bytes(b"")
+    theirs.chmod(0o444)
+    mine = MeasureLock(tmp_path, "cuda:0:0")
+    assert mine.others("s1") == []  # nobody says they hold it: free
+    (tmp_path / ".measure-cuda-0-1.lock.json").write_text(json.dumps({"session": "theirs"}), encoding="utf-8")
+    assert mine.others("s1") == [{"device": "cuda-0-1", "session": "theirs"}]
