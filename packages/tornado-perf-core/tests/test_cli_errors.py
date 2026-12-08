@@ -243,3 +243,24 @@ def test_a_sweep_can_profile_every_value_with_a_run_goal(base, capsys):
     assert main([*base, "sweep", "--param", "n", "--values", "1,2", "--target", "ptx:2:0", "--goal", "devices",
                  "--", "-cp", "a", "demo.Main", "{n}"]) == 1  # a compare goal still needs `compare`
     assert json.loads(capsys.readouterr().out)["error_code"] == "goal-needs-command"
+
+
+def test_tool_options_from_the_command_line(base, capsys):
+    argv = [*base, "run", "--target", "ptx:2:0", "--tool-option", "nsight-systems.trace=cuda,nvtx,osrt",
+            "--", "-cp", "a", "demo.Main"]
+    assert main(argv) == 0, capsys.readouterr()
+    session = json.loads(capsys.readouterr().out)["session"]
+    assert session["config"]["tool_options"] == {"nsight-systems": {"trace": "cuda,nvtx,osrt"}}
+    for bad in ("nsight-systems.trace=cuda;rm", "jfr.settings=profile,filename=/tmp/x", "nope.key=1", "trace"):
+        assert main([*base, "run", "--target", "ptx:2:0", "--tool-option", bad, "--", "-cp", "a", "demo.Main"]) == 1
+        assert "nsight-systems.trace" in json.loads(capsys.readouterr().out)["error"] or bad.startswith("jfr")
+
+
+def test_tool_options_round_trip_through_the_equivalent_command():
+    from tornado_perf_core.commands import code_args
+    from tornado_perf_core.tool_options import check_tool_options
+    cfg = {"main_class": "demo.Main", "classpath": "a", "tool_options": {"nsight-systems": {"trace": "cuda,nvtx,osrt"},
+                                                                        "jfr": {"settings": "default"}}}
+    args = code_args("run", cfg, ["ptx:2:0"], "", ["tornado-profiler"], None)
+    assert "--tool-option=jfr.settings=default" in args and "--tool-option=nsight-systems.trace=cuda,nvtx,osrt" in args
+    assert check_tool_options({"jfr": {"settings": "default"}}) == {"jfr": {"settings": "default"}}
