@@ -93,9 +93,15 @@ extra_ms = re.search(r"--extra-ms[= ](\d+)", joined)  # e.g. time spent copying 
 if extra_ms:
     time.sleep(int(extra_ms.group(1)) / 1000)
 jitter_ms = re.search(r"--jitter-ms[= ](\d+)", joined)  # noisy timings (adaptive repetitions)
-if jitter_ms:
-    import random
-    time.sleep(random.random() * int(jitter_ms.group(1)) / 1000)
+if jitter_ms:  # alternately none and all of it, per runner process: always noisy, never by chance steady
+    import tempfile
+    counter = Path(tempfile.gettempdir()) / f"fake-tornado-jitter-{os.getppid()}"
+    try:
+        launch = int(counter.read_text(encoding="utf-8") or 0)
+    except (OSError, ValueError):
+        launch = 0
+    counter.write_text(str(launch + 1), encoding="utf-8")
+    time.sleep((launch % 2) * int(jitter_ms.group(1)) / 1000)
 size_match = re.search(r"--size[= ](\d+)", joined)
 size = int(size_match.group(1)) if size_match else 0
 # Gaps of 80+ ms between the cases the tests compare, so slow CI runners' start-up noise does not matter.

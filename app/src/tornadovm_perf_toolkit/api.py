@@ -84,10 +84,12 @@ def safe(method):
     return wrapper
 
 
-def _checked_java_home(data: dict) -> dict:
+def _checked_java_home(data: dict, saved: str = "") -> dict:
     """The JDK home of the settings, as the JDK folder (with bin/java); a folder that is no JDK is refused,
-    since TornadoVM would then pick a Java of its own. Empty: use JAVA_HOME / the java on PATH."""
-    if not str(data.get("java_home") or "").strip():
+    since TornadoVM would then pick a Java of its own. Empty: use JAVA_HOME / the java on PATH. Only a
+    changed value is checked: a saved one that stopped being a JDK must not block saving other settings
+    (the system view says the JDK is missing)."""
+    if not str(data.get("java_home") or "").strip() or str(data["java_home"]).strip() == (saved or "").strip():
         return {}
     given = os.path.expanduser(str(data["java_home"]).strip())
     home = jdk_home(given)
@@ -138,7 +140,7 @@ class Api:
     def save_settings(self, data: dict) -> dict:
         old_root, old_dir = self._settings.sessions_path, self._settings.sessions_dir
         running = list(self._runner.handles)
-        data = {**data, **_checked_java_home(data)}
+        data = {**data, **_checked_java_home(data, self._settings.java_home)}
         self._settings.update(data)
         if self._settings.sessions_path != old_root and running:
             self._settings.update({"sessions_dir": old_dir})

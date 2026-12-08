@@ -162,6 +162,30 @@ class _FileLock:
             pass
         return True
 
+    def probe(self) -> dict | None:
+        """Is someone measuring? Without waiting, keeping the lock or writing who holds it: None when
+        free, else the holder ({} when it does not say). A lock file this user cannot open (another
+        user's) is judged by its holder file, which a holder removes when it releases the lock."""
+        thread_lock = _thread_lock(self.path)
+        if not thread_lock.acquire(blocking=False):
+            return self.holder()  # a thread of this process holds it
+        try:
+            try:
+                fh = open(self.path, "r+b")
+            except FileNotFoundError:
+                return None
+            except OSError:
+                return self.holder() or None
+            try:
+                if _try_lock(fh):
+                    _unlock(fh)
+                    return None
+                return self.holder()
+            finally:
+                fh.close()
+        finally:
+            thread_lock.release()
+
     def release(self) -> None:
         if self._fh is None:
             return
@@ -223,11 +247,10 @@ class MeasureLock:
             if path.resolve() in self._own:
                 continue
             device = path.stem.split("-measure-", 1)[-1] if "-measure-" in path.stem else path.stem.split("-", 1)[-1]
-            part = _FileLock(path, path.with_name(path.name + ".json"))
-            if part.acquire("", wait=False):
-                part.release()
+            holder = _FileLock(path, path.with_name(path.name + ".json")).probe()
+            if holder is None:
                 continue
-            session = part.holder().get("session") or "?"
+            session = holder.get("session") or "?"
             if session != session_id:
                 found.setdefault(session, {"device": device, "session": session})
         return sorted(found.values(), key=lambda o: (o["device"], o["session"]))
@@ -263,11 +286,13 @@ class MeasureLock:
         self._held = []
 
     def busy(self) -> dict | None:
-        """Who is measuring now ({} when unknown), or None when nobody is."""
-        if self.acquire("", wait=False):
-            self.release()
-            return None
-        return self.holder()
+        """Who is measuring now ({} when unknown), or None when nobody is. Only looks: it neither keeps
+        the locks nor writes who holds them, so it never makes a measurement wait or look busy."""
+        for part in self._parts:
+            holder = part.probe()
+            if holder is not None:
+                return holder or self.holder()
+        return None
 
 
 def machine_load() -> dict | None:

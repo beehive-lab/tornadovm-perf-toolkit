@@ -120,6 +120,44 @@ public final class MeasureLock {
             }
         }
 
+        /**
+         * Is someone measuring? Without waiting, keeping the lock or writing who holds it: null when free, else the holder (an
+         * empty object when it does not say). A lock file this user cannot open (another user's) is judged by its holder file,
+         * which a holder removes when it releases the lock.
+         */
+        ObjectNode probe() {
+            Semaphore tl = THREAD_LOCKS.computeIfAbsent(path.toAbsolutePath().normalize().toString(), k -> new Semaphore(1));
+            if (!tl.tryAcquire()) return holder(); // a thread of this process holds it
+            try {
+                FileChannel ch;
+                try {
+                    ch = FileChannel.open(path, StandardOpenOption.WRITE, StandardOpenOption.READ);
+                } catch (java.nio.file.NoSuchFileException e) {
+                    return null;
+                } catch (IOException | RuntimeException e) {
+                    ObjectNode h = holder();
+                    return h.isEmpty() ? null : h;
+                }
+                try (ch) {
+                    FileLock fl;
+                    try {
+                        fl = ch.tryLock();
+                    } catch (OverlappingFileLockException e) {
+                        fl = null;
+                    }
+                    if (fl != null) {
+                        fl.release();
+                        return null;
+                    }
+                    return holder();
+                }
+            } catch (IOException e) {
+                return holder();
+            } finally {
+                tl.release();
+            }
+        }
+
         boolean acquire(String sessionId, boolean wait, Consumer<ObjectNode> onWait, BooleanSupplier cancelled) {
             try {
                 Files.createDirectories(path.getParent());
@@ -274,12 +312,9 @@ public final class MeasureLock {
             String n = path.getFileName().toString();
             String stemName = n.substring(0, n.lastIndexOf('.') > 0 ? n.lastIndexOf('.') : n.length());
             String dev = stemName.contains("-measure-") ? stemName.substring(stemName.indexOf("-measure-") + 9) : stemName.substring(stemName.indexOf('-') + 1);
-            Part part = new Part(path, path.resolveSibling(n + ".json"), false);
-            if (part.acquire("", false, null, () -> true)) {
-                part.release();
-                continue;
-            }
-            String session = part.holder().path("session").asText("");
+            ObjectNode holder = new Part(path, path.resolveSibling(n + ".json"), false).probe();
+            if (holder == null) continue;
+            String session = holder.path("session").asText("");
             if (session.isEmpty()) session = "?";
             if (!session.equals(sessionId) && !found.containsKey(session)) {
                 ObjectNode o = Json.object();
@@ -329,13 +364,16 @@ public final class MeasureLock {
         held.clear();
     }
 
-    /** Who is measuring now (an empty object when unknown), or null when nobody is. */
+    /**
+     * Who is measuring now (an empty object when unknown), or null when nobody is. Only looks: it neither keeps the locks nor
+     * writes who holds them, so it never makes a measurement wait or look busy.
+     */
     public ObjectNode busy() {
-        if (acquire("", false, null, () -> true)) {
-            release();
-            return null;
+        for (Part p : parts) {
+            ObjectNode h = p.probe();
+            if (h != null) return h.isEmpty() ? holder() : h;
         }
-        return holder();
+        return null;
     }
 
     static String host() {

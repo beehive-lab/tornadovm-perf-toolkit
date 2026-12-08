@@ -174,6 +174,20 @@ class MeasureLockTest {
             }
             assertTrue(a.others("s1").isEmpty());
 
+            // looking neither takes a lock nor writes who holds it
+            MeasureLock mine = new MeasureLock(tmp, "cuda:0:0"), free = new MeasureLock(tmp, "cuda:0:1");
+            assertTrue(mine.acquire("s1", false, null, () -> true));
+            try {
+                Path freeInfo = tmp.resolve(".measure-cuda-0-1.lock.json"), mineInfo = tmp.resolve(".measure-cuda-0-0.lock.json");
+                assertNull(free.busy());
+                assertFalse(Files.exists(freeInfo));
+                String before = Files.readString(mineInfo);
+                assertEquals("[{\"device\":\"cuda-0-0\",\"session\":\"s1\"}]", free.others("s2").toString());
+                assertEquals(before, Files.readString(mineInfo));
+            } finally {
+                mine.release();
+            }
+
             // a recording of an app may run on any device: it waits for a profile on one, and keeps profiles off all
             MeasureLock gpu = new MeasureLock(tmp, "cuda:0:0");
             assertTrue(gpu.acquire("profile", false, null, () -> true));
