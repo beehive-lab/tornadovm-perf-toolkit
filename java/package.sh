@@ -7,6 +7,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=0.1.0
+# .deb/.rpm release: commit count + commit (e.g. 0.1.0-412.git0c5a0f7), so a newer build installs as an
+# upgrade (the count orders builds, the commit names them); RELEASE=... overrides it, 1 without git
+if [ -z "${RELEASE:-}" ]; then
+  RELEASE=1
+  if COUNT=$(git rev-list --count HEAD 2>/dev/null) && SHA=$(git rev-parse --short=7 HEAD 2>/dev/null); then
+    RELEASE="$COUNT.git$SHA"
+  fi
+fi
 MODULES=java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.sql,java.xml,jdk.jsobject,jdk.unsupported,jdk.xml.dom,jdk.zipfs,jdk.crypto.ec,jdk.localedata,jdk.charsets
 NAME="TornadoVM Performance Toolkit"
 mvn -q -B package -DskipTests
@@ -33,7 +41,7 @@ ARGS=(--type "$JP_TYPE" --name "$NAME" --app-version "$JP_VERSION" --vendor "Bee
       # only the Java modules the app needs (JavaFX runs from the classpath)
       --add-modules "$MODULES" --jlink-options "--strip-debug --no-header-files --no-man-pages --strip-native-commands")
 [ -f "$ICON" ] && ARGS+=(--icon "$ICON")
-[ "$OS" = linux ] && [ "$TYPE" != app-image ] && ARGS+=(--linux-shortcut --linux-menu-group Development)
+[ "$OS" = linux ] && [ "$TYPE" != app-image ] && ARGS+=(--linux-shortcut --linux-menu-group Development --linux-app-release "$RELEASE")
 # deb: our control file and scripts (portable dependencies, tornado-perf on the PATH, works without a desktop)
 [ "$TYPE" = deb ] && ARGS+=(--resource-dir jpackage/linux)
 rm -rf target/dist

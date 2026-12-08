@@ -38,6 +38,8 @@ for name in tornadovm_pulse tornadoviz tornado_perf_core tornadovm_perf_toolkit;
   OWN+=( "${whl[0]}" )
 done
 "$PREFIX/venv/bin/pip" install --quiet "${OWN[@]}"
+# a rebuild keeps the version number: replace the toolkit's own packages even when pip thinks they are current
+"$PREFIX/venv/bin/pip" install --quiet --force-reinstall --no-deps "${OWN[@]}"
 
 mkdir -p "$BIN"
 for exe in tornadovm-perf-toolkit tornado-perf tornadovm-pulse tornadoviz; do

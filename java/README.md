@@ -68,7 +68,11 @@ The Linux app image is about 175 MB, most of it JavaFX's WebKit. It has two laun
 `tornado-perf` (the command line; in `bin/` on Linux, `Contents/MacOS/` on macOS, next to the app's
 `.exe` on Windows, where it is a console program).
 
-The `.deb` (`sudo apt install ./tornadovm-performance-toolkit_0.1.0_amd64.deb`) installs into
+Each `.deb`/`.rpm` gets the release `<commit count>.git<commit>` (`0.1.0-412.git0c5a0f7`), so a newer build
+installs as an upgrade; set `RELEASE=` to choose one. The count comes from the clone: build from a full clone
+(a shallow one counts fewer commits, and its package would be older to apt).
+
+The `.deb` (`sudo apt install ./tornadovm-performance-toolkit_0.1.0-*_amd64.deb`) installs into
 `/opt/tornadovm-performance-toolkit`, puts `tornado-perf` on the PATH (`/usr/bin`, through
 `update-alternatives`) and the app in the desktop menu (Development). It also installs on servers without
 a desktop. Its dependencies name both the Ubuntu 24.04 packages and the older ones (Ubuntu 22.04, Debian 12),
