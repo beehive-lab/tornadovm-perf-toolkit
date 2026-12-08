@@ -10,6 +10,7 @@ merges everything into a single launch (at most one wrapping tool).
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -585,8 +586,20 @@ def _output_hint(log: Path, lines: int = 4) -> str:
     tail = [x.rstrip() for x in text.splitlines() if x.strip() and not x.startswith("[tornado-perf]")][-lines:]
     if not tail:
         return " The application printed nothing."
-    hint = next((h for key, h in _HINTS if key in text), "")
+    hint = _class_version_hint(text) or next((h for key, h in _HINTS if key in text), "")
     return (f" {hint}" if hint else "") + " Last output:\n" + "\n".join(tail)
+
+
+def _class_version_hint(text: str) -> str:
+    """UnsupportedClassVersionError says which class file versions it got and accepts (Java N = N + 44)."""
+    got = re.search(r"class file version (\d+)\.\d+", text)
+    can = re.search(r"only recognizes class file versions up to (\d+)\.\d+", text)
+    if not (got and can):
+        return ""
+    built, runs = int(got.group(1)) - 44, int(can.group(1)) - 44
+    return (f"The classes were compiled for Java {built}, but Java {runs} runs them (the JDK of TornadoVM or of "
+            f"Settings). Compile them for it with `javac --release {runs}`, or run the .java file itself so the "
+            f"toolkit compiles it for the right Java.")
 
 
 def _spaceless(folder: Path) -> tuple[Path, Path | None]:

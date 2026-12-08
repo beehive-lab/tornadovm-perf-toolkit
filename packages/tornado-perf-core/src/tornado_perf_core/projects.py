@@ -213,13 +213,13 @@ class ProjectStore:
         return project
 
     def get(self, project_id: str) -> Project:
-        return Project.from_dict(json.loads(self._path(project_id).read_text(encoding="utf-8")))
+        return upgrade(Project.from_dict(json.loads(self._path(project_id).read_text(encoding="utf-8"))))
 
     def list(self) -> list[Project]:
         projects = []
         for f in self.root.glob("*.json"):
             try:
-                projects.append(Project.from_dict(json.loads(f.read_text(encoding="utf-8"))))
+                projects.append(upgrade(Project.from_dict(json.loads(f.read_text(encoding="utf-8")))))
             except (OSError, json.JSONDecodeError, TypeError):
                 continue
         return sorted(projects, key=lambda p: p.created, reverse=True)
@@ -256,3 +256,15 @@ def previous_run(sessions: SessionStore, session: Session) -> Session | None:
                 and s.created <= session.created and s.target.get("key") == session.target.get("key")):
             return s
     return None
+
+
+def upgrade(project: Project) -> Project:
+    """Projects saved by older versions. The MatMul example used to be compiled once, when it was
+    created, with the Settings JDK (e.g. 27) and no --release: TornadoVM's JDK (e.g. 25) could not
+    load the classes. It now runs MatMul.java itself, compiled for the Java that runs it."""
+    cfg = project.config or {}
+    src = Path(project.folder) / "MatMul.java" if project.folder else None
+    if (cfg.get("mode", "classpath") == "classpath" and cfg.get("main_class") == "MatMul" and src and src.is_file()
+            and Path(cfg.get("classpath") or "") == Path(project.folder) / "classes"):
+        project.config = {**cfg, "mode": "file", "java_file": str(src), "classpath": "", "main_class": ""}
+    return project
