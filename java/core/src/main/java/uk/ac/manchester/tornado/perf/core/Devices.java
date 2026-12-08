@@ -40,11 +40,14 @@ public final class Devices {
         return "gpu";
     }
 
+    private static final Pattern HIP = Pattern.compile("(?<![a-z])hip");
+
     public static String normalizeBackend(String text) {
         String low = text.toLowerCase(Locale.ROOT).replace("-", "").replace(" ", "");
         if (low.contains("spirv")) return "spirv";
         if (low.contains("ptx")) return "ptx";
         if (low.contains("cuda")) return "cuda";  // TornadoVM's CUDA backend (Driver: CUDADriver)
+        if (HIP.matcher(text.toLowerCase(Locale.ROOT)).find()) return "hip"; // TornadoVM's HIP backend (Driver: HIPDriver; not "chip")
         if (low.contains("opencl")) return "opencl";
         if (low.contains("metal")) return "metal";
         return low.isEmpty() ? "unknown" : low;

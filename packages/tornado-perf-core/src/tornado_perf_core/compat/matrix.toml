@@ -6,7 +6,7 @@
 # Filters (omit a filter or use "*" to match anything):
 #   tool          tool id (see tool_probe.py / BUILTIN)
 #   os            linux | windows | macos
-#   backends      opencl | ptx | cuda | spirv | metal | java (java = plain-JVM baseline)
+#   backends      opencl | ptx | cuda | hip | spirv | metal | java (java = plain-JVM baseline)
 #   vendors       device vendor: nvidia | intel | amd | apple | arm | other
 #   device_types  gpu | cpu | fpga | accelerator | jvm
 #   host_vendors  vendor of the host CPU (for host-side profiling of GPU or baseline runs)
@@ -53,7 +53,7 @@ verified = true
 [[rule]]
 tool = "tornado-kernels"
 status = "supported"
-captures = "The OpenCL C / PTX / SPIR-V code TornadoVM generates for each task (--printKernel)."
+captures = "The OpenCL C / PTX / CUDA C / HIP C / SPIR-V / Metal code TornadoVM generates for each task (--printKernel)."
 verified = false
 
 # --- JVM-level tools -------------------------------------------------------------------------
@@ -172,9 +172,26 @@ verified = false
 
 [[rule]]
 tool = "rgp"
+backends = ["hip"]
+status = "unsupported"
+reason = "Not checked with TornadoVM's HIP backend yet: Radeon GPU Profiler captures through the Radeon Developer Panel; use rocprofv3 for HIP kernels."
+verified = false
+
+[[rule]]
+tool = "rgp"
 status = "unsupported"
 reason = "Radeon GPU Profiler only profiles AMD Radeon GPUs."
 verified = true
+
+[[rule]]
+tool = "rocprofv3"
+backends = ["hip"]
+vendors = ["amd"]
+device_types = ["gpu"]
+os = ["linux"]
+status = "supported"
+captures = "Kernel dispatch trace and per-kernel statistics of TornadoVM's HIP kernels (HIP is ROCm's own runtime)."
+verified = false
 
 [[rule]]
 tool = "rocprofv3"

@@ -24,7 +24,7 @@ class TornadoInstall:
     sdk: str = ""
     launcher: list[str] = field(default_factory=list)  # command prefix to start TornadoVM
     version: str = ""
-    backends: list[str] = field(default_factory=list)  # normalized: opencl, ptx, spirv, metal
+    backends: list[str] = field(default_factory=list)  # normalized: opencl, ptx, cuda, hip, spirv, metal
     targets: list[Target] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     raw_devices: str = ""
@@ -177,10 +177,12 @@ def parse_version(output: str) -> str:
 def launcher_env(base: dict, sdk: str = "", java_home: str = "") -> dict:
     """The environment for the ``tornado`` launcher: the SDK, and the JDK the toolkit uses (it reports
     that one), first on PATH and as JAVA_HOME. Otherwise the launcher starts the shell's Java, which may
-    be another version (e.g. a project folder that switches to JDK 21 for a JDK 22+ TornadoVM)."""
+    be another version (e.g. a project folder that switches to JDK 21 for a JDK 22+ TornadoVM).
+    The SDK goes in TORNADO_SDK and TORNADOVM_HOME (the 8.x launcher reads the latter), replacing the
+    shell's: with TORNADOVM_HOME pointing at another install, choosing a HIP SDK ran the CUDA one."""
     env = dict(base)
     if sdk:
-        env.setdefault("TORNADO_SDK", sdk)
+        env["TORNADO_SDK"] = env["TORNADOVM_HOME"] = sdk
     if java_home and (Path(java_home) / "bin").is_dir():
         env["JAVA_HOME"] = java_home
         env["PATH"] = os.pathsep.join([str(Path(java_home) / "bin"), *[p for p in [env.get("PATH", "")] if p]])

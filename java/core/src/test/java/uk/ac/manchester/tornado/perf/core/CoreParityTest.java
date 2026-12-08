@@ -29,7 +29,7 @@ class CoreParityTest {
     @Test
     void devicesAreParsedTheSameWay() throws Exception {
         JsonNode exp = expected("devices.json");
-        for (String file : List.of("devices_mixed", "devices_pocl", "devices_cuda_rog")) {
+        for (String file : List.of("devices_mixed", "devices_pocl", "devices_cuda_rog", "devices_hip_rog")) {
             List<Target> targets = parse(file);
             assertEquals(exp.get(file).size(), targets.size(), file);
             for (int i = 0; i < targets.size(); i++) assertEquals(exp.get(file).get(i), targets.get(i).toJson(), file + " #" + i);
@@ -57,5 +57,21 @@ class CoreParityTest {
         List<Target> t = Devices.parseDevices("Driver: Metal\n  Tornado device=0:0  (DEFAULT)\n\t\u001b[32mMETAL\u001b[0m --  [Apple] -- Apple M4 Pro\n");
         assertEquals("metal:0:0", t.get(0).key());
         assertEquals("apple", t.get(0).vendor);
+    }
+
+    @Test
+    void theHipBackendIsItsOwn() {
+        assertEquals("hip", Devices.normalizeBackend("HIPDriver"));
+        assertEquals("opencl", Devices.normalizeBackend("Chip OpenCL")); // "chip" is not HIP
+    }
+
+    @Test
+    void theLauncherGetsTheChosenSdkEvenWithAnotherTornadovmHome() {
+        // the 8.x launcher reads TORNADOVM_HOME: the shell's (another install) must not win over the SDK the toolkit found
+        java.util.Map<String, String> shell = java.util.Map.of("TORNADOVM_HOME", "/sdk/8.1-cuda", "TORNADO_SDK", "/sdk/8.1-cuda", "PATH", "/usr/bin");
+        java.util.Map<String, String> env = Probes.launcherEnv(shell, "/sdk/8.2-hip", "");
+        assertEquals("/sdk/8.2-hip", env.get("TORNADOVM_HOME"));
+        assertEquals("/sdk/8.2-hip", env.get("TORNADO_SDK"));
+        assertEquals("/sdk/8.1-cuda", Probes.launcherEnv(shell, "", "").get("TORNADOVM_HOME")); // no SDK chosen: the shell's stays
     }
 }
