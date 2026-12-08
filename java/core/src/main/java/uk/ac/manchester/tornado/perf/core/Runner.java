@@ -170,7 +170,23 @@ public final class Runner {
         }
         if (!lock.device.isEmpty()) environment(s).put("lock", "device");
         noteConcurrent(s, lock);
+        noteGpu(s, "before");
         return lock;
+    }
+
+    /**
+     * NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before and after the launches, and how
+     * long it was throttled in between (see GpuState).
+     */
+    static void noteGpu(Session s, String when) {
+        if (!GpuState.isNvidia(s.target())) return;
+        ObjectNode env = environment(s);
+        if (when.equals("after") && !env.has("gpu")) return;
+        com.fasterxml.jackson.databind.node.ArrayNode state = GpuState.nvidiaState();
+        if (state == null || state.isEmpty()) return;
+        ObjectNode gpu = env.has("gpu") && env.get("gpu").isObject() ? (ObjectNode) env.get("gpu") : env.putObject("gpu");
+        gpu.set(when, state);
+        if (when.equals("after")) gpu.set("throttled_s", GpuState.throttled(gpu.path("before"), state));
     }
 
     static ObjectNode environment(Session s) {
@@ -646,6 +662,7 @@ public final class Runner {
             s.status(Session.FAILED).message(e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
             noteConcurrent(s, lock);
+            noteGpu(s, "after");
             lock.release();
             if (alias[1] != null) {
                 try {  // the link and its temporary folder only; the session itself stays

@@ -199,6 +199,22 @@ def diff(before: Session, after: Session) -> dict:
                    f"{', '.join(tools_after) or 'none'}): profilers add their own overhead, so compare runs made with "
                    "the same goal.")
         result["summary"] = summary
+    # NVIDIA GPUs held back by power or temperature during a side (env.gpu_state): kernel times then
+    # depend on the GPU's state as much as on the program
+    from .env.gpu_state import THROTTLE_NAMES, THROTTLED_S
+    held = {}
+    for side, s in (("before", before), ("after", after)):
+        reasons = {r: v for r, v in (((s.environment or {}).get("gpu") or {}).get("throttled_s") or {}).items()
+                   if v >= THROTTLED_S}
+        if reasons:
+            held[side] = reasons
+    if held:
+        result["gpu_throttled_s"] = held
+        sides = "; ".join(f"{side}: " + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s" for r, v in sorted(reasons.items()))
+                          for side, reasons in held.items())
+        summary = (f"{summary} The GPU was held back during the runs ({sides}): its clock follows its power and "
+                   "temperature limits, so compare runs made in the same state (on mains power, cool).")
+        result["summary"] = summary
     # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
     concurrent = {side: s.environment.get("concurrent") for side, s in (("before", before), ("after", after))
                   if (s.environment or {}).get("concurrent")}

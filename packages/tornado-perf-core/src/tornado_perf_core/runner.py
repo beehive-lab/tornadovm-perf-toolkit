@@ -368,7 +368,23 @@ class Runner:
         if lock.device:
             session.environment = {**session.environment, "lock": "device"}
         self.note_concurrent(session, lock)
+        self.note_gpu(session, "before")
         return lock
+
+    @staticmethod
+    def note_gpu(session: Session, when: str) -> None:
+        """NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before
+        and after the launches, and how long it was throttled in between (see env.gpu_state)."""
+        from .env.gpu_state import is_nvidia, nvidia_state, throttled
+        if not is_nvidia(session.target or {}) or (when == "after" and "gpu" not in session.environment):
+            return
+        state = nvidia_state()
+        if not state:
+            return
+        gpu = {**session.environment.get("gpu", {}), when: state}
+        if when == "after":
+            gpu["throttled_s"] = throttled(gpu.get("before", []), state)
+        session.environment = {**session.environment, "gpu": gpu}
 
     @staticmethod
     def note_concurrent(session: Session, lock) -> None:
@@ -473,6 +489,7 @@ class Runner:
             session.status, session.message = FAILED, str(exc)
         finally:
             self.note_concurrent(session, lock)
+            self.note_gpu(session, "after")
             lock.release()
             if alias:
                 try:  # the link and its temporary folder only; the session itself stays

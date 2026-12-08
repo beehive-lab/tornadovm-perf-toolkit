@@ -246,4 +246,39 @@ class RunnerTest {
         Path calls = runner.store.path(s.id()).resolve("pass-2/nsys-stats-calls.log");
         assertEquals(List.of("--force-export=true cuda_gpu_kern_sum cuda_gpu_mem_time_sum"), Files.readAllLines(calls)); // one export
     }
+
+    @Test
+    void theNvidiaGpuStateIsParsedFromNvidiaSmi() throws Exception {
+        JsonNode gpu = GpuState.parse(Files.readString(DATA.resolve("nvidia_smi_q.txt"))).get(0);
+        assertEquals("NVIDIA GeForce RTX 5080 Laptop GPU", gpu.get("name").asText());
+        assertEquals("P4", gpu.get("pstate").asText());
+        assertEquals(1492.0, gpu.get("sm_clock_mhz").asDouble());
+        assertEquals(3090.0, gpu.get("sm_clock_max_mhz").asDouble());
+        assertEquals(21.63, gpu.get("power_w").asDouble());
+        assertEquals(80.0, gpu.get("power_limit_w").asDouble());
+        assertEquals(71.0, gpu.get("temperature_c").asDouble());
+        assertEquals(7261.02, gpu.at("/throttle_counters_s/sw_thermal").asDouble());
+        assertEquals("[\"SW Thermal Slowdown\"]", gpu.get("active_reasons").toString());
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aRunRecordsTheGpuStateAndHowLongItWasHeldBack() throws Exception {
+        System.setProperty("tornado.perf.nvidiaSmi", DATA.resolve("fake_nvidia_smi.py").toString());
+        try {
+            Session hot = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            JsonNode gpu = hot.json().at("/environment/gpu");
+            assertEquals(1492.0, gpu.at("/before/0/sm_clock_mhz").asDouble(), hot.json().toString());
+            assertEquals("{\"sw_thermal\":2.0}", gpu.get("throttled_s").toString());
+            Session onCpu = runner.start(env, app(), env.target("opencl:1:1"), List.of("tornado-profiler"), true);
+            assertTrue(!onCpu.json().path("environment").has("gpu")); // not an NVIDIA device
+            Session cool = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            ((com.fasterxml.jackson.databind.node.ObjectNode) cool.json().at("/environment/gpu")).putObject("throttled_s");
+            JsonNode d = Comparison.diff(cool, hot);
+            assertEquals("{\"after\":{\"sw_thermal\":2.0}}", d.get("gpu_throttled_s").toString());
+            assertTrue(d.get("summary").asText().contains("The GPU was held back during the runs (after: thermal slowdown 2.0 s)"));
+        } finally {
+            System.clearProperty("tornado.perf.nvidiaSmi");
+        }
+    }
 }
