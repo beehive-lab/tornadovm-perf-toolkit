@@ -136,6 +136,9 @@ def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
     found, session = _findings(env, store, ["--naive-kernel"])
     f = found["kernel-bound"]
     assert f.severity == "medium" and f.impact_share >= 0.8 and "KernelContext" in f.snippet
+    # no generated kernel in this run (goal quick): the advice covers a kernel with and without local memory
+    assert "not recorded in this run" in f.explanation and f.evidence["generated kernel"] == "not recorded"
+    assert f.fix.startswith("If the kernel does not use local memory yet") and "If it already does" in f.fix
     assert "transfers-dominate" not in found and "problem-too-small" not in found
     plain, _ = _findings(env, store, [])
     assert "kernel-bound" not in plain  # the kernel is a small part there
@@ -148,6 +151,8 @@ def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
     assert "already uses local memory" in tiled["kernel-bound"].explanation
     assert "outputs per thread" in tiled["kernel-bound"].fix and "s00" in tiled["kernel-bound"].snippet
     assert "matrix units where TornadoVM exposes them" in tiled["kernel-bound"].fix
+    recorded = naive["kernel-bound"]  # the generated kernel shows no local memory: tiling, no guessing
+    assert recorded.fix.startswith("Reuse data from local") and "generated kernel" not in recorded.evidence
     simd, s = _findings(env, store, ["--naive-kernel", "--local-memory", "--matrix-units"], tools=tools)
     f = simd["kernel-bound"]
     assert s.summaries["tornado-kernels"]["matrix_units"] and f.evidence["matrix units"]

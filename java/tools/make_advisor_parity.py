@@ -49,6 +49,7 @@ def main() -> None:
         run("fp64", ["--fp64"], "opencl:1:2", tools)
         run("bailout", ["--bailout"], "spirv:0:0", ["tornado-profiler"])
         run("naive", ["--naive-kernel"], "ptx:2:0", tools)
+        run("unrecorded", ["--naive-kernel"], "ptx:2:0", ["tornado-profiler"])  # no generated kernel
         run("tiled", ["--naive-kernel", "--local-memory"], "ptx:2:0", tools)
         run("simd", ["--naive-kernel", "--local-memory", "--matrix-units"], "ptx:2:0", tools)
         cfg = RunConfig(name="cmp", classpath=tmp, main_class="demo.Main", app_args=["512"], device_tasks=["compute.mxm"],

@@ -143,7 +143,9 @@
         "fp64_lines": 0
       },
       "fp64": false,
-      "fp64_examples": []
+      "fp64_examples": [],
+      "local_memory": false,
+      "matrix_units": false
     },
     "nsight-systems": {
       "kernels": [
