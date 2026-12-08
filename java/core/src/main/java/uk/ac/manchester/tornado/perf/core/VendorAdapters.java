@@ -228,7 +228,9 @@ public final class VendorAdapters {
 
         public List<String> wrap(Adapters.Context ctx, List<String> command) {
             String trace = ctx.target().backend.equals("ptx") || ctx.target().backend.equals("cuda") ? "cuda,nvtx,osrt" : "osrt";
-            return concat(List.of(toolPath(ctx, id(), "nsys"), "profile", "--force-overwrite=true", "-t", ctx.opt(id(), "trace", trace),
+            // --wait=primary: stop when the JVM exits. The default (all) also waits for every process it started; a helper the JVM
+            // or the GPU runtime leaves behind then keeps nsys waiting forever.
+            return concat(List.of(toolPath(ctx, id(), "nsys"), "profile", "--force-overwrite=true", "--wait=primary", "-t", ctx.opt(id(), "trace", trace),
                     "-o", ctx.runDir().resolve("nsys").toString()), command);
         }
 

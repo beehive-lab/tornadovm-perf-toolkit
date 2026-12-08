@@ -107,6 +107,7 @@ def test_nsight_wrapping_and_correlation(env, store):
                                   wait=True)
     assert session.status == COMPLETED, session.message
     assert len(session.passes) == 2 and session.passes[1]["command"][1] == "profile"
+    assert "--wait=primary" in session.passes[1]["command"]  # stop with the JVM, not with every child it left
     kernels = session.summaries["nsight-systems"]["kernels"]
     assert {k: kernels[0][k] for k in ("name", "time_ns", "calls")} == \
         {"name": "matrixMultiplication", "time_ns": 2_400_000.0, "calls": 5}
