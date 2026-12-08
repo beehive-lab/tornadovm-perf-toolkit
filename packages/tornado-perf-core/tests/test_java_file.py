@@ -213,3 +213,39 @@ def test_compiled_for_the_older_of_the_launcher_and_the_jdk(source, env, monkeyp
     prepare_java_file(RunConfig(mode="file", java_file=str(source), launcher="tornado"), env)
     compile_cmd = next(c for c in calls if "-d" in c)
     assert compile_cmd[1:3] == ["--release", str(real_major - 1)]
+
+
+def test_old_example_projects_run_the_java_file(tmp_path):
+    """The MatMul example used to be compiled once, when created, with the Settings JDK: after
+    switching JDKs the old classes stayed. Saved projects now run MatMul.java itself."""
+    import json as _json
+    from tornado_perf_core.projects import ProjectStore
+    folder = tmp_path / "examples" / "matmul"
+    (folder / "classes").mkdir(parents=True)
+    (folder / "MatMul.java").write_text("public class MatMul {}")
+    store = ProjectStore(tmp_path / "projects")
+    (tmp_path / "projects").mkdir(exist_ok=True)
+    (tmp_path / "projects" / "matmul-example-abc123.json").write_text(_json.dumps({
+        "id": "matmul-example-abc123", "name": "MatMul example", "source": "manual", "folder": str(folder),
+        "config": {"mode": "classpath", "classpath": str(folder / "classes"), "main_class": "MatMul"}}))
+    project = store.get("matmul-example-abc123")
+    assert project.config["mode"] == "file" and project.config["java_file"] == str(folder / "MatMul.java")
+    assert store.list()[0].config["mode"] == "file"
+
+
+def test_hint_names_the_two_javas():
+    from tornado_perf_core.runner import _class_version_hint
+    text = ("java.lang.UnsupportedClassVersionError: MatMul has been compiled by a more recent version of the Java "
+            "Runtime (class file version 71.0), this version of the Java Runtime only recognizes class file "
+            "versions up to 69.0")
+    hint = _class_version_hint(text)
+    assert "Java 27" in hint and "Java 25" in hint and "--release 25" in hint
+
+
+def test_a_macos_jdk_bundle_folder_is_accepted(tmp_path):
+    from tornado_perf_core.env.jdk_probe import jdk_home
+    bundle = tmp_path / "25.0.2-tem"
+    (bundle / "Contents" / "Home" / "bin").mkdir(parents=True)
+    (bundle / "Contents" / "Home" / "bin" / "java").write_text("", encoding="utf-8")  # a JDK has bin/java
+    assert jdk_home(str(bundle)) == str(bundle / "Contents" / "Home")
+    assert jdk_home(str(bundle / "Contents" / "Home")) == str(bundle / "Contents" / "Home")
