@@ -104,19 +104,20 @@ public final class Adapters {
         }
     };
 
-    /** OpenCL C, PTX, SPIR-V and CUDA C (TornadoVM's CUDA backend). */
-    /** OpenCL C, PTX, SPIR-V, CUDA C and Metal Shading Language (kernel void ..., not the OpenCL __kernel). */
-    static final Pattern KERNEL_MARKERS = Pattern.compile("(?i)__kernel\\s+void|__global__\\s+void|\\.entry\\s+\\w+|OpEntryPoint|#pragma OPENCL|"
-            + "(?<!\\w)kernel\\s+void");
+    /** OpenCL C, PTX, SPIR-V, CUDA and HIP C ([extern "C"] __global__ [__launch_bounds__(...)] void) and Metal (kernel void). */
+    static final Pattern KERNEL_MARKERS = Pattern.compile("(?i)__kernel\\s+void|__global__\\s+(__launch_bounds__\\s*\\([^)]*\\)\\s+)?void|"
+            + "\\.entry\\s+\\w+|OpEntryPoint|#pragma OPENCL|(?<!\\w)kernel\\s+void");
     /**
-     * Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them: OpenCL C (__local float v0[256];),
-     * Metal (threadgroup float v0[256];), CUDA C, PTX and SPIR-V. Declarations only: every TornadoVM kernel has a local-memory
-     * pointer in its signature (__local / threadgroup uchar *_local_region), and Metal helpers take threadgroup pointers.
+     * Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them, for TornadoVM's backends: OpenCL C
+     * (__local float v0[256];), CUDA and HIP C (__shared__ float v0[256];), PTX (.shared .align 4 .b8 v0[1024];) and Metal
+     * (threadgroup float v0[256];). Array declarations only: every TornadoVM kernel carries a local-memory region (_local_region)
+     * in its signature or as a shared buffer, and Metal helpers take threadgroup pointers.
      */
-    static final Pattern LOCAL_MEMORY = Pattern.compile("\\b(__local|threadgroup)\\s+\\w+\\s+\\w+\\s*\\[|\\b__shared__\\b|\\.shared\\b|\\bWorkgroup\\b");
-    /** The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA wmma / mma, PTX, SPIR-V, Intel. */
+    static final Pattern LOCAL_MEMORY = Pattern.compile("\\b(__local|threadgroup|__shared__)\\s+(volatile\\s+)?\\w+\\s+(?!_local_region\\b)\\w+\\s*\\[|"
+            + "\\.shared\\s+(\\.align\\s+\\d+\\s+)?\\.\\w+\\s+(?!_local_region\\b)[\\w$%]+\\s*\\[");
+    /** The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA wmma / mma (C and PTX), HIP MFMA / WMMA. */
     static final Pattern MATRIX_UNITS = Pattern.compile("\\bsimdgroup_(float|half|bfloat)\\d+x\\d+\\b|\\bsimdgroup_multiply(_accumulate)?\\b|"
-            + "\\btc_simdgroup_\\w+\\s*\\(|\\bwmma[.:]|\\bmma\\.sync\\b|\\bmma_sync\\b|OpCooperativeMatrixMulAdd\\w*|\\bjoint_matrix\\w*|\\bdpas\\w*");
+            + "\\btc_simdgroup_\\w+\\s*\\(|\\bwmma[.:]|\\bmma\\.sync\\b|\\bmma_sync\\b|\\b__builtin_amdgcn_(mfma|wmma)\\w*|\\brocwmma::");
 
     /** Matrix operations in a kernel's body: from the first kernel declaration on (TornadoVM may put helpers using them before it). */
     static boolean usesMatrixUnits(String text) {

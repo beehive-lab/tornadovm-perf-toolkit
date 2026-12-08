@@ -207,5 +207,28 @@ class RunnerTest {
         assertTrue(Adapters.usesMatrixUnits(prelude + metal.replace("{\n", "{\n  simdgroup_float8x8 acc = tc_simdgroup_load(arg1, 0);\n")));
         assertTrue(Adapters.usesMatrixUnits("extern \"C\" __global__ void k(half *a) { wmma::mma_sync(c, a, b, c); }"));
         assertTrue(Adapters.usesMatrixUnits(".entry k() {\n  wmma.mma.sync.aligned.row.col.m16n16k16.f32.f16 {%f1}, {%r1}, {%r2}, {%f1};\n}"));
+        assertTrue(Adapters.usesMatrixUnits("extern \"C\" __global__ __launch_bounds__(256) void k(float *d) {\n"
+                + "  acc = __builtin_amdgcn_mfma_f32_32x32x8f16(a, b, acc, 0, 0, 0);\n}")); // HIP
+        // CUDA / HIP C and PTX: the local region is a shared buffer in every kernel; only other arrays count
+        for (String none : List.of("extern __shared__ char _local_region[];", ".shared .align 8 .b8 _local_region[];",
+                ".param .u64 .ptr .shared .align 8 kernel_param_1", "OpTypePointer Workgroup %uchar")) {
+            assertTrue(!Adapters.LOCAL_MEMORY.matcher(none).find(), none);
+        }
+        for (String some : List.of("__shared__ float ul_0[256];", "__shared__ volatile float ul_1[64];", ".shared .align 4 .b8 ul_0[1024];")) {
+            assertTrue(Adapters.LOCAL_MEMORY.matcher(some).find(), some);
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void tornadoJavaFlagsAreReadWithTheJdkTheToolkitReports() throws Exception {
+        Path jdk = Files.createDirectories(tmp.resolve("jdk-25/bin")).getParent();
+        Path java = Files.writeString(jdk.resolve("bin/java"), "#!/bin/sh\n");
+        assertTrue(java.toFile().setExecutable(true));
+        Path launcher = Files.writeString(tmp.resolve("flags-launcher.py"), // like TornadoVM's: prints the java it starts and its flags
+                "import os\nh = os.environ.get('JAVA_HOME', '')\nprint(h + '/bin/java -Dhome=' + h + ' --enable-preview')\n");
+        String python = Command.which("python3").map(Path::toString).orElse("");
+        assumeTrue(!python.isEmpty(), "needs Python");
+        assertEquals(List.of("-Dhome=" + jdk, "--enable-preview"), Launch.javaFlags(List.of(python, launcher.toString()), "", jdk.toString()));
     }
 }

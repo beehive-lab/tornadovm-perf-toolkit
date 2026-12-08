@@ -174,6 +174,23 @@ class MeasureLockTest {
             }
             assertTrue(a.others("s1").isEmpty());
 
+            // a recording of an app may run on any device: it waits for a profile on one, and keeps profiles off all
+            MeasureLock gpu = new MeasureLock(tmp, "cuda:0:0");
+            assertTrue(gpu.acquire("profile", false, null, () -> true));
+            try {
+                assertFalse(new MeasureLock(tmp, "", List.of("cuda:0:0", "cuda:0:1", "java")).acquire("recording", false, null, () -> true));
+            } finally {
+                gpu.release();
+            }
+            MeasureLock recording = new MeasureLock(tmp, "", List.of("cuda:0:0", "cuda:0:1", "java"));
+            assertTrue(recording.acquire("recording", false, null, () -> true));
+            try {
+                assertFalse(new MeasureLock(tmp, "cuda:0:1").acquire("profile", false, null, () -> true));
+                assertTrue(recording.others("recording").isEmpty()); // its own locks are not other devices
+            } finally {
+                recording.release();
+            }
+
             Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
             for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(RunnerTest.DATA.resolve(f), bin.resolve(f));
             Files.copy(RunnerTest.DATA.resolve("fake_tornado.py"), bin.resolve("tornado.py"));

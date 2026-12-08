@@ -220,7 +220,7 @@ class AgentApi:
             return {"dry_run": True, "app": recipe.id, "depth": depth, "argv": cfg["argv"], "sources": cfg["sources"],
                     "settings": cfg["app_values"], "time_limit_s": cfg["timeout_s"]}
         with self._lock:
-            self._check_busy([""])
+            self._check_busy(["", *(t.key for t in self.env.targets)])
             session = start_trace(self.runner, self.env, TraceConfig.from_dict(cfg))
             self.jobs[session.id] = {"total": 1, "started": time.time()}
             self._write_owner(session.id)
@@ -256,7 +256,7 @@ class AgentApi:
             raise AgentError("cannot-run", "JFR is not available here (it needs a JDK).")
         duration = min(float(a.get("duration_s", 30.0)), self.policy.max_run_seconds)
         with self._lock:
-            self._check_busy([""])
+            self._check_busy(["", *(t.key for t in self.env.targets)])
             session = run_attach(self.runner, self.env, pid, procs[pid].main, tools, duration, name=a.get("name") or "")
             self.jobs[session.id] = {"total": 1, "started": time.time()}
             self._write_owner(session.id)
@@ -401,7 +401,7 @@ class AgentApi:
         if a.get("changes") or a.get("build"):
             raise AgentError("invalid-argument", "An app recording is re-run as it was; record_app takes other settings.")
         with self._lock:
-            self._check_busy([""])
+            self._check_busy(["", *(t.key for t in self.env.targets)])
             timeout = min(float(old.config.get("timeout_s") or self.policy.max_run_seconds), self.policy.max_run_seconds)
             session = self.runner.rerun(self.env, old.id, {"timeout_s": timeout})
             self.jobs[session.id] = {"total": 1, "started": time.time(), "rerun_of": old.id}

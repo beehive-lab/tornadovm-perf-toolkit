@@ -99,22 +99,24 @@ def repeated_transfers(viz, top: int = 10) -> list[dict]:
     return sorted(repeated, key=lambda e: (-e["bytes"], -e["transfers"]))[:top]
 
 
-# OpenCL C, PTX, SPIR-V, CUDA C (TornadoVM's CUDA backend: extern "C" __global__ void ...) and
+# OpenCL C, PTX, SPIR-V, CUDA and HIP C (extern "C" __global__ [__launch_bounds__(...)] void ...) and
 # Metal Shading Language (kernel void ..., not the OpenCL __kernel)
-_KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+void|\.entry\s+\w+|OpEntryPoint|#pragma OPENCL|"
-                             r"(?<!\w)kernel\s+void", re.I)
+_KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+(__launch_bounds__\s*\([^)]*\)\s+)?void|\.entry\s+\w+|"
+                             r"OpEntryPoint|#pragma OPENCL|(?<!\w)kernel\s+void", re.I)
 # Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
 _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
-# Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them: OpenCL C
-# (__local float v0[256];), Metal (threadgroup float v0[256];), CUDA C, PTX and SPIR-V. Declarations
-# only: every TornadoVM kernel has a local-memory pointer in its signature (__local / threadgroup
-# uchar *_local_region), and Metal helpers take threadgroup pointers.
-_LOCAL_MEMORY = re.compile(r"\b(__local|threadgroup)\s+\w+\s+\w+\s*\[|\b__shared__\b|\.shared\b|\bWorkgroup\b")
+# Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them, for TornadoVM's
+# backends: OpenCL C (__local float v0[256];), CUDA and HIP C (__shared__ float v0[256];), PTX
+# (.shared .align 4 .b8 v0[1024];) and Metal (threadgroup float v0[256];). Array declarations only:
+# every TornadoVM kernel carries a local-memory region (_local_region) in its signature or as a shared
+# buffer, and Metal helpers take threadgroup pointers.
+_LOCAL_MEMORY = re.compile(r"\b(__local|threadgroup|__shared__)\s+(volatile\s+)?\w+\s+(?!_local_region\b)\w+\s*\[|"
+                           r"\.shared\s+(\.align\s+\d+\s+)?\.\w+\s+(?!_local_region\b)[\w$%]+\s*\[")
 # The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA
-# wmma / mma, PTX wmma / mma.sync, SPIR-V cooperative matrices, Intel joint_matrix / DPAS.
+# wmma / mma (C and PTX), HIP MFMA / WMMA (AMD).
 _MATRIX_UNITS = re.compile(r"\bsimdgroup_(float|half|bfloat)\d+x\d+\b|\bsimdgroup_multiply(_accumulate)?\b|"
                            r"\btc_simdgroup_\w+\s*\(|\bwmma[.:]|\bmma\.sync\b|\bmma_sync\b|"
-                           r"OpCooperativeMatrixMulAdd\w*|\bjoint_matrix\w*|\bdpas\w*")
+                           r"\b__builtin_amdgcn_(mfma|wmma)\w*|\brocwmma::")
 
 
 def uses_matrix_units(text: str) -> bool:

@@ -209,16 +209,38 @@ public final class MeasureLock {
         this(sessionsRoot, "");
     }
 
-    /** {@code device}: a target key; "" for recordings of apps and attaches (the "host" lock with per-device locks). */
+    /** {@code device}: a target key; "" for recordings of apps (the "host" lock with per-device locks). */
     public MeasureLock(Path sessionsRoot, String device) {
+        this(sessionsRoot, device, null);
+    }
+
+    /**
+     * With per-device locks, a recording of an app ({@code device} "") runs on whatever device the app picks: with
+     * {@code devices}, the machine's device keys, it takes the "host" lock and every device's, in a fixed order (runs that take
+     * one device never deadlock with it).
+     */
+    public MeasureLock(Path sessionsRoot, String device, List<String> devices) {
         this.root = sessionsRoot;
         this.device = lockScope().equals("device") ? deviceName(device) : "";
         Path base = machineLockPath();
         this.folder = this.device.isEmpty() ? sessionsRoot.resolve(LOCK_FILE) : withDevice(sessionsRoot.resolve(LOCK_FILE), this.device);
         this.machine = base == null || this.device.isEmpty() ? base : withDevice(base, this.device);
-        parts.add(new Part(folder, folder.resolveSibling(folder.getFileName() + ".json"), false));
-        if (machine != null && !machine.toAbsolutePath().normalize().equals(folder.toAbsolutePath().normalize())) {
-            parts.add(new Part(machine, machine.resolveSibling(machine.getFileName() + ".json"), true));
+        pair(folder, machine);
+        if (this.device.equals("host") && devices != null) {
+            java.util.TreeSet<String> names = new java.util.TreeSet<>();
+            for (String d : devices) names.add(deviceName(d));
+            names.remove("host");
+            for (String name : names) pair(withDevice(sessionsRoot.resolve(LOCK_FILE), name), base == null ? null : withDevice(base, name));
+        }
+        for (Part p : parts) own.add(p.path.toAbsolutePath().normalize());
+    }
+
+    private final java.util.Set<Path> own = new java.util.HashSet<>();
+
+    private void pair(Path f, Path m) {
+        parts.add(new Part(f, f.resolveSibling(f.getFileName() + ".json"), false));
+        if (m != null && !m.toAbsolutePath().normalize().equals(f.toAbsolutePath().normalize())) {
+            parts.add(new Part(m, m.resolveSibling(m.getFileName() + ".json"), true));
         }
     }
 
@@ -248,7 +270,7 @@ public final class MeasureLock {
         java.util.TreeMap<String, ObjectNode> found = new java.util.TreeMap<>();
         for (Path path : candidates) {
             Path abs = path.toAbsolutePath().normalize();
-            if (abs.equals(folder.toAbsolutePath().normalize()) || (machine != null && abs.equals(machine.toAbsolutePath().normalize()))) continue;
+            if (own.contains(abs)) continue;
             String n = path.getFileName().toString();
             String stemName = n.substring(0, n.lastIndexOf('.') > 0 ? n.lastIndexOf('.') : n.length());
             String dev = stemName.contains("-measure-") ? stemName.substring(stemName.indexOf("-measure-") + 9) : stemName.substring(stemName.indexOf('-') + 1);

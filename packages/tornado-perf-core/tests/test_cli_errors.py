@@ -167,3 +167,40 @@ def test_per_device_locks_let_other_devices_measure(tmp_path, monkeypatch):
     assert a.others("s1") == []
     monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "machine")
     assert MeasureLock(tmp_path, "cuda:0:0").others() == []
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX launcher script")
+def test_tornado_java_flags_are_read_with_the_jdk_the_toolkit_reports(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from tornado_perf_core.launch import java_flags, runtime_java
+    jdk = tmp_path / "jdk-25"
+    (jdk / "bin").mkdir(parents=True)
+    (jdk / "bin" / "java").write_text("#!/bin/sh\n", encoding="utf-8")
+    (jdk / "bin" / "java").chmod(0o755)
+    launcher = tmp_path / "tornado.py"  # like TornadoVM's: prints the java it starts and its flags
+    launcher.write_text("import os\nh = os.environ.get('JAVA_HOME', '')\nprint(h + '/bin/java -Dhome=' + h + ' --enable-preview')\n",
+                        encoding="utf-8")
+    monkeypatch.setenv("JAVA_HOME", str(tmp_path / "shell-jdk-21"))  # the shell's JDK, not the toolkit's
+    command = [sys.executable, str(launcher)]
+    assert java_flags(command, "", str(jdk)) == [f"-Dhome={jdk}", "--enable-preview"]
+    env = SimpleNamespace(jdk=SimpleNamespace(home=str(jdk), java=str(jdk / "bin" / "java")),
+                          tornado=SimpleNamespace(launcher=command, sdk=""))
+    assert runtime_java(SimpleNamespace(launcher="tornado"), env) == str(jdk / "bin" / "java")
+
+
+def test_per_device_locks_a_recording_takes_every_device(tmp_path, monkeypatch):
+    from tornado_perf_core.measure_lock import MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    gpu = MeasureLock(tmp_path, "cuda:0:0")
+    assert gpu.acquire("profile", wait=False)
+    try:  # an app recording may run on any device: it waits for the profile on cuda:0:0
+        assert not MeasureLock(tmp_path, "", ["cuda:0:0", "cuda:0:1", "java"]).acquire("recording", wait=False)
+    finally:
+        gpu.release()
+    recording = MeasureLock(tmp_path, "", ["cuda:0:0", "cuda:0:1", "java"])
+    assert recording.acquire("recording", wait=False)
+    try:
+        assert not MeasureLock(tmp_path, "cuda:0:1").acquire("profile", wait=False)
+        assert recording.others("recording") == []  # its own locks are not "other devices"
+    finally:
+        recording.release()

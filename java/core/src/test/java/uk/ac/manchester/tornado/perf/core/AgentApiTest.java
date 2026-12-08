@@ -232,6 +232,8 @@ class AgentApiTest {
             ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
             assertEquals("completed", done.path("status").asText(), done.toString());
             assertEquals("opencl-1-0", api.sessions.get(done.get("session").asText()).json().at("/environment/concurrent/0/device").asText());
+            AgentError busy = assertThrows(AgentError.class, () -> api.checkBusy(api.allDevices())); // an app recording may use any device
+            assertEquals("busy", busy.toJson().path("code").asText());
         } finally {
             other.release();
             System.clearProperty("tornado.perf.lockScope");

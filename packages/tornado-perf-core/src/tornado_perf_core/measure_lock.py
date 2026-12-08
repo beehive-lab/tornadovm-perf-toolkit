@@ -180,9 +180,10 @@ class _FileLock:
 
 class MeasureLock:
     """The session folder's lock, then the machine's; per device with TORNADO_PERF_LOCK_SCOPE=device
-    (``device``: a target key; "" for recordings of apps and attaches, which take the "host" lock)."""
+    (``device``: a target key; "" for recordings of apps, which run on whatever device the app picks:
+    with ``devices``, the machine's device keys, they take the "host" lock and every device's)."""
 
-    def __init__(self, sessions_root: Path, device: str = ""):
+    def __init__(self, sessions_root: Path, device: str = "", devices: list[str] | None = None):
         self.root = Path(sessions_root)
         self.device = _device_name(device) if lock_scope() == "device" else ""
         self.path = self.root / LOCK_FILE
@@ -191,10 +192,21 @@ class MeasureLock:
             self.path = _with_device(self.path, self.device)
             self.machine = _with_device(self.machine, self.device) if self.machine is not None else None
         self.info = self.path.with_name(self.path.name + ".json")
-        self._parts = [_FileLock(self.path, self.info)]
-        if self.machine is not None and self.machine.resolve() != self.path.resolve():
-            self._parts.append(_FileLock(self.machine, self.machine.with_name(self.machine.name + ".json"), shared=True))
+        self._parts = self._pair(self.path, self.machine)
+        if self.device == "host" and devices:  # in a fixed order: runs that take one device never deadlock with it
+            base = machine_lock_path()
+            for name in sorted({_device_name(d) for d in devices} - {"host"}):
+                self._parts += self._pair(_with_device(self.root / LOCK_FILE, name),
+                                          _with_device(base, name) if base is not None else None)
+        self._own = {part.path.resolve() for part in self._parts}
         self._held: list[_FileLock] = []
+
+    @staticmethod
+    def _pair(folder: Path, machine: Path | None) -> list[_FileLock]:
+        parts = [_FileLock(folder, folder.with_name(folder.name + ".json"))]
+        if machine is not None and machine.resolve() != folder.resolve():
+            parts.append(_FileLock(machine, machine.with_name(machine.name + ".json"), shared=True))
+        return parts
 
     def others(self, session_id: str = "") -> list[dict]:
         """With per-device locks: the measurements running now on other devices ({device, session}).
@@ -208,7 +220,7 @@ class MeasureLock:
             base = machine_lock_path()
             candidates += list(base.parent.glob(f"{base.stem}-*{base.suffix}")) if base is not None else []
         for path in candidates:
-            if path.resolve() in (self.path.resolve(), self.machine.resolve() if self.machine else None):
+            if path.resolve() in self._own:
                 continue
             device = path.stem.split("-measure-", 1)[-1] if "-measure-" in path.stem else path.stem.split("-", 1)[-1]
             part = _FileLock(path, path.with_name(path.name + ".json"))

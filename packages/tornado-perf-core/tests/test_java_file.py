@@ -178,7 +178,8 @@ def test_a_comparison_where_nothing_starts_fails(tmp_path):
 @pytest.mark.parametrize("printed", [("java", "-server", "-Dx=1"), ("-server", "-Dx=1")])
 def test_runtime_java_when_the_launcher_prints_no_path(env, monkeypatch, tmp_path, printed):
     """`tornado --printJavaFlags` may print a bare `java`, or no java at all: the launcher then runs
-    $JAVA_HOME/bin/java. The classes must be compiled for that Java, so it has to be found."""
+    $JAVA_HOME/bin/java, and every launch gets the JDK the toolkit reports as JAVA_HOME. The classes
+    must be compiled for that Java, so it has to be found (not the shell's JAVA_HOME)."""
     from types import SimpleNamespace
 
     from tornado_perf_core import launch
@@ -187,9 +188,10 @@ def test_runtime_java_when_the_launcher_prints_no_path(env, monkeypatch, tmp_pat
     fake = home / "bin" / "java"
     fake.write_text("#!/bin/sh\necho 'openjdk version \"25.0.1\"' >&2\n")
     fake.chmod(0o755)
-    monkeypatch.setenv("JAVA_HOME", str(home))
+    monkeypatch.setenv("JAVA_HOME", str(tmp_path / "shell-jdk"))  # the shell's: not what the launches use
     monkeypatch.setattr(launch, "_printed_command", lambda *a: printed)
-    tornado_env = SimpleNamespace(tornado=SimpleNamespace(launcher=["tornado"], sdk=""), jdk=env.jdk)
+    toolkit_jdk = SimpleNamespace(home=str(home), java=str(fake))
+    tornado_env = SimpleNamespace(tornado=SimpleNamespace(launcher=["tornado"], sdk=""), jdk=toolkit_jdk)
     java = launch.runtime_java(RunConfig(launcher="tornado"), tornado_env)
     assert java == str(fake)
     if sys.platform != "win32":
