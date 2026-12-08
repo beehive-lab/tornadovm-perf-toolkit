@@ -291,9 +291,13 @@ class RunnerTest {
             double held = gpu.at("/throttled_s/sw_thermal").asDouble();
             JsonNode d = Comparison.diff(idle, hot);
             assertEquals("{\"after\":{\"sw_thermal\":" + held + "}}", d.get("gpu_throttled_s").toString());
-            assertTrue(d.get("summary").asText().contains("The GPU was held back while it was busy (after: thermal slowdown "
-                    + PyFormat.fixed(held, 1) + " s)"), d.toString());
-            assertTrue(!Comparison.diff(idle, idle).has("gpu_throttled_s"));
+            assertEquals(1492.0, d.at("/gpu_state/after/busy_sm_clock_mhz").asDouble());
+            assertTrue(d.get("summary").asText().contains("The GPU worked in a different state in the two runs (before: not held back, 80 W limit; "
+                    + "after: thermal slowdown " + PyFormat.fixed(held, 1) + " s, 1492 of 3090 MHz while busy, 80 W limit)"), d.toString());
+            // held back the same way in both runs (a laptop GPU at its power limit): the same state, nothing to say
+            JsonNode same = Comparison.diff(old, hot);
+            assertTrue(!same.has("gpu_state") && !same.has("gpu_throttled_s") && !same.get("summary").asText().contains("GPU"), same.toString());
+            assertTrue(!Comparison.diff(idle, idle).has("gpu_state"));
         } finally {
             System.clearProperty("tornado.perf.nvidiaSmi");
         }
@@ -315,9 +319,13 @@ class RunnerTest {
         Session bad = runner.start(env, failing, env.target("ptx:2:0"), List.of("tornado-profiler"), true);
         assertEquals("failed", bad.status());
         JsonNode d = Comparison.diff(good, bad);
+        assertTrue(bad.message().contains("Last output:")); // the session keeps the program's output; diff gives only the cause
+        String cause = bad.message().split(" Last output:", 2)[0];
         assertEquals("failed", d.at("/unfinished/after/status").asText(), d.toString());
-        assertTrue(d.get("summary").asText().startsWith("The after session " + bad.id() + " failed: Pass 1 exited with code"), d.toString());
-        assertTrue(d.get("summary").asText().endsWith("Nothing to compare: run it again."));
+        assertEquals(cause, d.at("/unfinished/after/message").asText());
+        assertEquals("[]", d.get("rows").toString());
+        assertEquals("[]", d.get("tasks").toString());
+        assertEquals("The after session " + bad.id() + " failed: " + cause + " Nothing to compare: run it again.", d.get("summary").asText());
         assertTrue(!Comparison.diff(good, good).has("unfinished"));
     }
 }

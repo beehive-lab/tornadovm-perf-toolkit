@@ -1509,7 +1509,8 @@ public final class Cli {
         }
         ObjectNode o = Json.object();
         o.set("diff", result);
-        emit(o, String.join("\n", lines) + "\n" + result.path("summary").asText());
+        lines.add(result.path("summary").asText());
+        emit(o, String.join("\n", lines));
         Double failAbove = (Double) a.get("fail_above");
         if (failAbove != null) {
             for (JsonNode r : result.path("rows")) {

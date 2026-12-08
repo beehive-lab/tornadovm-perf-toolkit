@@ -254,4 +254,52 @@ public final class GpuState {
         s.thread.start();
         return s;
     }
+
+    /** Busy SM clocks this far apart (fraction) are different states. */
+    static final double CLOCK_DIFFERS = 0.05;
+
+    /** A session's GPU state while it worked (environment.gpu): the throttle reasons held for THROTTLED_S or more ({@code held}),
+     *  the busy time and median SM clock while busy against the maximum, and the power limit. Null without GPU data. */
+    public static ObjectNode condition(JsonNode environment) {
+        JsonNode gpu = environment == null ? Json.object() : environment.path("gpu");
+        if (!gpu.path("before").isArray() || gpu.path("before").isEmpty()) return null;
+        ObjectNode out = Json.object();
+        ObjectNode held = out.putObject("held");
+        gpu.path("throttled_s").fields().forEachRemaining(f -> { if (f.getValue().asDouble() >= THROTTLED_S) held.set(f.getKey(), f.getValue()); });
+        JsonNode sampled = gpu.path("sampled");
+        for (String k : List.of("busy_s", "busy_sm_clock_mhz", "sm_clock_max_mhz")) {
+            if (sampled.has(k) && !sampled.get(k).isNull()) out.set(k, sampled.get(k));
+        }
+        JsonNode limit = gpu.path("before").get(0).path("power_limit_w");
+        if (limit.isNumber()) out.set("power_limit_w", limit);
+        return out;
+    }
+
+    /** {@code power cap 3.0 s, 1995 of 3090 MHz while busy, 80 W limit} (the parts that are known). */
+    public static String describe(JsonNode cond) {
+        List<String> parts = new ArrayList<>();
+        TreeMap<String, Double> held = new TreeMap<>();
+        cond.path("held").fields().forEachRemaining(f -> held.put(f.getKey(), f.getValue().asDouble()));
+        held.forEach((k, v) -> parts.add(THROTTLE_NAMES.getOrDefault(k, k) + " " + PyFormat.fixed(v, 1) + " s"));
+        if (parts.isEmpty()) parts.add("not held back");
+        if (cond.path("busy_sm_clock_mhz").isNumber()) {
+            parts.add(PyFormat.fixed(cond.get("busy_sm_clock_mhz").asDouble(), 0) + " of " + PyFormat.fixed(cond.path("sm_clock_max_mhz").asDouble(0), 0)
+                    + " MHz while busy");
+        }
+        if (cond.path("power_limit_w").isNumber()) parts.add(PyFormat.fixed(cond.get("power_limit_w").asDouble(), 0) + " W limit");
+        return String.join(", ", parts);
+    }
+
+    /** Whether two runs worked in different GPU states: different throttle reasons, busy clocks more than CLOCK_DIFFERS apart, or
+     *  different power limits (battery against mains). A laptop GPU at its power limit in both runs is the same state. */
+    public static boolean statesDiffer(JsonNode a, JsonNode b) {
+        java.util.Set<String> ha = new java.util.TreeSet<>(), hb = new java.util.TreeSet<>();
+        a.path("held").fieldNames().forEachRemaining(ha::add);
+        b.path("held").fieldNames().forEachRemaining(hb::add);
+        if (!ha.equals(hb)) return true;
+        double ca = a.path("busy_sm_clock_mhz").asDouble(0), cb = b.path("busy_sm_clock_mhz").asDouble(0);
+        if (ca > 0 && cb > 0 && Math.abs(ca - cb) / Math.max(ca, cb) > CLOCK_DIFFERS) return true;
+        return a.path("power_limit_w").isNumber() && b.path("power_limit_w").isNumber()
+                && Math.abs(a.get("power_limit_w").asDouble() - b.get("power_limit_w").asDouble()) >= 1;
+    }
 }

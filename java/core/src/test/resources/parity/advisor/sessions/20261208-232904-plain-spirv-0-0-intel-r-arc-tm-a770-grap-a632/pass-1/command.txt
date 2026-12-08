@@ -1,0 +1,1 @@
+/usr/local/bin/python3 /tmp/tmpnfoch0ak/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-232904-plain-spirv-0-0-intel-r-arc-tm-a770-grap-a632/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpnfoch0ak demo.Main --params=1024

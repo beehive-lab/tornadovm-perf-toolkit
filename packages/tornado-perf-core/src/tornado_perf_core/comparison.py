@@ -194,8 +194,11 @@ def diff(before: Session, after: Session) -> dict:
     unfinished = {side: {"status": s.status, "message": s.message or ""} for side, s in (("before", before), ("after", after))
                   if s.status in ("failed", "cancelled")}
     if unfinished:
-        result["unfinished"] = unfinished
-        result["summary"] = " ".join(f"The {side} session {s.id} {s.status}" + (f": {s.message}" if s.message else ".")
+        for side in unfinished.values():  # the cause, not the program's output
+            side["message"] = side["message"].split(" Last output:")[0].strip()
+        result.update(unfinished=unfinished, rows=[], tasks=[])
+        result["summary"] = " ".join(f"The {side} session {s.id} {s.status}"
+                                     + (f": {unfinished[side]['message']}" if unfinished[side]["message"] else ".")
                                      for side, s in (("before", before), ("after", after)) if side in unfinished) \
             + " Nothing to compare: run it again."
         return result
@@ -208,21 +211,18 @@ def diff(before: Session, after: Session) -> dict:
                    f"{', '.join(tools_after) or 'none'}): profilers add their own overhead, so compare runs made with "
                    "the same goal.")
         result["summary"] = summary
-    # NVIDIA GPUs held back by power or temperature during a side (env.gpu_state): kernel times then
-    # depend on the GPU's state as much as on the program
-    from .env.gpu_state import THROTTLE_NAMES, THROTTLED_S
-    held = {}
-    for side, s in (("before", before), ("after", after)):
-        reasons = {r: v for r, v in (((s.environment or {}).get("gpu") or {}).get("throttled_s") or {}).items()
-                   if v >= THROTTLED_S}
-        if reasons:
-            held[side] = reasons
-    if held:
-        result["gpu_throttled_s"] = held
-        sides = "; ".join(f"{side}: " + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s" for r, v in sorted(reasons.items()))
-                          for side, reasons in held.items())
-        summary = (f"{summary} The GPU was held back while it was busy ({sides}): its clock follows its power and "
-                   "temperature limits, so compare runs made in the same state (on mains power, cool).")
+    # NVIDIA GPUs (env.gpu_state): kernel times follow the GPU's power and thermal state, so diff says so
+    # when the two runs worked in different states. A laptop GPU at its power limit in both is the same state.
+    from .env.gpu_state import condition, describe, states_differ
+    cond_b, cond_a = condition(before.environment), condition(after.environment)
+    if cond_b and cond_a and states_differ(cond_b, cond_a):
+        held = {side: c["held"] for side, c in (("before", cond_b), ("after", cond_a)) if c["held"]}
+        if held:
+            result["gpu_throttled_s"] = held
+        result["gpu_state"] = {"before": cond_b, "after": cond_a}
+        summary = (f"{summary} The GPU worked in a different state in the two runs (before: {describe(cond_b)}; "
+                   f"after: {describe(cond_a)}): its clock follows its power and temperature limits, so compare "
+                   "runs made in the same state (on mains power, cool).")
         result["summary"] = summary
     # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
     concurrent = {side: s.environment.get("concurrent") for side, s in (("before", before), ("after", after))
