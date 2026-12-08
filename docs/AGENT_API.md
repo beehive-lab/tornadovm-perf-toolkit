@@ -187,9 +187,13 @@ flags file next to it):
   with `nvidia-smi` showing P4 at 1492 of 3090 MHz and two hours of thermal and power capping since
   boot. Runs on NVIDIA devices record `nvidia-smi -q` just before and after their launches
   (`environment.gpu`: performance state, SM clock and its maximum, power draw and limit, temperature,
-  throttle counters) and the seconds each throttle reason was active in between (`throttled_s`). The
-  agent's run summary shows the state and warns when the GPU was held back for 0.5 s or more, and
-  `diff` names it (`gpu_throttled_s`).
+  throttle counters), and sample the GPU every 0.5 s while the launches run (one `nvidia-smi
+  --query-gpu ... --loop-ms` process; `environment.gpu.sampled`: busy time, median SM clock while busy
+  against the maximum). `throttled_s` is the time a throttle reason was active **while the GPU was
+  busy** (utilisation of 30% or more). The driver's counters are kept (`counters_s`) but not used: on
+  the RTX 5080 Laptop both SW counters grew by 10 s in 10 s with the GPU idle, so every run looked
+  held back. The agent's run summary shows the state and warns when the GPU was held back for 0.5 s
+  or more, and `diff` names it (`gpu_throttled_s`).
 - **Per device (opt-in).** `TORNADO_PERF_LOCK_SCOPE=device` (Java also the system property
   `tornado.perf.lockScope`) takes both locks per device instead (`.measure-cuda-0-0.lock`,
   `/tmp/tornado-perf-measure-cuda-0-0.lock`; an app recording, which may run on any device, takes a

@@ -1580,7 +1580,7 @@ public final class AgentApi {
                     parts.add(GpuState.THROTTLE_NAMES.getOrDefault(k, k) + " " + PyFormat.fixed(v, 1) + " s");
                 });
                 ArrayNode warnings = out.has("warnings") ? (ArrayNode) out.get("warnings") : out.putArray("warnings");
-                warnings.add("The GPU was held back during this run (" + String.join(", ", parts) + "): kernel times depend on its power and "
+                warnings.add("The GPU was held back while it was busy in this run (" + String.join(", ", parts) + "): kernel times depend on its power and "
                         + "thermal state; compare runs made in the same state.");
             }
         }

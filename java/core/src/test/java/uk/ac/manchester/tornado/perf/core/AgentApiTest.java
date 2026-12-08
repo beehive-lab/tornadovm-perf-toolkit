@@ -256,7 +256,7 @@ class AgentApiTest {
         try {
             ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
             assertEquals(1492.0, done.at("/gpu/sm_clock_mhz").asDouble(), done.toString());
-            assertEquals(2.0, done.at("/gpu/throttled_s/sw_thermal").asDouble());
+            assertTrue(done.at("/gpu/throttled_s/sw_thermal").asDouble() >= 0.5, done.toString());
             assertTrue(done.get("warnings").toString().contains("held back"));
         } finally {
             System.clearProperty("tornado.perf.nvidiaSmi");

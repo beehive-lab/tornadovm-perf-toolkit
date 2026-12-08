@@ -175,19 +175,31 @@ public final class Runner {
     }
 
     /**
-     * NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before and after the launches, and how
-     * long it was throttled in between (see GpuState).
+     * NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before and after the launches, and
+     * samples in between: how long it was held back while busy ({@code throttled_s}; see GpuState).
      */
     static void noteGpu(Session s, String when) {
         if (!GpuState.isNvidia(s.target())) return;
         ObjectNode env = environment(s);
         if (when.equals("after") && !env.has("gpu")) return;
+        GpuState.Sampler sampler = when.equals("after") ? GPU_SAMPLERS.remove(s.id()) : null;
+        ObjectNode sampled = sampler == null ? null : sampler.stop();
         com.fasterxml.jackson.databind.node.ArrayNode state = GpuState.nvidiaState();
         if (state == null || state.isEmpty()) return;
         ObjectNode gpu = env.has("gpu") && env.get("gpu").isObject() ? (ObjectNode) env.get("gpu") : env.putObject("gpu");
         gpu.set(when, state);
-        if (when.equals("after")) gpu.set("throttled_s", GpuState.throttled(gpu.path("before"), state));
+        if (when.equals("before")) {
+            GpuState.Sampler started = GpuState.startSampler();
+            if (started != null) GPU_SAMPLERS.put(s.id(), started);
+        } else {
+            gpu.set("counters_s", GpuState.throttled(gpu.path("before"), state)); // recorded, not used (see GpuState)
+            if (sampled != null) gpu.set("sampled", sampled);
+            gpu.set("throttled_s", sampled != null ? sampled.get("held_back_s").deepCopy() : Json.object());
+        }
     }
+
+    /** Session id -> the GPU sampler while it runs. */
+    static final Map<String, GpuState.Sampler> GPU_SAMPLERS = new ConcurrentHashMap<>();
 
     static ObjectNode environment(Session s) {
         JsonNode env = s.json().get("environment");

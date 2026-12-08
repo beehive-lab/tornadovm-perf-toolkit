@@ -1129,7 +1129,7 @@ def _run_summary(session: Session) -> dict:
         if held:
             out["gpu"]["throttled_s"] = held
             out.setdefault("warnings", []).append(
-                "The GPU was held back during this run (" + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s"
+                "The GPU was held back while it was busy in this run (" + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s"
                                                                       for r, v in sorted(held.items()))
                 + "): kernel times depend on its power and thermal state; compare runs made in the same state.")
     pulse = session.summaries.get("tornado-profiler")

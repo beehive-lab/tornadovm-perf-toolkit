@@ -1,0 +1,36 @@
+{
+  "id": "20261208-154626-attach-a4a8",
+  "name": "attach",
+  "kind": "attach",
+  "created": "2026-12-08T15:46:26.348613+00:00",
+  "status": "completed",
+  "target": {},
+  "tools": [
+    "jfr"
+  ],
+  "config": {},
+  "environment": {},
+  "passes": [
+    {
+      "index": 1,
+      "exit_code": 0,
+      "wall_time_s": 30.0,
+      "dir": "pass-1"
+    }
+  ],
+  "artifacts": [],
+  "summaries": {
+    "jfr": {
+      "metrics": {
+        "samples": 200,
+        "idle_share": 0.95,
+        "gc_count": 0
+      }
+    }
+  },
+  "children": [],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

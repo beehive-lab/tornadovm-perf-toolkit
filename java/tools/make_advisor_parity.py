@@ -89,6 +89,11 @@ def main() -> None:
         s.environment = {"gpu": {"before": [{"bus_id": "00000000:64:00.0", "pstate": "P0", "sm_clock_mhz": 2900.0}],
                                  "throttled_s": held}}
         store.save(s)
+    # a failed run: diff says so instead of comparing
+    craft("broken", target=gpu, passes=[{"index": 1, "exit_code": 1, "wall_time_s": None, "wall_times": [], "dir": "pass-1"}])
+    broken = store.get(ids["broken"])
+    broken.status, broken.message = "failed", "Pass 1 exited with code 1. Error: Could not find or load main class MatMul"
+    store.save(broken)
     # a kernel-bound run whose vendor profile has kernel times only (Nsight Systems): the finding stays
     naive = store.get(ids["naive"])
     nsys = store.create("nsys", kind="run", status=COMPLETED, target=naive.target, tools=[*naive.tools, "nsight-systems"])
@@ -107,7 +112,7 @@ def main() -> None:
     diffs = {f"{a}->{b}": diff(store.get(ids[a]), store.get(ids[b]))
              for a, b in (("plain", "heavy"), ("plain", "recompile"), ("heavy", "plain"), ("vendor", "java"),
                                 ("timed", "slower"), ("timed", "slightly"), ("steady", "nudged"),
-                                ("cool", "hot"))}
+                                ("cool", "hot"), ("timed", "broken"))}
     (OUT / "expected.json").write_text(json.dumps({"ids": ids, "advice": expected, "comparison": comparison,
                                                    "diffs": diffs}, indent=1), encoding="utf-8")
     print(f"{len(ids)} sessions, {sum(len(r['findings']) for a in expected.values() for r in a['runs'])} findings -> {OUT}")

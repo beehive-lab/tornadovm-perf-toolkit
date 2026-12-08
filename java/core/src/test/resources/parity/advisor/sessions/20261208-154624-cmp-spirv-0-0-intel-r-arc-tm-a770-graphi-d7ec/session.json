@@ -1,0 +1,160 @@
+{
+  "id": "20261208-154624-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-d7ec",
+  "name": "cmp \u00b7 SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
+  "kind": "run",
+  "created": "2026-12-08T15:46:24.782049+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "spirv",
+    "vendor": "intel",
+    "device_type": "gpu",
+    "name": "Intel(R) Arc(TM) A770 Graphics",
+    "device_id": "0:0",
+    "runtime": "LevelZero",
+    "is_default": true,
+    "key": "spirv:0:0",
+    "label": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics"
+  },
+  "tools": [
+    "tornado-profiler"
+  ],
+  "config": {
+    "name": "cmp",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "/tmp/tmpa95nzvqe",
+    "main_class": "demo.Main",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "512"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [
+      "compute.mxm"
+    ],
+    "baseline_args": [
+      "--sequential"
+    ],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "max_repetitions": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": []
+  },
+  "environment": {
+    "os": "linux",
+    "os_release": "6.18.44-fc-v1362",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "tornado_version": "1.1.1-dev",
+    "tornado_sdk": "/tmp/tmpa95nzvqe/sdk",
+    "jdk": "OpenJDK 21.0.13.1",
+    "tools": {
+      "tornado-profiler": ""
+    },
+    "load": {
+      "load1": 0.37,
+      "cpus": 4
+    }
+  },
+  "passes": [
+    {
+      "index": 1,
+      "tools": [
+        "tornado-profiler"
+      ],
+      "command": [
+        "/usr/local/bin/python3",
+        "/tmp/tmpa95nzvqe/sdk/bin/tornado.py",
+        "--enableProfiler",
+        "silent",
+        "--dumpProfiler",
+        "/home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154624-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-d7ec/pass-1/profile.json",
+        "--jvm=-Dcompute.mxm.device=0:0",
+        "-cp",
+        "/tmp/tmpa95nzvqe",
+        "demo.Main",
+        "--params=512"
+      ],
+      "exit_code": 0,
+      "wall_time_s": 0.33444375399994897,
+      "dir": "pass-1",
+      "wall_times": [
+        0.33444375399994897
+      ],
+      "warmup_runs": 0
+    }
+  ],
+  "artifacts": [
+    {
+      "tool": "tornado-profiler",
+      "kind": "profile",
+      "path": "pass-1/profile.json",
+      "label": "TornadoVM profiler output"
+    },
+    {
+      "tool": "app",
+      "kind": "log",
+      "path": "pass-1/stdout.log",
+      "label": "Pass 1 output"
+    }
+  ],
+  "summaries": {
+    "tornado-profiler": {
+      "metrics": {
+        "task_graph_time": 24000000.0,
+        "kernel_time": 3000000.0,
+        "dispatch_time": 100000.0,
+        "copy_in_time": 1000000.0,
+        "copy_out_time": 500000.0,
+        "compile_time": 500000.0,
+        "copy_in_bytes": 20480.0,
+        "power_mw": 40000.0,
+        "device_time": 4600000.0,
+        "energy_j": 0.184
+      },
+      "executions": 5,
+      "compile_executions": 1,
+      "task_graphs": [
+        "compute"
+      ],
+      "kernels": [
+        {
+          "name": "compute.mxm",
+          "method": "demo.MatMul.matrixMultiplication",
+          "time_ns": 3000000.0,
+          "device": "Fake Device 0:0"
+        }
+      ],
+      "first_vs_warm": [
+        {
+          "Task Graph": "compute",
+          "executions": 5,
+          "first": 20000000.0,
+          "warm_mean": 1000000.0,
+          "first_to_warm": 20.0
+        }
+      ],
+      "devices": [
+        "Fake Device 0:0"
+      ],
+      "backends": [
+        "PTX"
+      ]
+    }
+  },
+  "children": [],
+  "parent": "20261208-154624-cmp-comparison-ad25",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

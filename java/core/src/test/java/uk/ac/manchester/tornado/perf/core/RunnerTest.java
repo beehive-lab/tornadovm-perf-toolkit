@@ -265,22 +265,59 @@ class RunnerTest {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
-    void aRunRecordsTheGpuStateAndHowLongItWasHeldBack() throws Exception {
-        System.setProperty("tornado.perf.nvidiaSmi", DATA.resolve("fake_nvidia_smi.py").toString());
+    void aRunRecordsTheGpuStateAndHowLongItWasHeldBack(@TempDir Path tmp) throws Exception {
+        Path fake = DATA.resolve("fake_nvidia_smi.py");
+        System.setProperty("tornado.perf.nvidiaSmi", fake.toString());
         try {
             Session hot = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
             JsonNode gpu = hot.json().at("/environment/gpu");
             assertEquals(1492.0, gpu.at("/before/0/sm_clock_mhz").asDouble(), hot.json().toString());
-            assertEquals("{\"sw_thermal\":2.0}", gpu.get("throttled_s").toString());
+            assertEquals("{\"sw_thermal\":2.0}", gpu.get("counters_s").toString());
+            // held back while busy: from the samples, not the counters
+            assertEquals(1, gpu.get("throttled_s").size(), gpu.toString());
+            assertTrue(gpu.at("/throttled_s/sw_thermal").asDouble() >= 0.5, gpu.toString());
+            assertEquals(1492.0, gpu.at("/sampled/busy_sm_clock_mhz").asDouble());
+            assertEquals(3090.0, gpu.at("/sampled/sm_clock_max_mhz").asDouble());
             Session onCpu = runner.start(env, app(), env.target("opencl:1:1"), List.of("tornado-profiler"), true);
             assertTrue(!onCpu.json().path("environment").has("gpu")); // not an NVIDIA device
-            Session cool = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
-            ((com.fasterxml.jackson.databind.node.ObjectNode) cool.json().at("/environment/gpu")).putObject("throttled_s");
-            JsonNode d = Comparison.diff(cool, hot);
-            assertEquals("{\"after\":{\"sw_thermal\":2.0}}", d.get("gpu_throttled_s").toString());
-            assertTrue(d.get("summary").asText().contains("The GPU was held back during the runs (after: thermal slowdown 2.0 s)"));
+            // a laptop's counters grow while the GPU idles: an idle GPU is not "held back"
+            System.setProperty("tornado.perf.nvidiaSmi", wrapper(tmp, "idle", "FAKE_SMI_IDLE=1", fake).toString());
+            Session idle = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            assertEquals("{}", idle.json().at("/environment/gpu/throttled_s").toString());
+            assertEquals(0.0, idle.json().at("/environment/gpu/sampled/busy_s").asDouble());
+            System.setProperty("tornado.perf.nvidiaSmi", wrapper(tmp, "old", "FAKE_SMI_OLD_DRIVER=1", fake).toString());
+            Session old = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+            assertTrue(old.json().at("/environment/gpu/throttled_s").has("sw_thermal"), old.json().at("/environment/gpu").toString());
+            double held = gpu.at("/throttled_s/sw_thermal").asDouble();
+            JsonNode d = Comparison.diff(idle, hot);
+            assertEquals("{\"after\":{\"sw_thermal\":" + held + "}}", d.get("gpu_throttled_s").toString());
+            assertTrue(d.get("summary").asText().contains("The GPU was held back while it was busy (after: thermal slowdown "
+                    + PyFormat.fixed(held, 1) + " s)"), d.toString());
+            assertTrue(!Comparison.diff(idle, idle).has("gpu_throttled_s"));
         } finally {
             System.clearProperty("tornado.perf.nvidiaSmi");
         }
+    }
+
+    /** A stand-in nvidia-smi that runs the fake with one environment variable set. */
+    static Path wrapper(Path dir, String name, String assignment, Path fake) throws Exception {
+        Path w = dir.resolve("nvidia-smi-" + name);
+        Files.writeString(w, "#!/bin/sh\nexport " + assignment + "\nexec \"" + fake + "\" \"$@\"\n");
+        w.toFile().setExecutable(true);
+        return w;
+    }
+
+    @Test
+    void aDiffOfAFailedRunSaysSo() throws Exception {
+        Session good = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+        RunConfig failing = app();
+        failing.appArgs = new ArrayList<>(List.of("--fail"));
+        Session bad = runner.start(env, failing, env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+        assertEquals("failed", bad.status());
+        JsonNode d = Comparison.diff(good, bad);
+        assertEquals("failed", d.at("/unfinished/after/status").asText(), d.toString());
+        assertTrue(d.get("summary").asText().startsWith("The after session " + bad.id() + " failed: Pass 1 exited with code"), d.toString());
+        assertTrue(d.get("summary").asText().endsWith("Nothing to compare: run it again."));
+        assertTrue(!Comparison.diff(good, good).has("unfinished"));
     }
 }

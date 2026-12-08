@@ -1,0 +1,2 @@
+[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.
+RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpa95nzvqe demo.Main --params=--bailout

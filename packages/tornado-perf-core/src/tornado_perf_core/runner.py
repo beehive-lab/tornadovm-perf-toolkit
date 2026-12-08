@@ -183,6 +183,7 @@ class Runner:
         self.store = store
         self.on_update = on_update or (lambda s: None)
         self.handles: dict[str, RunHandle] = {}
+        self._gpu_samplers: dict = {}  # session id -> env.gpu_state.GpuSampler while it runs
         Runner._all.add(self)
 
     @classmethod
@@ -372,19 +373,29 @@ class Runner:
         self.note_gpu(session, "before")
         return lock
 
-    @staticmethod
-    def note_gpu(session: Session, when: str) -> None:
+    def note_gpu(self, session: Session, when: str) -> None:
         """NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before
-        and after the launches, and how long it was throttled in between (see env.gpu_state)."""
-        from .env.gpu_state import is_nvidia, nvidia_state, throttled
+        and after the launches, and samples in between: how long it was held back while busy
+        (``throttled_s``; see env.gpu_state)."""
+        from .env.gpu_state import is_nvidia, nvidia_state, start_sampler, throttled
+        samplers = self._gpu_samplers
         if not is_nvidia(session.target or {}) or (when == "after" and "gpu" not in session.environment):
             return
+        sampler = samplers.pop(session.id, None) if when == "after" else None
+        sampled = sampler.stop() if sampler else None
         state = nvidia_state()
         if not state:
             return
         gpu = {**session.environment.get("gpu", {}), when: state}
-        if when == "after":
-            gpu["throttled_s"] = throttled(gpu.get("before", []), state)
+        if when == "before":
+            sampler = start_sampler()
+            if sampler:
+                samplers[session.id] = sampler
+        else:
+            gpu["counters_s"] = throttled(gpu.get("before", []), state)  # recorded, not used (see env.gpu_state)
+            if sampled is not None:
+                gpu["sampled"] = sampled
+            gpu["throttled_s"] = sampled["held_back_s"] if sampled else {}
         session.environment = {**session.environment, "gpu": gpu}
 
     @staticmethod
