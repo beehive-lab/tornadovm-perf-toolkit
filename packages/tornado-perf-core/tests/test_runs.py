@@ -108,6 +108,8 @@ def test_nsight_wrapping_and_correlation(env, store):
     assert session.status == COMPLETED, session.message
     assert len(session.passes) == 2 and session.passes[1]["command"][1] == "profile"
     assert "--wait=primary" in session.passes[1]["command"]  # stop with the JVM, not with every child it left
+    command = session.passes[1]["command"]
+    assert command[command.index("-t") + 1] == "cuda,nvtx"  # no OS runtime tracing by default: minutes on a JVM
     kernels = session.summaries["nsight-systems"]["kernels"]
     assert {k: kernels[0][k] for k in ("name", "time_ns", "calls")} == \
         {"name": "matrixMultiplication", "time_ns": 2_400_000.0, "calls": 5}

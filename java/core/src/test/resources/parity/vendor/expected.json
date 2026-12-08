@@ -623,7 +623,7 @@
     "--force-overwrite=true",
     "--wait=primary",
     "-t",
-    "cuda,nvtx,osrt",
+    "cuda,nvtx",
     "-o",
     "/S/pass-1/nsys",
     "java",
