@@ -204,6 +204,20 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     assert uses_matrix_units('extern "C" __global__ __launch_bounds__(256) void k(float *d) {\n'
                              '  acc = __builtin_amdgcn_mfma_f32_32x32x8f16(a, b, acc, 0, 0, 0);\n}')  # HIP
 
+def test_diff_of_a_failed_run_says_so(env, store):
+    runner = Runner(store)
+    good = runner.start(env, RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p"),
+                        env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    bad = runner.start(env, RunConfig(main_class="demo.Main", app_args=["--fail"], device_tasks=["compute.mxm"],
+                                      project="p"), env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    assert bad.status == "failed"
+    result = diff(good, bad)
+    assert result["unfinished"] == {"after": {"status": "failed", "message": bad.message}}
+    assert result["summary"].startswith(f"The after session {bad.id} failed: Pass 1 exited with code")
+    assert result["summary"].endswith("Nothing to compare: run it again.")
+    assert "unfinished" not in diff(good, good)
+
+
 def test_diff_says_when_the_runs_used_different_tools(env, store):
     runner = Runner(store)
     config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
@@ -240,15 +254,26 @@ def test_a_run_records_the_gpu_state_and_diff_says_when_it_was_held_back(env, st
     config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
     hot = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
     gpu = hot.environment["gpu"]
-    assert gpu["before"][0]["sm_clock_mhz"] == 1492.0 and gpu["throttled_s"] == {"sw_thermal": 2.0}
+    assert gpu["before"][0]["sm_clock_mhz"] == 1492.0 and gpu["counters_s"] == {"sw_thermal": 2.0}
+    # held back while busy: from the samples, not the counters
+    assert list(gpu["throttled_s"]) == ["sw_thermal"] and gpu["throttled_s"]["sw_thermal"] >= 0.5
+    assert gpu["sampled"]["busy_sm_clock_mhz"] == 1492.0 and gpu["sampled"]["sm_clock_max_mhz"] == 3090.0
     on_cpu = runner.start(env, config, env.target("opencl:1:1"), ["tornado-profiler"], wait=True)
     assert "gpu" not in on_cpu.environment  # not an NVIDIA device
-    cool = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
-    cool.environment["gpu"]["throttled_s"] = {}
-    result = diff(cool, hot)
-    assert result["gpu_throttled_s"] == {"after": {"sw_thermal": 2.0}}
-    assert "The GPU was held back during the runs (after: thermal slowdown 2.0 s)" in result["summary"]
-    assert "gpu_throttled_s" not in diff(cool, cool)
+    # a laptop's counters grow while the GPU idles: an idle GPU is not "held back"
+    monkeypatch.setenv("FAKE_SMI_IDLE", "1")
+    idle = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    assert idle.environment["gpu"]["counters_s"] == {"sw_thermal": 2.0} and idle.environment["gpu"]["throttled_s"] == {}
+    assert idle.environment["gpu"]["sampled"]["busy_s"] == 0
+    monkeypatch.delenv("FAKE_SMI_IDLE")
+    monkeypatch.setenv("FAKE_SMI_OLD_DRIVER", "1")  # clocks_throttle_reasons.* instead
+    old = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    assert "sw_thermal" in old.environment["gpu"]["throttled_s"]
+    result = diff(idle, hot)
+    held = hot.environment["gpu"]["throttled_s"]["sw_thermal"]
+    assert result["gpu_throttled_s"] == {"after": {"sw_thermal": held}}
+    assert f"The GPU was held back while it was busy (after: thermal slowdown {held:.1f} s)" in result["summary"]
+    assert "gpu_throttled_s" not in diff(idle, idle)
 
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock

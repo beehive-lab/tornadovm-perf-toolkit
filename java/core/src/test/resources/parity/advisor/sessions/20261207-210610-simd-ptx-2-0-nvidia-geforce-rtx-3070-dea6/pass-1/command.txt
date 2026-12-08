@@ -1,1 +1,0 @@
-/usr/local/bin/python3 /tmp/tmpz1p3pi6x/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler java/core/src/test/resources/parity/advisor/sessions/20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=2:0 -cp /tmp/tmpz1p3pi6x demo.Main '--params=--naive-kernel --local-memory --matrix-units'

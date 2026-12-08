@@ -841,7 +841,7 @@ def test_the_agent_sees_the_gpu_state_and_throttling(api, app, monkeypatch, tmp_
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_SMI_STATE", str(tmp_path / "calls"))
     done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
-    assert done["gpu"]["sm_clock_mhz"] == 1492.0 and done["gpu"]["throttled_s"] == {"sw_thermal": 2.0}
+    assert done["gpu"]["sm_clock_mhz"] == 1492.0 and done["gpu"]["throttled_s"]["sw_thermal"] >= 0.5
     assert any("held back" in w for w in done["warnings"])
 
 

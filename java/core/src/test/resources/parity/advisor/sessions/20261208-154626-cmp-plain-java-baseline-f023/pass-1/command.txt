@@ -1,0 +1,1 @@
+/usr/local/bin/python3 /tmp/tmpa95nzvqe/sdk/bin/tornado.py -cp /tmp/tmpa95nzvqe demo.Main '--params=512 --sequential'

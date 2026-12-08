@@ -1,6 +1,6 @@
 {
  "sessions": {
-  "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5": {
+  "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -18,7 +18,7 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27": {
+  "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -36,25 +36,7 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152147-recompile-opencl-1-0-nvidia-geforce-rtx-7cf1": {
-   "rows": [
-    {
-     "task": "compute.mxm",
-     "method": "demo.MatMul.matrixMultiplication",
-     "device": "Fake Device 1:0",
-     "tornado_kernel_ns": 1500000.0,
-     "in_bytecode_log": false,
-     "device_kernels": [],
-     "device_kernel_ns": null,
-     "host_samples_share": null
-    }
-   ],
-   "unmatched_device_kernels": [],
-   "host_hot_methods": [],
-   "has_device_data": false,
-   "has_tornado_data": true
-  },
-  "20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292": {
+  "20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -72,32 +54,7 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152148-cmp-comparison-5e21": {
-   "rows": [],
-   "unmatched_device_kernels": [],
-   "host_hot_methods": [],
-   "has_device_data": false,
-   "has_tornado_data": false
-  },
-  "20261202-152148-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-b7f3": {
-   "rows": [
-    {
-     "task": "compute.mxm",
-     "method": "demo.MatMul.matrixMultiplication",
-     "device": "Fake Device 0:0",
-     "tornado_kernel_ns": 3000000.0,
-     "in_bytecode_log": null,
-     "device_kernels": [],
-     "device_kernel_ns": null,
-     "host_samples_share": null
-    }
-   ],
-   "unmatched_device_kernels": [],
-   "host_hot_methods": [],
-   "has_device_data": false,
-   "has_tornado_data": true
-  },
-  "20261202-152148-fp64-opencl-1-2-gfx1100-38f2": {
+  "20261208-154623-fp64-opencl-1-2-gfx1100-f9d0": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -115,7 +72,122 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152149-cmp-opencl-1-0-nvidia-geforce-rtx-3070-25ed": {
+  "20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 1:0",
+     "tornado_kernel_ns": 1500000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154624-cmp-comparison-ad25": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154624-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-d7ec": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 0:0",
+     "tornado_kernel_ns": 3000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154624-naive-ptx-2-0-nvidia-geforce-rtx-3070-8e5b": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154624-simd-ptx-2-0-nvidia-geforce-rtx-3070-ef07": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154624-tiled-ptx-2-0-nvidia-geforce-rtx-3070-ba6b": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154624-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-cd2b": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261208-154625-cmp-opencl-1-0-nvidia-geforce-rtx-3070-c6f7": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -133,7 +205,7 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152149-cmp-opencl-1-1-11th-gen-intel-r-core-tm-a7a7": {
+  "20261208-154625-cmp-opencl-1-1-11th-gen-intel-r-core-tm-2014": {
    "rows": [
     {
      "task": "compute.mxm",
@@ -151,21 +223,42 @@
    "has_device_data": false,
    "has_tornado_data": true
   },
-  "20261202-152150-attach-be48": {
+  "20261208-154626-attach-a4a8": {
    "rows": [],
    "unmatched_device_kernels": [],
    "host_hot_methods": [],
    "has_device_data": false,
    "has_tornado_data": false
   },
-  "20261202-152150-cmp-plain-java-baseline-99a8": {
+  "20261208-154626-broken-324f": {
    "rows": [],
    "unmatched_device_kernels": [],
    "host_hot_methods": [],
    "has_device_data": false,
    "has_tornado_data": false
   },
-  "20261202-152150-java-03e7": {
+  "20261208-154626-cmp-plain-java-baseline-f023": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-cool-613a": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-hot-8ca3": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-java-5f2c": {
    "rows": [],
    "unmatched_device_kernels": [],
    "host_hot_methods": [
@@ -179,7 +272,70 @@
    "has_device_data": false,
    "has_tornado_data": false
   },
-  "20261202-152150-vendor-223b": {
+  "20261208-154626-nsys-9e48": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [
+      {
+       "name": "matrixMultiplication",
+       "time_ns": 900000000.0,
+       "calls": 100,
+       "metrics": {
+        "Avg (ns)": 9000000.0
+       },
+       "tool": "nsight-systems"
+      }
+     ],
+     "device_kernel_ns": 900000000.0,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": true,
+   "has_tornado_data": true
+  },
+  "20261208-154626-nudged-6ee6": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-slightly-b4f4": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-slower-0f28": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-steady-c102": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-timed-4521": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261208-154626-vendor-20d8": {
    "rows": [],
    "unmatched_device_kernels": [
     {

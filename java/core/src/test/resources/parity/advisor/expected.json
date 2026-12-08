@@ -1,33 +1,34 @@
 {
  "ids": {
-  "plain": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
-  "heavy": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
-  "recompile": "20261202-152147-recompile-opencl-1-0-nvidia-geforce-rtx-7cf1",
-  "fp64": "20261202-152148-fp64-opencl-1-2-gfx1100-38f2",
-  "bailout": "20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292",
-  "comparison": "20261202-152148-cmp-comparison-5e21",
-  "vendor": "20261202-152150-vendor-223b",
-  "java": "20261202-152150-java-03e7",
-  "attach": "20261202-152150-attach-be48",
-  "timed": "20261207-181229-timed-712b",
-  "slower": "20261207-181229-slower-a292",
-  "slightly": "20261207-181229-slightly-1e5d",
-  "steady": "20261207-182615-steady-5919",
-  "nudged": "20261207-182615-nudged-da9b",
-  "naive": "20261207-204304-naive-ptx-2-0-nvidia-geforce-rtx-3070-e5d4",
-  "tiled": "20261207-205100-tiled-ptx-2-0-nvidia-geforce-rtx-3070-4d8d",
-  "simd": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6",
-  "nsys": "20261208-082401-nsys-59f1",
-  "unrecorded": "20261208-100945-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-33f0",
-  "cool": "20261208-104922-cool-3797",
-  "hot": "20261208-104922-hot-13dc"
+  "plain": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
+  "heavy": "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d",
+  "recompile": "20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8",
+  "fp64": "20261208-154623-fp64-opencl-1-2-gfx1100-f9d0",
+  "bailout": "20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875",
+  "naive": "20261208-154624-naive-ptx-2-0-nvidia-geforce-rtx-3070-8e5b",
+  "unrecorded": "20261208-154624-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-cd2b",
+  "tiled": "20261208-154624-tiled-ptx-2-0-nvidia-geforce-rtx-3070-ba6b",
+  "simd": "20261208-154624-simd-ptx-2-0-nvidia-geforce-rtx-3070-ef07",
+  "comparison": "20261208-154624-cmp-comparison-ad25",
+  "vendor": "20261208-154626-vendor-20d8",
+  "java": "20261208-154626-java-5f2c",
+  "timed": "20261208-154626-timed-4521",
+  "slower": "20261208-154626-slower-0f28",
+  "slightly": "20261208-154626-slightly-b4f4",
+  "steady": "20261208-154626-steady-c102",
+  "nudged": "20261208-154626-nudged-6ee6",
+  "cool": "20261208-154626-cool-613a",
+  "hot": "20261208-154626-hot-8ca3",
+  "broken": "20261208-154626-broken-324f",
+  "nsys": "20261208-154626-nsys-9e48",
+  "attach": "20261208-154626-attach-a4a8"
  },
  "advice": {
   "plain": {
-   "session": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
+   "session": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
    "runs": [
     {
-     "session": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
+     "session": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
      "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
      "findings": [
       {
@@ -108,10 +109,10 @@
    ]
   },
   "heavy": {
-   "session": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
+   "session": "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d",
    "runs": [
     {
-     "session": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
+     "session": "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -202,10 +203,10 @@
    ]
   },
   "recompile": {
-   "session": "20261202-152147-recompile-opencl-1-0-nvidia-geforce-rtx-7cf1",
+   "session": "20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8",
    "runs": [
     {
-     "session": "20261202-152147-recompile-opencl-1-0-nvidia-geforce-rtx-7cf1",
+     "session": "20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8",
      "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -314,10 +315,10 @@
    ]
   },
   "fp64": {
-   "session": "20261202-152148-fp64-opencl-1-2-gfx1100-38f2",
+   "session": "20261208-154623-fp64-opencl-1-2-gfx1100-f9d0",
    "runs": [
     {
-     "session": "20261202-152148-fp64-opencl-1-2-gfx1100-38f2",
+     "session": "20261208-154623-fp64-opencl-1-2-gfx1100-f9d0",
      "target": "OPENCL 1:2 \u00b7 gfx1100",
      "findings": [
       {
@@ -429,10 +430,10 @@
    ]
   },
   "bailout": {
-   "session": "20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292",
+   "session": "20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875",
    "runs": [
     {
-     "session": "20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292",
+     "session": "20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875",
      "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
      "findings": [
       {
@@ -445,7 +446,7 @@
        "evidence": {
         "messages": [
          "[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.",
-         "RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpt9ofsyf4 demo.Main --params=--bailout"
+         "RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpa95nzvqe demo.Main --params=--bailout"
         ]
        },
        "snippet": "",
@@ -462,7 +463,7 @@
         "goal": "breakdown",
         "label": "See what TornadoVM executed"
        },
-       "prompt_context": "Performance finding: Code is not running on the accelerator.\nTornadoVM could not compile one or more tasks for the device and executed them as plain Java, or the profiler recorded no kernel at all. Every other number is then meaningless.\nEvidence: messages = ['[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.', 'RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261202-152148-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9292/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpt9ofsyf4 demo.Main --params=--bailout'].\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Check the reported reason. Common causes: unsupported Java constructs in the task (objects, exceptions, recursion, unsupported library calls), or a missing @Parallel annotation. TornadoInsight's static checks point to the line.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: Code is not running on the accelerator.\nTornadoVM could not compile one or more tasks for the device and executed them as plain Java, or the profiler recorded no kernel at all. Every other number is then meaningless.\nEvidence: messages = ['[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.', 'RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-154623-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-a875/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpa95nzvqe demo.Main --params=--bailout'].\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Check the reported reason. Common causes: unsupported Java constructs in the task (objects, exceptions, recursion, unsupported library calls), or a missing @Parallel annotation. TornadoInsight's static checks point to the line.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       },
       {
        "id": "first-run-cost",
@@ -509,559 +510,14 @@
        "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       }
      ]
-    }
-   ]
-  },
-  "comparison": {
-   "session": "20261202-152148-cmp-comparison-5e21",
-   "runs": [
-    {
-     "session": "20261202-152148-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-b7f3",
-     "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
-     "findings": [
-      {
-       "id": "java-faster",
-       "title": "Plain Java is faster than every accelerated run",
-       "severity": "high",
-       "impact_share": null,
-       "explanation": "No device beats the plain-Java run. Usually the input is too small, the run too short (compilation dominates), or transfers dominate.",
-       "fix": "Check the first-run and transfer findings; try larger inputs and measure steady state.",
-       "evidence": {
-        "plain Java": "0.041 s",
-        "fastest accelerated": "0.196 s"
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "size-sweep",
-        "description": "Sweep input sizes to find the crossover point"
-       },
-       "next": {
-        "goal": "size",
-        "label": "Find the crossover input size"
-       },
-       "prompt_context": "Performance finding: Plain Java is faster than every accelerated run.\nNo device beats the plain-Java run. Usually the input is too small, the run too short (compilation dominates), or transfers dominate.\nEvidence: plain Java = 0.041 s; fastest accelerated = 0.196 s.\nSuggested change: Check the first-run and transfer findings; try larger inputs and measure steady state.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "first-run-cost",
-       "title": "First execution is much slower than later ones",
-       "severity": "medium",
-       "impact_share": 0.7916666666666666,
-       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
-       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
-       "evidence": {
-        "first execution": "20.00 ms",
-        "warm execution (mean)": "1.00 ms",
-        "ratio": 20.0,
-        "compilation": "0.50 ms"
-       },
-       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 0:0"
-        }
-       ],
-       "try_it": null,
-       "next": null,
-       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 20.00 ms; warm execution (mean) = 1.00 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "wrong-default-device",
-       "title": "The default device is not the fastest",
-       "severity": "medium",
-       "impact_share": 0.4243895375856418,
-       "explanation": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 is 1.7x faster than the default device SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics.",
-       "fix": "Select device 1:0 in the execution plan, or pass -D<graph>.<task>.device=1:0 when launching.",
-       "evidence": {
-        "fastest": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.196 s",
-        "default": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.341 s"
-       },
-       "snippet": "TornadoDevice device = TornadoExecutionPlan.getDevice(1, 0);\nplan.withDevice(device);",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 0:0"
-        }
-       ],
-       "try_it": null,
-       "next": {
-        "goal": "devices",
-        "label": "Compare all devices"
-       },
-       "prompt_context": "Performance finding: The default device is not the fastest.\nOPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 is 1.7x faster than the default device SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics.\nEvidence: fastest = OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.196 s; default = SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.341 s.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Select device 1:0 in the execution plan, or pass -D<graph>.<task>.device=1:0 when launching.\nExample (TornadoVM API):\nTornadoDevice device = TornadoExecutionPlan.getDevice(1, 0);\nplan.withDevice(device);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "energy",
-       "title": "The fastest device is not the most energy-efficient",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics uses 0.18 J against 0.59 J on the fastest device OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (estimate: the reported power x device time, i.e. kernels, transfers and dispatch; one-time compilation excluded).",
-       "fix": "Prefer the energy-efficient device for batch work where time is less critical.",
-       "evidence": {
-        "fastest": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.59 J, 0.196 s",
-        "most efficient": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.18 J, 0.341 s"
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": null,
-       "next": {
-        "goal": "energy",
-        "label": "Compare energy on all devices"
-       },
-       "prompt_context": "Performance finding: The fastest device is not the most energy-efficient.\nSPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics uses 0.18 J against 0.59 J on the fastest device OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (estimate: the reported power x device time, i.e. kernels, transfers and dispatch; one-time compilation excluded).\nEvidence: fastest = OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.59 J, 0.196 s; most efficient = SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.18 J, 0.341 s.\nSuggested change: Prefer the energy-efficient device for batch work where time is less critical.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "single-run",
-       "title": "Single measurement",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "This run was measured once; the variation between runs is unknown.",
-       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
-       "evidence": {},
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with 5 repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    },
-    {
-     "session": "20261202-152149-cmp-opencl-1-0-nvidia-geforce-rtx-3070-25ed",
-     "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": [
-      {
-       "id": "first-run-cost",
-       "title": "First execution is much slower than later ones",
-       "severity": "medium",
-       "impact_share": 0.7916666666666666,
-       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
-       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
-       "evidence": {
-        "first execution": "10.00 ms",
-        "warm execution (mean)": "0.50 ms",
-        "ratio": 20.0,
-        "compilation": "0.50 ms"
-       },
-       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 1:0"
-        }
-       ],
-       "try_it": null,
-       "next": null,
-       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 10.00 ms; warm execution (mean) = 0.50 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "single-run",
-       "title": "Single measurement",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "This run was measured once; the variation between runs is unknown.",
-       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
-       "evidence": {},
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with 5 repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    },
-    {
-     "session": "20261202-152149-cmp-opencl-1-1-11th-gen-intel-r-core-tm-a7a7",
-     "target": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
-     "findings": [
-      {
-       "id": "first-run-cost",
-       "title": "First execution is much slower than later ones",
-       "severity": "medium",
-       "impact_share": 0.7916666666666666,
-       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
-       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
-       "evidence": {
-        "first execution": "60.00 ms",
-        "warm execution (mean)": "3.00 ms",
-        "ratio": 20.0,
-        "compilation": "0.50 ms"
-       },
-       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 1:1"
-        }
-       ],
-       "try_it": null,
-       "next": null,
-       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 60.00 ms; warm execution (mean) = 3.00 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "single-run",
-       "title": "Single measurement",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "This run was measured once; the variation between runs is unknown.",
-       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
-       "evidence": {},
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with 5 repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    },
-    {
-     "session": "20261202-152150-cmp-plain-java-baseline-99a8",
-     "target": "Plain Java (baseline)",
-     "findings": [
-      {
-       "id": "single-run",
-       "title": "Single measurement",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "This run was measured once; the variation between runs is unknown.",
-       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
-       "evidence": {},
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with 5 repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    }
-   ]
-  },
-  "vendor": {
-   "session": "20261202-152150-vendor-223b",
-   "runs": [
-    {
-     "session": "20261202-152150-vendor-223b",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": [
-      {
-       "id": "low-occupancy",
-       "title": "Low occupancy in kernel mxm",
-       "severity": "medium",
-       "impact_share": 0.6428571428571429,
-       "explanation": "nsight-systems reports Achieved Occupancy = 32%: the device runs far fewer threads at once than it could, so it cannot hide memory latency.",
-       "fix": "Expose more parallelism (@Parallel on more loops, larger problems) and tune the work-group size with WorkerGrid/GridScheduler; sweep it with a parameter sweep.",
-       "evidence": {
-        "kernel": "mxm",
-        "Achieved Occupancy": 31.5,
-        "share of device time": 0.6428571428571429
-       },
-       "snippet": "WorkerGrid grid = new WorkerGrid2D(size, size);\ngrid.setLocalWork(16, 16, 1);  // try 8x8, 16x16, 32x8 ...\nGridScheduler scheduler = new GridScheduler(\"s0.t0\", grid);\nplan.withGridScheduler(scheduler);",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "parameter-sweep",
-        "description": "Sweep the work-group size"
-       },
-       "next": {
-        "goal": "kernels",
-        "label": "Look at the kernels again after a change"
-       },
-       "prompt_context": "Performance finding: Low occupancy in kernel mxm.\nnsight-systems reports Achieved Occupancy = 32%: the device runs far fewer threads at once than it could, so it cannot hide memory latency.\nEvidence: kernel = mxm; Achieved Occupancy = 31.5; share of device time = 0.643.\nSuggested change: Expose more parallelism (@Parallel on more loops, larger problems) and tune the work-group size with WorkerGrid/GridScheduler; sweep it with a parameter sweep.\nExample (TornadoVM API):\nWorkerGrid grid = new WorkerGrid2D(size, size);\ngrid.setLocalWork(16, 16, 1);  // try 8x8, 16x16, 32x8 ...\nGridScheduler scheduler = new GridScheduler(\"s0.t0\", grid);\nplan.withGridScheduler(scheduler);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "device-idle",
-       "title": "Execution units idle or stalled in reduce",
-       "severity": "medium",
-       "impact_share": 0.21428571428571427,
-       "explanation": "nsight-systems reports Stall % = 55%. The device spends much of the kernel waiting, usually for memory or because too few threads are active.",
-       "fix": "Check memory access patterns (contiguous accesses by neighbouring threads) and the work-group size; consider local memory for reused data.",
-       "evidence": {
-        "kernel": "reduce",
-        "Stall %": 55.0,
-        "share of device time": 0.21428571428571427
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "parameter-sweep",
-        "description": "Sweep the work-group size"
-       },
-       "next": {
-        "goal": "kernels",
-        "label": "Look at the kernels again after a change"
-       },
-       "prompt_context": "Performance finding: Execution units idle or stalled in reduce.\nnsight-systems reports Stall % = 55%. The device spends much of the kernel waiting, usually for memory or because too few threads are active.\nEvidence: kernel = reduce; Stall % = 55; share of device time = 0.214.\nSuggested change: Check memory access patterns (contiguous accesses by neighbouring threads) and the work-group size; consider local memory for reused data.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "memory-bound",
-       "title": "Kernel copy is memory-bound",
-       "severity": "medium",
-       "impact_share": 0.14285714285714285,
-       "explanation": "nsight-systems reports DRAM Bandwidth % = 82%: the kernel is limited by memory bandwidth, not computation.",
-       "fix": "Reuse data from local/shared memory (KernelContext API), improve the data layout (struct of arrays), use smaller types (half/float) or vector types.",
-       "evidence": {
-        "kernel": "copy",
-        "DRAM Bandwidth %": 82.0,
-        "share of device time": 0.14285714285714285
-       },
-       "snippet": "// KernelContext: load a tile into local memory once, reuse it many times\nfloat[] tile = context.allocateFloatLocalArray(TILE * TILE);",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
-       "tasks": [],
-       "try_it": null,
-       "next": {
-        "goal": "kernels",
-        "label": "Look at the kernels again after a change"
-       },
-       "prompt_context": "Performance finding: Kernel copy is memory-bound.\nnsight-systems reports DRAM Bandwidth % = 82%: the kernel is limited by memory bandwidth, not computation.\nEvidence: kernel = copy; DRAM Bandwidth % = 82; share of device time = 0.143.\nSuggested change: Reuse data from local/shared memory (KernelContext API), improve the data layout (struct of arrays), use smaller types (half/float) or vector types.\nExample (TornadoVM API):\n// KernelContext: load a tile into local memory once, reuse it many times\nfloat[] tile = context.allocateFloatLocalArray(TILE * TILE);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "noisy",
-       "title": "Measurements vary a lot between runs",
-       "severity": "low",
-       "impact_share": null,
-       "explanation": "Wall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.",
-       "fix": "Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.",
-       "evidence": {
-        "coefficient of variation": 0.21821789023599242,
-        "runs": 3
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with more repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Measurements vary a lot between runs.\nWall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.\nEvidence: coefficient of variation = 0.218; runs = 3.\nSuggested change: Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    }
-   ]
-  },
-  "java": {
-   "session": "20261202-152150-java-03e7",
-   "runs": [
-    {
-     "session": "20261202-152150-java-03e7",
-     "target": "Plain Java (baseline)",
-     "findings": [
-      {
-       "id": "acceleration-candidate",
-       "title": "Candidate for TornadoVM: demo.Main.loop",
-       "severity": "medium",
-       "impact_share": 0.9,
-       "explanation": "These methods of your code take most of the CPU time: demo.Main.loop 75%; demo.Main.fill 15%. Loops over arrays in them (independent iterations, the same operation per element) are what TornadoVM runs on a GPU or on all CPU cores.",
-       "fix": "Move the loop body into a static method over TornadoVM arrays (FloatArray, ...), mark the parallel loop with @Parallel, run it in a TaskGraph, then profile the TornadoVM version (TornadoVM profiling) and compare with this run.",
-       "evidence": {
-        "hot methods (share of samples)": [
-         "demo.Main.loop: 75.0%",
-         "demo.Main.fill: 15.0%"
-        ],
-        "samples": 400
-       },
-       "snippet": "public static void compute(FloatArray in, FloatArray out) {\n    for (@Parallel int i = 0; i < in.getSize(); i++) {\n        out.set(i, f(in.get(i)));       // the body of the hot loop\n    }\n}\nTaskGraph tg = new TaskGraph(\"s0\")\n    .transferToDevice(DataTransferMode.FIRST_EXECUTION, in)\n    .task(\"t0\", MyApp::compute, in, out)\n    .transferToHost(DataTransferMode.EVERY_EXECUTION, out);",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
-       "tasks": [
-        {
-         "task": "",
-         "method": "demo.Main.loop",
-         "device": "JVM"
-        },
-        {
-         "task": "",
-         "method": "demo.Main.fill",
-         "device": "JVM"
-        }
-       ],
-       "try_it": null,
-       "next": {
-        "goal": "quick",
-        "label": "After porting: profile the TornadoVM version"
-       },
-       "prompt_context": "Performance finding: Candidate for TornadoVM: demo.Main.loop.\nThese methods of your code take most of the CPU time: demo.Main.loop 75%; demo.Main.fill 15%. Loops over arrays in them (independent iterations, the same operation per element) are what TornadoVM runs on a GPU or on all CPU cores.\nEvidence: hot methods (share of samples) = ['demo.Main.loop: 75.0%', 'demo.Main.fill: 15.0%']; samples = 400.\nAffected Java methods: demo.Main.fill, demo.Main.loop.\nSuggested change: Move the loop body into a static method over TornadoVM arrays (FloatArray, ...), mark the parallel loop with @Parallel, run it in a TaskGraph, then profile the TornadoVM version (TornadoVM profiling) and compare with this run.\nExample (TornadoVM API):\npublic static void compute(FloatArray in, FloatArray out) {\n    for (@Parallel int i = 0; i < in.getSize(); i++) {\n        out.set(i, f(in.get(i)));       // the body of the hot loop\n    }\n}\nTaskGraph tg = new TaskGraph(\"s0\")\n    .transferToDevice(DataTransferMode.FIRST_EXECUTION, in)\n    .task(\"t0\", MyApp::compute, in, out)\n    .transferToHost(DataTransferMode.EVERY_EXECUTION, out);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "gc-pressure",
-       "title": "Garbage collection slows the host side",
-       "severity": "medium",
-       "impact_share": 0.45,
-       "explanation": "The JVM spends 0.90 s in garbage collection (12 collections).",
-       "fix": "Allocate TornadoVM arrays (FloatArray, IntArray, ...) once and reuse them; avoid boxing and allocation inside the execution loop.",
-       "evidence": {
-        "GC time": "900 ms",
-        "collections": 12,
-        "top host methods": [
-         "demo.Main.loop"
-        ]
-       },
-       "snippet": "FloatArray input = new FloatArray(size);  // allocate once, off-heap\nfor (int i = 0; i < iterations; i++) {\n    fill(input, i);                         // reuse the same buffer\n    plan.execute();\n}",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": null,
-       "next": {
-        "goal": "java",
-        "label": "Look at the Java side"
-       },
-       "prompt_context": "Performance finding: Garbage collection slows the host side.\nThe JVM spends 0.90 s in garbage collection (12 collections).\nEvidence: GC time = 900 ms; collections = 12; top host methods = ['demo.Main.loop'].\nSuggested change: Allocate TornadoVM arrays (FloatArray, IntArray, ...) once and reuse them; avoid boxing and allocation inside the execution loop.\nExample (TornadoVM API):\nFloatArray input = new FloatArray(size);  // allocate once, off-heap\nfor (int i = 0; i < iterations; i++) {\n    fill(input, i);                         // reuse the same buffer\n    plan.execute();\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "noisy",
-       "title": "Measurements vary a lot between runs",
-       "severity": "low",
-       "impact_share": null,
-       "explanation": "Wall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.",
-       "fix": "Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.",
-       "evidence": {
-        "coefficient of variation": 0.21821789023599242,
-        "runs": 3
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with more repetitions"
-       },
-       "next": null,
-       "prompt_context": "Performance finding: Measurements vary a lot between runs.\nWall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.\nEvidence: coefficient of variation = 0.218; runs = 3.\nSuggested change: Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    }
-   ]
-  },
-  "attach": {
-   "session": "20261202-152150-attach-be48",
-   "runs": [
-    {
-     "session": "20261202-152150-attach-be48",
-     "target": "",
-     "findings": [
-      {
-       "id": "idle-recording",
-       "title": "The JVM was mostly idle during the recording",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "95% of the samples are threads waiting (for connections, locks or sleep). There was little work to measure.",
-       "fix": "Send the application work while recording (for a server: requests in a loop), or record for longer during a busy period.",
-       "evidence": {
-        "samples": 200,
-        "idle share": 0.95
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": null,
-       "next": {
-        "goal": "java",
-        "label": "Record again while the app is busy"
-       },
-       "prompt_context": "Performance finding: The JVM was mostly idle during the recording.\n95% of the samples are threads waiting (for connections, locks or sleep). There was little work to measure.\nEvidence: samples = 200; idle share = 0.95.\nSuggested change: Send the application work while recording (for a server: requests in a loop), or record for longer during a busy period.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "no-gc",
-       "title": "No garbage collection during the recording",
-       "severity": "info",
-       "impact_share": null,
-       "explanation": "The heap was not under pressure. TornadoVM arrays (FloatArray, ...) and model data live off the Java heap, so accelerated applications often allocate little on the heap.",
-       "fix": "Nothing to do.",
-       "evidence": {
-        "GC count": 0
-       },
-       "snippet": "",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [],
-       "try_it": null,
-       "next": null,
-       "prompt_context": "Performance finding: No garbage collection during the recording.\nThe heap was not under pressure. TornadoVM arrays (FloatArray, ...) and model data live off the Java heap, so accelerated applications often allocate little on the heap.\nEvidence: GC count = 0.\nSuggested change: Nothing to do.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      }
-     ]
-    }
-   ]
-  },
-  "timed": {
-   "session": "20261207-181229-timed-712b",
-   "runs": [
-    {
-     "session": "20261207-181229-timed-712b",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
-    }
-   ]
-  },
-  "slower": {
-   "session": "20261207-181229-slower-a292",
-   "runs": [
-    {
-     "session": "20261207-181229-slower-a292",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
-    }
-   ]
-  },
-  "slightly": {
-   "session": "20261207-181229-slightly-1e5d",
-   "runs": [
-    {
-     "session": "20261207-181229-slightly-1e5d",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
-    }
-   ]
-  },
-  "steady": {
-   "session": "20261207-182615-steady-5919",
-   "runs": [
-    {
-     "session": "20261207-182615-steady-5919",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
-    }
-   ]
-  },
-  "nudged": {
-   "session": "20261207-182615-nudged-da9b",
-   "runs": [
-    {
-     "session": "20261207-182615-nudged-da9b",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
     }
    ]
   },
   "naive": {
-   "session": "20261207-204304-naive-ptx-2-0-nvidia-geforce-rtx-3070-e5d4",
+   "session": "20261208-154624-naive-ptx-2-0-nvidia-geforce-rtx-3070-8e5b",
    "runs": [
     {
-     "session": "20261207-204304-naive-ptx-2-0-nvidia-geforce-rtx-3070-e5d4",
+     "session": "20261208-154624-naive-ptx-2-0-nvidia-geforce-rtx-3070-8e5b",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1169,11 +625,95 @@
     }
    ]
   },
-  "tiled": {
-   "session": "20261207-205100-tiled-ptx-2-0-nvidia-geforce-rtx-3070-4d8d",
+  "unrecorded": {
+   "session": "20261208-154624-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-cd2b",
    "runs": [
     {
-     "session": "20261207-205100-tiled-ptx-2-0-nvidia-geforce-rtx-3070-4d8d",
+     "session": "20261208-154624-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-cd2b",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": [
+      {
+       "id": "kernel-bound",
+       "title": "The kernel itself takes most of the time",
+       "severity": "medium",
+       "impact_share": 0.9230769230769231,
+       "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. The generated kernel was not recorded in this run, so whether it already uses local memory is not known (goal kernels records it).",
+       "fix": "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension per tile. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
+       "evidence": {
+        "kernel share": 0.9230769230769231,
+        "kernel time": "12.00 ms",
+        "executions": 5,
+        "generated kernel": "not recorded"
+       },
+       "snippet": "// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 2:0"
+        }
+       ],
+       "try_it": null,
+       "next": {
+        "goal": "kernels",
+        "label": "Look at the generated kernel"
+       },
+       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. The generated kernel was not recorded in this run, so whether it already uses local memory is not known (goal kernels records it).\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; generated kernel = not recorded.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension per tile. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "first-run-cost",
+       "title": "First execution is much slower than later ones",
+       "severity": "medium",
+       "impact_share": 0.7916666666666666,
+       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
+       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
+       "evidence": {
+        "first execution": "52.00 ms",
+        "warm execution (mean)": "2.60 ms",
+        "ratio": 20.0,
+        "compilation": "0.50 ms"
+       },
+       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 2:0"
+        }
+       ],
+       "try_it": null,
+       "next": null,
+       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 52.00 ms; warm execution (mean) = 2.60 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    }
+   ]
+  },
+  "tiled": {
+   "session": "20261208-154624-tiled-ptx-2-0-nvidia-geforce-rtx-3070-ba6b",
+   "runs": [
+    {
+     "session": "20261208-154624-tiled-ptx-2-0-nvidia-geforce-rtx-3070-ba6b",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1284,10 +824,10 @@
    ]
   },
   "simd": {
-   "session": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6",
+   "session": "20261208-154624-simd-ptx-2-0-nvidia-geforce-rtx-3070-ef07",
    "runs": [
     {
-     "session": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6",
+     "session": "20261208-154624-simd-ptx-2-0-nvidia-geforce-rtx-3070-ef07",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1397,11 +937,537 @@
     }
    ]
   },
-  "nsys": {
-   "session": "20261208-082401-nsys-59f1",
+  "comparison": {
+   "session": "20261208-154624-cmp-comparison-ad25",
    "runs": [
     {
-     "session": "20261208-082401-nsys-59f1",
+     "session": "20261208-154624-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-d7ec",
+     "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
+     "findings": [
+      {
+       "id": "java-faster",
+       "title": "Plain Java is faster than every accelerated run",
+       "severity": "high",
+       "impact_share": null,
+       "explanation": "No device beats the plain-Java run. Usually the input is too small, the run too short (compilation dominates), or transfers dominate.",
+       "fix": "Check the first-run and transfer findings; try larger inputs and measure steady state.",
+       "evidence": {
+        "plain Java": "0.040 s",
+        "fastest accelerated": "0.182 s"
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "size-sweep",
+        "description": "Sweep input sizes to find the crossover point"
+       },
+       "next": {
+        "goal": "size",
+        "label": "Find the crossover input size"
+       },
+       "prompt_context": "Performance finding: Plain Java is faster than every accelerated run.\nNo device beats the plain-Java run. Usually the input is too small, the run too short (compilation dominates), or transfers dominate.\nEvidence: plain Java = 0.040 s; fastest accelerated = 0.182 s.\nSuggested change: Check the first-run and transfer findings; try larger inputs and measure steady state.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "first-run-cost",
+       "title": "First execution is much slower than later ones",
+       "severity": "medium",
+       "impact_share": 0.7916666666666666,
+       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
+       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
+       "evidence": {
+        "first execution": "20.00 ms",
+        "warm execution (mean)": "1.00 ms",
+        "ratio": 20.0,
+        "compilation": "0.50 ms"
+       },
+       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 0:0"
+        }
+       ],
+       "try_it": null,
+       "next": null,
+       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 20.00 ms; warm execution (mean) = 1.00 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "wrong-default-device",
+       "title": "The default device is not the fastest",
+       "severity": "medium",
+       "impact_share": 0.456852523548706,
+       "explanation": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 is 1.8x faster than the default device SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics.",
+       "fix": "Select device 1:0 in the execution plan, or pass -D<graph>.<task>.device=1:0 when launching.",
+       "evidence": {
+        "fastest": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.182 s",
+        "default": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.334 s"
+       },
+       "snippet": "TornadoDevice device = TornadoExecutionPlan.getDevice(1, 0);\nplan.withDevice(device);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 0:0"
+        }
+       ],
+       "try_it": null,
+       "next": {
+        "goal": "devices",
+        "label": "Compare all devices"
+       },
+       "prompt_context": "Performance finding: The default device is not the fastest.\nOPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 is 1.8x faster than the default device SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics.\nEvidence: fastest = OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.182 s; default = SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.334 s.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Select device 1:0 in the execution plan, or pass -D<graph>.<task>.device=1:0 when launching.\nExample (TornadoVM API):\nTornadoDevice device = TornadoExecutionPlan.getDevice(1, 0);\nplan.withDevice(device);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "energy",
+       "title": "The fastest device is not the most energy-efficient",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics uses 0.18 J against 0.59 J on the fastest device OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (estimate: the reported power x device time, i.e. kernels, transfers and dispatch; one-time compilation excluded).",
+       "fix": "Prefer the energy-efficient device for batch work where time is less critical.",
+       "evidence": {
+        "fastest": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.59 J, 0.182 s",
+        "most efficient": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.18 J, 0.334 s"
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": null,
+       "next": {
+        "goal": "energy",
+        "label": "Compare energy on all devices"
+       },
+       "prompt_context": "Performance finding: The fastest device is not the most energy-efficient.\nSPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics uses 0.18 J against 0.59 J on the fastest device OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (estimate: the reported power x device time, i.e. kernels, transfers and dispatch; one-time compilation excluded).\nEvidence: fastest = OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070: 0.59 J, 0.182 s; most efficient = SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics: 0.18 J, 0.334 s.\nSuggested change: Prefer the energy-efficient device for batch work where time is less critical.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    },
+    {
+     "session": "20261208-154625-cmp-opencl-1-0-nvidia-geforce-rtx-3070-c6f7",
+     "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": [
+      {
+       "id": "first-run-cost",
+       "title": "First execution is much slower than later ones",
+       "severity": "medium",
+       "impact_share": 0.7916666666666666,
+       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
+       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
+       "evidence": {
+        "first execution": "10.00 ms",
+        "warm execution (mean)": "0.50 ms",
+        "ratio": 20.0,
+        "compilation": "0.50 ms"
+       },
+       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 1:0"
+        }
+       ],
+       "try_it": null,
+       "next": null,
+       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 10.00 ms; warm execution (mean) = 0.50 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    },
+    {
+     "session": "20261208-154625-cmp-opencl-1-1-11th-gen-intel-r-core-tm-2014",
+     "target": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+     "findings": [
+      {
+       "id": "first-run-cost",
+       "title": "First execution is much slower than later ones",
+       "severity": "medium",
+       "impact_share": 0.7916666666666666,
+       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
+       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
+       "evidence": {
+        "first execution": "60.00 ms",
+        "warm execution (mean)": "3.00 ms",
+        "ratio": 20.0,
+        "compilation": "0.50 ms"
+       },
+       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 1:1"
+        }
+       ],
+       "try_it": null,
+       "next": null,
+       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 60.00 ms; warm execution (mean) = 3.00 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    },
+    {
+     "session": "20261208-154626-cmp-plain-java-baseline-f023",
+     "target": "Plain Java (baseline)",
+     "findings": [
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    }
+   ]
+  },
+  "vendor": {
+   "session": "20261208-154626-vendor-20d8",
+   "runs": [
+    {
+     "session": "20261208-154626-vendor-20d8",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": [
+      {
+       "id": "low-occupancy",
+       "title": "Low occupancy in kernel mxm",
+       "severity": "medium",
+       "impact_share": 0.6428571428571429,
+       "explanation": "nsight-systems reports Achieved Occupancy = 32%: the device runs far fewer threads at once than it could, so it cannot hide memory latency.",
+       "fix": "Expose more parallelism (@Parallel on more loops, larger problems) and tune the work-group size with WorkerGrid/GridScheduler; sweep it with a parameter sweep.",
+       "evidence": {
+        "kernel": "mxm",
+        "Achieved Occupancy": 31.5,
+        "share of device time": 0.6428571428571429
+       },
+       "snippet": "WorkerGrid grid = new WorkerGrid2D(size, size);\ngrid.setLocalWork(16, 16, 1);  // try 8x8, 16x16, 32x8 ...\nGridScheduler scheduler = new GridScheduler(\"s0.t0\", grid);\nplan.withGridScheduler(scheduler);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "parameter-sweep",
+        "description": "Sweep the work-group size"
+       },
+       "next": {
+        "goal": "kernels",
+        "label": "Look at the kernels again after a change"
+       },
+       "prompt_context": "Performance finding: Low occupancy in kernel mxm.\nnsight-systems reports Achieved Occupancy = 32%: the device runs far fewer threads at once than it could, so it cannot hide memory latency.\nEvidence: kernel = mxm; Achieved Occupancy = 31.5; share of device time = 0.643.\nSuggested change: Expose more parallelism (@Parallel on more loops, larger problems) and tune the work-group size with WorkerGrid/GridScheduler; sweep it with a parameter sweep.\nExample (TornadoVM API):\nWorkerGrid grid = new WorkerGrid2D(size, size);\ngrid.setLocalWork(16, 16, 1);  // try 8x8, 16x16, 32x8 ...\nGridScheduler scheduler = new GridScheduler(\"s0.t0\", grid);\nplan.withGridScheduler(scheduler);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "device-idle",
+       "title": "Execution units idle or stalled in reduce",
+       "severity": "medium",
+       "impact_share": 0.21428571428571427,
+       "explanation": "nsight-systems reports Stall % = 55%. The device spends much of the kernel waiting, usually for memory or because too few threads are active.",
+       "fix": "Check memory access patterns (contiguous accesses by neighbouring threads) and the work-group size; consider local memory for reused data.",
+       "evidence": {
+        "kernel": "reduce",
+        "Stall %": 55.0,
+        "share of device time": 0.21428571428571427
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "parameter-sweep",
+        "description": "Sweep the work-group size"
+       },
+       "next": {
+        "goal": "kernels",
+        "label": "Look at the kernels again after a change"
+       },
+       "prompt_context": "Performance finding: Execution units idle or stalled in reduce.\nnsight-systems reports Stall % = 55%. The device spends much of the kernel waiting, usually for memory or because too few threads are active.\nEvidence: kernel = reduce; Stall % = 55; share of device time = 0.214.\nSuggested change: Check memory access patterns (contiguous accesses by neighbouring threads) and the work-group size; consider local memory for reused data.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "memory-bound",
+       "title": "Kernel copy is memory-bound",
+       "severity": "medium",
+       "impact_share": 0.14285714285714285,
+       "explanation": "nsight-systems reports DRAM Bandwidth % = 82%: the kernel is limited by memory bandwidth, not computation.",
+       "fix": "Reuse data from local/shared memory (KernelContext API), improve the data layout (struct of arrays), use smaller types (half/float) or vector types.",
+       "evidence": {
+        "kernel": "copy",
+        "DRAM Bandwidth %": 82.0,
+        "share of device time": 0.14285714285714285
+       },
+       "snippet": "// KernelContext: load a tile into local memory once, reuse it many times\nfloat[] tile = context.allocateFloatLocalArray(TILE * TILE);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
+       "tasks": [],
+       "try_it": null,
+       "next": {
+        "goal": "kernels",
+        "label": "Look at the kernels again after a change"
+       },
+       "prompt_context": "Performance finding: Kernel copy is memory-bound.\nnsight-systems reports DRAM Bandwidth % = 82%: the kernel is limited by memory bandwidth, not computation.\nEvidence: kernel = copy; DRAM Bandwidth % = 82; share of device time = 0.143.\nSuggested change: Reuse data from local/shared memory (KernelContext API), improve the data layout (struct of arrays), use smaller types (half/float) or vector types.\nExample (TornadoVM API):\n// KernelContext: load a tile into local memory once, reuse it many times\nfloat[] tile = context.allocateFloatLocalArray(TILE * TILE);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "noisy",
+       "title": "Measurements vary a lot between runs",
+       "severity": "low",
+       "impact_share": null,
+       "explanation": "Wall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.",
+       "fix": "Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.",
+       "evidence": {
+        "coefficient of variation": 0.21821789023599242,
+        "runs": 3
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with more repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Measurements vary a lot between runs.\nWall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.\nEvidence: coefficient of variation = 0.218; runs = 3.\nSuggested change: Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    }
+   ]
+  },
+  "java": {
+   "session": "20261208-154626-java-5f2c",
+   "runs": [
+    {
+     "session": "20261208-154626-java-5f2c",
+     "target": "Plain Java (baseline)",
+     "findings": [
+      {
+       "id": "acceleration-candidate",
+       "title": "Candidate for TornadoVM: demo.Main.loop",
+       "severity": "medium",
+       "impact_share": 0.9,
+       "explanation": "These methods of your code take most of the CPU time: demo.Main.loop 75%; demo.Main.fill 15%. Loops over arrays in them (independent iterations, the same operation per element) are what TornadoVM runs on a GPU or on all CPU cores.",
+       "fix": "Move the loop body into a static method over TornadoVM arrays (FloatArray, ...), mark the parallel loop with @Parallel, run it in a TaskGraph, then profile the TornadoVM version (TornadoVM profiling) and compare with this run.",
+       "evidence": {
+        "hot methods (share of samples)": [
+         "demo.Main.loop: 75.0%",
+         "demo.Main.fill: 15.0%"
+        ],
+        "samples": 400
+       },
+       "snippet": "public static void compute(FloatArray in, FloatArray out) {\n    for (@Parallel int i = 0; i < in.getSize(); i++) {\n        out.set(i, f(in.get(i)));       // the body of the hot loop\n    }\n}\nTaskGraph tg = new TaskGraph(\"s0\")\n    .transferToDevice(DataTransferMode.FIRST_EXECUTION, in)\n    .task(\"t0\", MyApp::compute, in, out)\n    .transferToHost(DataTransferMode.EVERY_EXECUTION, out);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
+       "tasks": [
+        {
+         "task": "",
+         "method": "demo.Main.loop",
+         "device": "JVM"
+        },
+        {
+         "task": "",
+         "method": "demo.Main.fill",
+         "device": "JVM"
+        }
+       ],
+       "try_it": null,
+       "next": {
+        "goal": "quick",
+        "label": "After porting: profile the TornadoVM version"
+       },
+       "prompt_context": "Performance finding: Candidate for TornadoVM: demo.Main.loop.\nThese methods of your code take most of the CPU time: demo.Main.loop 75%; demo.Main.fill 15%. Loops over arrays in them (independent iterations, the same operation per element) are what TornadoVM runs on a GPU or on all CPU cores.\nEvidence: hot methods (share of samples) = ['demo.Main.loop: 75.0%', 'demo.Main.fill: 15.0%']; samples = 400.\nAffected Java methods: demo.Main.fill, demo.Main.loop.\nSuggested change: Move the loop body into a static method over TornadoVM arrays (FloatArray, ...), mark the parallel loop with @Parallel, run it in a TaskGraph, then profile the TornadoVM version (TornadoVM profiling) and compare with this run.\nExample (TornadoVM API):\npublic static void compute(FloatArray in, FloatArray out) {\n    for (@Parallel int i = 0; i < in.getSize(); i++) {\n        out.set(i, f(in.get(i)));       // the body of the hot loop\n    }\n}\nTaskGraph tg = new TaskGraph(\"s0\")\n    .transferToDevice(DataTransferMode.FIRST_EXECUTION, in)\n    .task(\"t0\", MyApp::compute, in, out)\n    .transferToHost(DataTransferMode.EVERY_EXECUTION, out);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "gc-pressure",
+       "title": "Garbage collection slows the host side",
+       "severity": "medium",
+       "impact_share": 0.45,
+       "explanation": "The JVM spends 0.90 s in garbage collection (12 collections).",
+       "fix": "Allocate TornadoVM arrays (FloatArray, IntArray, ...) once and reuse them; avoid boxing and allocation inside the execution loop.",
+       "evidence": {
+        "GC time": "900 ms",
+        "collections": 12,
+        "top host methods": [
+         "demo.Main.loop"
+        ]
+       },
+       "snippet": "FloatArray input = new FloatArray(size);  // allocate once, off-heap\nfor (int i = 0; i < iterations; i++) {\n    fill(input, i);                         // reuse the same buffer\n    plan.execute();\n}",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": null,
+       "next": {
+        "goal": "java",
+        "label": "Look at the Java side"
+       },
+       "prompt_context": "Performance finding: Garbage collection slows the host side.\nThe JVM spends 0.90 s in garbage collection (12 collections).\nEvidence: GC time = 900 ms; collections = 12; top host methods = ['demo.Main.loop'].\nSuggested change: Allocate TornadoVM arrays (FloatArray, IntArray, ...) once and reuse them; avoid boxing and allocation inside the execution loop.\nExample (TornadoVM API):\nFloatArray input = new FloatArray(size);  // allocate once, off-heap\nfor (int i = 0; i < iterations; i++) {\n    fill(input, i);                         // reuse the same buffer\n    plan.execute();\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "noisy",
+       "title": "Measurements vary a lot between runs",
+       "severity": "low",
+       "impact_share": null,
+       "explanation": "Wall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.",
+       "fix": "Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.",
+       "evidence": {
+        "coefficient of variation": 0.21821789023599242,
+        "runs": 3
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with more repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Measurements vary a lot between runs.\nWall time varies by 22% between repetitions, so small improvements cannot be distinguished from noise.\nEvidence: coefficient of variation = 0.218; runs = 3.\nSuggested change: Use more repetitions and warm-up launches, close other GPU users, and check power/thermal settings.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    }
+   ]
+  },
+  "timed": {
+   "session": "20261208-154626-timed-4521",
+   "runs": [
+    {
+     "session": "20261208-154626-timed-4521",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "slower": {
+   "session": "20261208-154626-slower-0f28",
+   "runs": [
+    {
+     "session": "20261208-154626-slower-0f28",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "slightly": {
+   "session": "20261208-154626-slightly-b4f4",
+   "runs": [
+    {
+     "session": "20261208-154626-slightly-b4f4",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "steady": {
+   "session": "20261208-154626-steady-c102",
+   "runs": [
+    {
+     "session": "20261208-154626-steady-c102",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "nudged": {
+   "session": "20261208-154626-nudged-6ee6",
+   "runs": [
+    {
+     "session": "20261208-154626-nudged-6ee6",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "cool": {
+   "session": "20261208-154626-cool-613a",
+   "runs": [
+    {
+     "session": "20261208-154626-cool-613a",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "hot": {
+   "session": "20261208-154626-hot-8ca3",
+   "runs": [
+    {
+     "session": "20261208-154626-hot-8ca3",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "broken": {
+   "session": "20261208-154626-broken-324f",
+   "runs": [
+    {
+     "session": "20261208-154626-broken-324f",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": []
+    }
+   ]
+  },
+  "nsys": {
+   "session": "20261208-154626-nsys-9e48",
+   "runs": [
+    {
+     "session": "20261208-154626-nsys-9e48",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1510,107 +1576,52 @@
     }
    ]
   },
-  "unrecorded": {
-   "session": "20261208-100945-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-33f0",
+  "attach": {
+   "session": "20261208-154626-attach-a4a8",
    "runs": [
     {
-     "session": "20261208-100945-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-33f0",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "session": "20261208-154626-attach-a4a8",
+     "target": "",
      "findings": [
       {
-       "id": "kernel-bound",
-       "title": "The kernel itself takes most of the time",
-       "severity": "medium",
-       "impact_share": 0.9230769230769231,
-       "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. The generated kernel was not recorded in this run, so whether it already uses local memory is not known (goal kernels records it).",
-       "fix": "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension per tile. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
-       "evidence": {
-        "kernel share": 0.9230769230769231,
-        "kernel time": "12.00 ms",
-        "executions": 5,
-        "generated kernel": "not recorded"
-       },
-       "snippet": "// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 2:0"
-        }
-       ],
-       "try_it": null,
-       "next": {
-        "goal": "kernels",
-        "label": "Look at the generated kernel"
-       },
-       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. The generated kernel was not recorded in this run, so whether it already uses local memory is not known (goal kernels records it).\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; generated kernel = not recorded.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension per tile. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "first-run-cost",
-       "title": "First execution is much slower than later ones",
-       "severity": "medium",
-       "impact_share": 0.7916666666666666,
-       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
-       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
-       "evidence": {
-        "first execution": "52.00 ms",
-        "warm execution (mean)": "2.60 ms",
-        "ratio": 20.0,
-        "compilation": "0.50 ms"
-       },
-       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
-       "docs": "https://tornadovm.readthedocs.io/en/latest/",
-       "tasks": [
-        {
-         "task": "compute.mxm",
-         "method": "demo.MatMul.matrixMultiplication",
-         "device": "Fake Device 2:0"
-        }
-       ],
-       "try_it": null,
-       "next": null,
-       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 52.00 ms; warm execution (mean) = 2.60 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
-      },
-      {
-       "id": "single-run",
-       "title": "Single measurement",
+       "id": "idle-recording",
+       "title": "The JVM was mostly idle during the recording",
        "severity": "info",
        "impact_share": null,
-       "explanation": "This run was measured once; the variation between runs is unknown.",
-       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
-       "evidence": {},
+       "explanation": "95% of the samples are threads waiting (for connections, locks or sleep). There was little work to measure.",
+       "fix": "Send the application work while recording (for a server: requests in a loop), or record for longer during a busy period.",
+       "evidence": {
+        "samples": 200,
+        "idle share": 0.95
+       },
        "snippet": "",
        "docs": "https://tornadovm.readthedocs.io/en/latest/",
        "tasks": [],
-       "try_it": {
-        "kind": "repetitions",
-        "description": "Re-run with 5 repetitions"
+       "try_it": null,
+       "next": {
+        "goal": "java",
+        "label": "Record again while the app is busy"
        },
+       "prompt_context": "Performance finding: The JVM was mostly idle during the recording.\n95% of the samples are threads waiting (for connections, locks or sleep). There was little work to measure.\nEvidence: samples = 200; idle share = 0.95.\nSuggested change: Send the application work while recording (for a server: requests in a loop), or record for longer during a busy period.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "no-gc",
+       "title": "No garbage collection during the recording",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "The heap was not under pressure. TornadoVM arrays (FloatArray, ...) and model data live off the Java heap, so accelerated applications often allocate little on the heap.",
+       "fix": "Nothing to do.",
+       "evidence": {
+        "GC count": 0
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": null,
        "next": null,
-       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: No garbage collection during the recording.\nThe heap was not under pressure. TornadoVM arrays (FloatArray, ...) and model data live off the Java heap, so accelerated applications often allocate little on the heap.\nEvidence: GC count = 0.\nSuggested change: Nothing to do.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       }
      ]
-    }
-   ]
-  },
-  "cool": {
-   "session": "20261208-104922-cool-3797",
-   "runs": [
-    {
-     "session": "20261208-104922-cool-3797",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
-    }
-   ]
-  },
-  "hot": {
-   "session": "20261208-104922-hot-13dc",
-   "runs": [
-    {
-     "session": "20261208-104922-hot-13dc",
-     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
-     "findings": []
     }
    ]
   }
@@ -1618,13 +1629,13 @@
  "comparison": {
   "rows": [
    {
-    "session": "20261202-152148-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-b7f3",
+    "session": "20261208-154624-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-d7ec",
     "label": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
     "backend": "spirv",
     "vendor": "intel",
     "device_type": "gpu",
     "status": "completed",
-    "wall_time_s": 0.3413513180003065,
+    "wall_time_s": 0.33444375399994897,
     "wall_time_cv": null,
     "repetitions": 1,
     "task_graph_time_ns": 24000000.0,
@@ -1639,16 +1650,16 @@
     "power_mw": 40000.0,
     "energy_j": 0.184,
     "jit_time_ms": null,
-    "speedup": 0.12151975929970492
+    "speedup": 0.12006953193068048
    },
    {
-    "session": "20261202-152149-cmp-opencl-1-0-nvidia-geforce-rtx-3070-25ed",
+    "session": "20261208-154625-cmp-opencl-1-0-nvidia-geforce-rtx-3070-c6f7",
     "label": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
     "backend": "opencl",
     "vendor": "nvidia",
     "device_type": "gpu",
     "status": "completed",
-    "wall_time_s": 0.19648538999990706,
+    "wall_time_s": 0.18165228099996966,
     "wall_time_cv": null,
     "repetitions": 1,
     "task_graph_time_ns": 12000000.0,
@@ -1663,16 +1674,16 @@
     "power_mw": 250000.0,
     "energy_j": 0.5875,
     "jit_time_ms": null,
-    "speedup": 0.2111145770179345
+    "speedup": 0.22106248696056963
    },
    {
-    "session": "20261202-152149-cmp-opencl-1-1-11th-gen-intel-r-core-tm-a7a7",
+    "session": "20261208-154625-cmp-opencl-1-1-11th-gen-intel-r-core-tm-2014",
     "label": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
     "backend": "opencl",
     "vendor": "intel",
     "device_type": "cpu",
     "status": "completed",
-    "wall_time_s": 0.9366377339997598,
+    "wall_time_s": 0.9283164190001116,
     "wall_time_cv": null,
     "repetitions": 1,
     "task_graph_time_ns": 72000000.0,
@@ -1687,16 +1698,16 @@
     "power_mw": 40000.0,
     "energy_j": 0.544,
     "jit_time_ms": null,
-    "speedup": 0.04428705837303466
+    "speedup": 0.04325734650170902
    },
    {
-    "session": "20261202-152150-cmp-plain-java-baseline-99a8",
+    "session": "20261208-154626-cmp-plain-java-baseline-f023",
     "label": "Plain Java (baseline)",
     "backend": "java",
     "vendor": "other",
     "device_type": "jvm",
     "status": "completed",
-    "wall_time_s": 0.04148093000003428,
+    "wall_time_s": 0.04015650499991352,
     "wall_time_cv": null,
     "repetitions": 1,
     "task_graph_time_ns": 0.0,
@@ -1714,7 +1725,7 @@
     "speedup": 1.0
    }
   ],
-  "baseline": "20261202-152150-cmp-plain-java-baseline-99a8",
+  "baseline": "20261208-154626-cmp-plain-java-baseline-f023",
   "hints": [
    {
     "level": "info",
@@ -1724,7 +1735,7 @@
    {
     "level": "info",
     "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
-    "text": "Fastest target: OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (0.20 s)."
+    "text": "Fastest target: OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (0.18 s)."
    },
    {
     "level": "warn",
@@ -1759,7 +1770,7 @@
    {
     "level": "info",
     "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
-    "text": "Fastest target: OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (0.20 s)."
+    "text": "Fastest target: OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070 (0.18 s)."
    },
    {
     "level": "warn",
@@ -1770,15 +1781,15 @@
  },
  "diffs": {
   "plain->heavy": {
-   "before": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
-   "after": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
+   "before": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
+   "after": "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d",
    "rows": [
     {
      "metric": "Wall time (median)",
      "unit": "s",
-     "before": 0.3402713559999029,
-     "after": 0.15463393799973346,
-     "change": -0.5455569936372264,
+     "before": 0.32822182399991107,
+     "after": 0.14833568100016237,
+     "change": -0.5480627120023482,
      "verdict": "better"
     },
     {
@@ -1838,7 +1849,7 @@
      "change": -0.6
     }
    ],
-   "summary": "Wall time improved by 54.6%.",
+   "summary": "Wall time improved by 54.8%.",
    "test": {
     "n": [
      1,
@@ -1850,15 +1861,15 @@
    }
   },
   "plain->recompile": {
-   "before": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
-   "after": "20261202-152147-recompile-opencl-1-0-nvidia-geforce-rtx-7cf1",
+   "before": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
+   "after": "20261208-154623-recompile-opencl-1-0-nvidia-geforce-rtx-acc8",
    "rows": [
     {
      "metric": "Wall time (median)",
      "unit": "s",
-     "before": 0.3402713559999029,
-     "after": 0.18234455800029536,
-     "change": -0.4641201653178606,
+     "before": 0.32822182399991107,
+     "after": 0.17797846099983872,
+     "change": -0.4577494609258922,
      "verdict": "better"
     },
     {
@@ -1918,7 +1929,7 @@
      "change": -0.5
     }
    ],
-   "summary": "Wall time improved by 46.4%.",
+   "summary": "Wall time improved by 45.8%.",
    "test": {
     "n": [
      1,
@@ -1930,15 +1941,15 @@
    }
   },
   "heavy->plain": {
-   "before": "20261202-152147-heavy-ptx-2-0-nvidia-geforce-rtx-3070-5eb5",
-   "after": "20261202-152147-plain-spirv-0-0-intel-r-arc-tm-a770-grap-7c27",
+   "before": "20261208-154622-heavy-ptx-2-0-nvidia-geforce-rtx-3070-003d",
+   "after": "20261208-154622-plain-spirv-0-0-intel-r-arc-tm-a770-grap-e5f8",
    "rows": [
     {
      "metric": "Wall time (median)",
      "unit": "s",
-     "before": 0.15463393799973346,
-     "after": 0.3402713559999029,
-     "change": 1.2004959609868397,
+     "before": 0.14833568100016237,
+     "after": 0.32822182399991107,
+     "change": 1.2126963774788062,
      "verdict": "worse"
     },
     {
@@ -1998,7 +2009,7 @@
      "change": 1.5
     }
    ],
-   "summary": "Wall time regressed by 120.0%.",
+   "summary": "Wall time regressed by 121.3%.",
    "test": {
     "n": [
      3,
@@ -2010,8 +2021,8 @@
    }
   },
   "vendor->java": {
-   "before": "20261202-152150-vendor-223b",
-   "after": "20261202-152150-java-03e7",
+   "before": "20261208-154626-vendor-20d8",
+   "after": "20261208-154626-java-5f2c",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2056,8 +2067,8 @@
    }
   },
   "timed->slower": {
-   "before": "20261207-181229-timed-712b",
-   "after": "20261207-181229-slower-a292",
+   "before": "20261208-154626-timed-4521",
+   "after": "20261208-154626-slower-0f28",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2086,8 +2097,8 @@
    }
   },
   "timed->slightly": {
-   "before": "20261207-181229-timed-712b",
-   "after": "20261207-181229-slightly-1e5d",
+   "before": "20261208-154626-timed-4521",
+   "after": "20261208-154626-slightly-b4f4",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2116,8 +2127,8 @@
    }
   },
   "steady->nudged": {
-   "before": "20261207-182615-steady-5919",
-   "after": "20261207-182615-nudged-da9b",
+   "before": "20261208-154626-steady-c102",
+   "after": "20261208-154626-nudged-6ee6",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2146,8 +2157,8 @@
    }
   },
   "cool->hot": {
-   "before": "20261208-104922-cool-3797",
-   "after": "20261208-104922-hot-13dc",
+   "before": "20261208-154626-cool-613a",
+   "after": "20261208-154626-hot-8ca3",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2159,7 +2170,7 @@
     }
    ],
    "tasks": [],
-   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.966 to 1.035); repeat with more repetitions. The GPU was held back during the runs (after: thermal slowdown 2.0 s): its clock follows its power and temperature limits, so compare runs made in the same state (on mains power, cool).",
+   "summary": "Wall time changed by 0.0%, not distinguishable from noise (p = 1.000; 95% interval of after/before 0.966 to 1.035); repeat with more repetitions. The GPU was held back while it was busy (after: thermal slowdown 2.0 s): its clock follows its power and temperature limits, so compare runs made in the same state (on mains power, cool).",
    "test": {
     "n": [
      3,
@@ -2177,6 +2188,37 @@
    "gpu_throttled_s": {
     "after": {
      "sw_thermal": 2.0
+    }
+   }
+  },
+  "timed->broken": {
+   "before": "20261208-154626-timed-4521",
+   "after": "20261208-154626-broken-324f",
+   "rows": [
+    {
+     "metric": "Wall time (median)",
+     "unit": "s",
+     "before": 1.0,
+     "after": null,
+     "change": null,
+     "verdict": null
+    }
+   ],
+   "tasks": [],
+   "summary": "The after session 20261208-154626-broken-324f failed: Pass 1 exited with code 1. Error: Could not find or load main class MatMul Nothing to compare: run it again.",
+   "test": {
+    "n": [
+     3,
+     0
+    ],
+    "method": "none",
+    "significant": null,
+    "note": "Needs 2 or more measured launches on each side (repeat >= 3 recommended)."
+   },
+   "unfinished": {
+    "after": {
+     "status": "failed",
+     "message": "Pass 1 exited with code 1. Error: Could not find or load main class MatMul"
     }
    }
   }

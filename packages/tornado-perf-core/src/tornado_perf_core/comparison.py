@@ -190,6 +190,15 @@ def diff(before: Session, after: Session) -> dict:
         else:
             summary = f"Wall time {direction} by {pct:.1f}%."
     result = {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
+    # a failed or cancelled side: say so, rather than explain differences that are not measurements
+    unfinished = {side: {"status": s.status, "message": s.message or ""} for side, s in (("before", before), ("after", after))
+                  if s.status in ("failed", "cancelled")}
+    if unfinished:
+        result["unfinished"] = unfinished
+        result["summary"] = " ".join(f"The {side} session {s.id} {s.status}" + (f": {s.message}" if s.message else ".")
+                                     for side, s in (("before", before), ("after", after)) if side in unfinished) \
+            + " Nothing to compare: run it again."
+        return result
     # Different tools: each profiler adds its own overhead (Nsight's tracing, the bytecode log, JFR), so
     # a change can come from the tools rather than the program.
     tools_before, tools_after = sorted(before.tools or []), sorted(after.tools or [])
@@ -212,7 +221,7 @@ def diff(before: Session, after: Session) -> dict:
         result["gpu_throttled_s"] = held
         sides = "; ".join(f"{side}: " + ", ".join(f"{THROTTLE_NAMES.get(r, r)} {v:.1f} s" for r, v in sorted(reasons.items()))
                           for side, reasons in held.items())
-        summary = (f"{summary} The GPU was held back during the runs ({sides}): its clock follows its power and "
+        summary = (f"{summary} The GPU was held back while it was busy ({sides}): its clock follows its power and "
                    "temperature limits, so compare runs made in the same state (on mains power, cool).")
         result["summary"] = summary
     # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side

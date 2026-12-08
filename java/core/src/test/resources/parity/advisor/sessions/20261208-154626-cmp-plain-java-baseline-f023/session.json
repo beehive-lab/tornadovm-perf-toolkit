@@ -1,0 +1,100 @@
+{
+  "id": "20261208-154626-cmp-plain-java-baseline-f023",
+  "name": "cmp \u00b7 Plain Java (baseline)",
+  "kind": "run",
+  "created": "2026-12-08T15:46:26.294874+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "java",
+    "vendor": "other",
+    "device_type": "jvm",
+    "name": "JVM (no acceleration)",
+    "device_id": "",
+    "runtime": "",
+    "is_default": false,
+    "key": "java",
+    "label": "Plain Java (baseline)"
+  },
+  "tools": [],
+  "config": {
+    "name": "cmp",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "/tmp/tmpa95nzvqe",
+    "main_class": "demo.Main",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "512"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [
+      "compute.mxm"
+    ],
+    "baseline_args": [
+      "--sequential"
+    ],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "max_repetitions": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": []
+  },
+  "environment": {
+    "os": "linux",
+    "os_release": "6.18.44-fc-v1362",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "tornado_version": "1.1.1-dev",
+    "tornado_sdk": "/tmp/tmpa95nzvqe/sdk",
+    "jdk": "OpenJDK 21.0.13.1",
+    "tools": {},
+    "load": {
+      "load1": 0.37,
+      "cpus": 4
+    }
+  },
+  "passes": [
+    {
+      "index": 1,
+      "tools": [],
+      "command": [
+        "/usr/local/bin/python3",
+        "/tmp/tmpa95nzvqe/sdk/bin/tornado.py",
+        "-cp",
+        "/tmp/tmpa95nzvqe",
+        "demo.Main",
+        "--params=512 --sequential"
+      ],
+      "exit_code": 0,
+      "wall_time_s": 0.04015650499991352,
+      "dir": "pass-1",
+      "wall_times": [
+        0.04015650499991352
+      ],
+      "warmup_runs": 0
+    }
+  ],
+  "artifacts": [
+    {
+      "tool": "app",
+      "kind": "log",
+      "path": "pass-1/stdout.log",
+      "label": "Pass 1 output"
+    }
+  ],
+  "summaries": {},
+  "children": [],
+  "parent": "20261208-154624-cmp-comparison-ad25",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

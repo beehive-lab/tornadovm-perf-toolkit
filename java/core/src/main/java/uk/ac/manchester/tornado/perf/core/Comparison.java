@@ -233,6 +233,21 @@ public final class Comparison {
         o.put("before", before.id()).put("after", after.id());
         o.set("rows", rows);
         o.set("tasks", tasks);
+        // a failed or cancelled side: say so, rather than explain differences that are not measurements
+        ObjectNode unfinished = Json.object();
+        List<String> said = new ArrayList<>();
+        for (Object[] side : new Object[][]{{"before", before}, {"after", after}}) {
+            Session x = (Session) side[1];
+            if (!x.status().equals("failed") && !x.status().equals("cancelled")) continue;
+            unfinished.putObject((String) side[0]).put("status", x.status()).put("message", x.message());
+            said.add("The " + side[0] + " session " + x.id() + " " + x.status() + (x.message().isEmpty() ? "." : ": " + x.message()));
+        }
+        if (!unfinished.isEmpty()) {
+            o.put("summary", String.join(" ", said) + " Nothing to compare: run it again.");
+            o.set("test", test);
+            o.set("unfinished", unfinished);
+            return o;
+        }
         // Different tools: each profiler adds its own overhead (Nsight's tracing, the bytecode log, JFR), so a change can come
         // from the tools rather than the program.
         List<String> toolsBefore = new ArrayList<>(before.tools()), toolsAfter = new ArrayList<>(after.tools());
@@ -269,7 +284,7 @@ public final class Comparison {
         }
         if (!held.isEmpty()) {
             o.set("gpu_throttled_s", held);
-            summary = summary + " The GPU was held back during the runs (" + String.join("; ", heldSides) + "): its clock follows its power and "
+            summary = summary + " The GPU was held back while it was busy (" + String.join("; ", heldSides) + "): its clock follows its power and "
                     + "temperature limits, so compare runs made in the same state (on mains power, cool).";
             o.put("summary", summary);
         }
