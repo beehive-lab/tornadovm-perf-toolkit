@@ -340,12 +340,12 @@ class Runner:
         if handle:
             handle.cancel()
 
-    def acquire_measurement(self, session: Session, handle: RunHandle):
+    def acquire_measurement(self, session: Session, handle: RunHandle, devices: list[str] | None = None):
         """Wait until nobody else measures on this machine (see :mod:`measure_lock`), then take the
         measurement lock and note the machine's load. Returns the lock, or None if cancelled while
         waiting (the session is then saved as cancelled)."""
         from .measure_lock import MeasureLock, machine_load
-        lock = MeasureLock(self.store.root, (session.target or {}).get("key", ""))
+        lock = MeasureLock(self.store.root, (session.target or {}).get("key", ""), devices)
 
         def waiting(holder: dict) -> None:
             who = holder.get("session") or "another measurement"
@@ -413,7 +413,7 @@ class Runner:
                                       "flags instead of the tornado launcher.")
                 if pass_config.launcher != "plain" and (pass_config.launcher == "java" or pass_config.mode == "jmh"):
                     from .launch import java_flags as read_java_flags
-                    java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk)
+                    java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk, env.jdk.home)
                 command = build_command(pass_config, target, env.tornado.launcher, flags, jvm, env.jdk.java,
                                         java_flags, str(run_dir / "jmh.json"))
                 if run_pass.wrapper:

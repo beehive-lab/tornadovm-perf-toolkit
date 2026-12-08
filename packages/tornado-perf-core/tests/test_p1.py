@@ -154,6 +154,20 @@ def test_a_kernel_that_takes_the_time_is_the_finding(env, store):
     assert "local memory (KernelContext) and the device's matrix units" in f.explanation
     assert "where TornadoVM exposes them" not in f.fix and "accumulator tiles" in f.fix
 
+def test_kernel_times_alone_from_a_vendor_profiler_keep_the_kernel_finding(env, store):
+    _, session = _findings(env, store, ["--naive-kernel"])
+    times = {"kernels": [{"name": "mxm", "time_ns": 9e8, "calls": 100, "metrics": {"Avg (ns)": 9e6}}], "metrics": {}}
+    session.summaries["nsight-systems"] = times  # Nsight Systems: kernel times, no occupancy or stalls
+    store.save(session)
+    found = {f.id: f for f in advise(session, store)}
+    f = found["kernel-bound"]
+    assert f.explanation.endswith("Nsight Systems recorded the kernel times, not why they are long.")
+    assert f.evidence["kernel times from"] == "Nsight Systems" and "Nsight Compute" in f.fix
+    times["kernels"][0]["metrics"]["Achieved Occupancy"] = 31.5  # a profiler that says why: its finding instead
+    store.save(session)
+    found = {f.id: f for f in advise(session, store)}
+    assert "kernel-bound" not in found and "low-occupancy" in found
+
 def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     from tornado_perf_core.adapters.tornado_native import _KERNEL_MARKERS, _LOCAL_MEMORY
     code = ("__kernel void a(__global float *x) { __local float t[256]; }\n"
@@ -165,6 +179,12 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     helper = "static inline void st(simdgroup_float8x8 m, threadgroup float *p, int base) { }"
     opencl = "__kernel void mxm(__global long *_kernel_context, __constant uchar *_constant_region, __local uchar *_local_region, __global int *_atomics) {\n  barrier(CLK_LOCAL_MEM_FENCE);\n}"
     assert not _LOCAL_MEMORY.search(metal) and not _LOCAL_MEMORY.search(helper) and not _LOCAL_MEMORY.search(opencl)
+    # CUDA / HIP C and PTX: the local region is a shared buffer in every kernel; only other arrays count
+    for none in ("extern __shared__ char _local_region[];", ".shared .align 8 .b8 _local_region[];",
+                 ".param .u64 .ptr .shared .align 8 kernel_param_1", "OpTypePointer Workgroup %uchar"):
+        assert not _LOCAL_MEMORY.search(none), none
+    for some in ("__shared__ float ul_0[256];", "__shared__ volatile float ul_1[64];", ".shared .align 4 .b8 ul_0[1024];"):
+        assert _LOCAL_MEMORY.search(some), some
     assert _LOCAL_MEMORY.search(metal.replace("{\n", "{\n  threadgroup float v0[256];\n"))  # as on an M4 Pro
     assert _LOCAL_MEMORY.search(opencl.replace("{\n", "{\n  __local float ul_0[256];\n"))
     from tornado_perf_core.adapters.tornado_native import uses_matrix_units
@@ -174,6 +194,8 @@ def test_generated_kernels_with_local_memory_and_metal_kernels_are_recognised():
     assert uses_matrix_units(prelude + metal.replace("{\n", "{\n  simdgroup_float8x8 acc = tc_simdgroup_load(arg1, 0);\n"))
     assert uses_matrix_units('extern "C" __global__ void k(half *a) { wmma::mma_sync(c, a, b, c); }')
     assert uses_matrix_units(".entry k() {\n  wmma.mma.sync.aligned.row.col.m16n16k16.f32.f16 {%f1}, {%r1}, {%r2}, {%f1};\n}")
+    assert uses_matrix_units('extern "C" __global__ __launch_bounds__(256) void k(float *d) {\n'
+                             '  acc = __builtin_amdgcn_mfma_f32_32x32x8f16(a, b, acc, 0, 0, 0);\n}')  # HIP
 
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock

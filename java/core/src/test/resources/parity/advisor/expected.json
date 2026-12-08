@@ -16,7 +16,8 @@
   "nudged": "20261207-182615-nudged-da9b",
   "naive": "20261207-204304-naive-ptx-2-0-nvidia-geforce-rtx-3070-e5d4",
   "tiled": "20261207-205100-tiled-ptx-2-0-nvidia-geforce-rtx-3070-4d8d",
-  "simd": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6"
+  "simd": "20261207-210610-simd-ptx-2-0-nvidia-geforce-rtx-3070-dea6",
+  "nsys": "20261208-082401-nsys-59f1"
  },
  "advice": {
   "plain": {
@@ -1066,7 +1067,7 @@
        "severity": "medium",
        "impact_share": 0.9230769230769231,
        "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it.",
-       "fix": "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.",
+       "fix": "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
        "evidence": {
         "kernel share": 0.9230769230769231,
         "kernel time": "12.00 ms",
@@ -1086,7 +1087,7 @@
         "goal": "kernels",
         "label": "Look at the generated kernel"
        },
-       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.\nExample (TornadoVM API):\n// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       },
       {
        "id": "first-run-cost",
@@ -1178,7 +1179,7 @@
        "severity": "medium",
        "impact_share": 0.9230769230769231,
        "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext), so the next gains come from how much work each thread does with what it loads.",
-       "fix": "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; use the device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the tile and work-group size. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.",
+       "fix": "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; use the device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the tile and work-group size. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
        "evidence": {
         "kernel share": 0.9230769230769231,
         "kernel time": "12.00 ms",
@@ -1200,7 +1201,7 @@
         "goal": "kernels",
         "label": "Look at the generated kernel"
        },
-       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext), so the next gains come from how much work each thread does with what it loads.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; local memory = True; matrix units = False.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; use the device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the tile and work-group size. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.\nExample (TornadoVM API):\n// Each thread computes a 2x2 block of c: every value read from the tiles\n// is used twice as often (row0/row1, col0/col1 from the thread's indices)\nfloat s00 = 0, s01 = 0, s10 = 0, s11 = 0;\nfor (int k = 0; k < TILE; k++) {\n    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext), so the next gains come from how much work each thread does with what it loads.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; local memory = True; matrix units = False.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; use the device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the tile and work-group size. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// Each thread computes a 2x2 block of c: every value read from the tiles\n// is used twice as often (row0/row1, col0/col1 from the thread's indices)\nfloat s00 = 0, s01 = 0, s10 = 0, s11 = 0;\nfor (int k = 0; k < TILE; k++) {\n    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       },
       {
        "id": "first-run-cost",
@@ -1292,7 +1293,7 @@
        "severity": "medium",
        "impact_share": 0.9230769230769231,
        "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext) and the device's matrix units, so the next gains come from how much work each thread does with what it loads.",
-       "fix": "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; sweep the tile and work-group size. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.",
+       "fix": "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; sweep the tile and work-group size. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
        "evidence": {
         "kernel share": 0.9230769230769231,
         "kernel time": "12.00 ms",
@@ -1314,7 +1315,120 @@
         "goal": "kernels",
         "label": "Look at the generated kernel"
        },
-       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext) and the device's matrix units, so the next gains come from how much work each thread does with what it loads.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; local memory = True; matrix units = True.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; sweep the tile and work-group size. Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the kernel hits.\nExample (TornadoVM API):\n// Each thread computes a 2x2 block of c: every value read from the tiles\n// is used twice as often (row0/row1, col0/col1 from the thread's indices)\nfloat s00 = 0, s01 = 0, s10 = 0, s11 = 0;\nfor (int k = 0; k < TILE; k++) {\n    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. The generated kernel already uses local memory (KernelContext) and the device's matrix units, so the next gains come from how much work each thread does with what it loads.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; local memory = True; matrix units = True.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the shared dimension per tile so there are fewer barriers; sweep the tile and work-group size. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// Each thread computes a 2x2 block of c: every value read from the tiles\n// is used twice as often (row0/row1, col0/col1 from the thread's indices)\nfloat s00 = 0, s01 = 0, s10 = 0, s11 = 0;\nfor (int k = 0; k < TILE; k++) {\n    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n}\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "first-run-cost",
+       "title": "First execution is much slower than later ones",
+       "severity": "medium",
+       "impact_share": 0.7916666666666666,
+       "explanation": "The first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.",
+       "fix": "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.",
+       "evidence": {
+        "first execution": "52.00 ms",
+        "warm execution (mean)": "2.60 ms",
+        "ratio": 20.0,
+        "compilation": "0.50 ms"
+       },
+       "snippet": "TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 2:0"
+        }
+       ],
+       "try_it": null,
+       "next": null,
+       "prompt_context": "Performance finding: First execution is much slower than later ones.\nThe first execution takes 20x longer than a warm execution: it includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program (each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change it. With few executions, this one-time cost dominates: here 79% of the TornadoVM time.\nEvidence: first execution = 52.00 ms; warm execution (mean) = 2.60 ms; ratio = 20; compilation = 0.50 ms.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: In your program: execute the plan once before you start timing (warm-up), then time only the later executions; or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady state of this run now: TornadoPulse \u2192 First vs warm.\nExample (TornadoVM API):\nTornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\nplan.execute();                       // warm-up: compiles the kernels, not timed\nlong start = System.nanoTime();\nfor (int i = 0; i < iterations; i++) {\n    plan.execute();                   // steady state\n}\nlong perExecution = (System.nanoTime() - start) / iterations;\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "repeated-transfers",
+       "title": "The same data is copied to the device in every execution",
+       "severity": "medium",
+       "impact_share": null,
+       "explanation": "These objects are transferred host-to-device every time the task graph runs. If they do not change between executions, copying them once is enough.",
+       "fix": "Use DataTransferMode.FIRST_EXECUTION for inputs that do not change, or keep the data on the device between task graphs (persist on device / consume from device).",
+       "evidence": {
+        "objects": [
+         "uk.ac.manchester.tornado.api.types.arrays.FloatArray@194bcebf in lookUpBufferX: 2 transfers",
+         "uk.ac.manchester.tornado.api.types.arrays.IntArray@6c8bca63 in rmsnorm: 2 transfers"
+        ]
+       },
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 2:0"
+        }
+       ],
+       "try_it": null,
+       "next": {
+        "goal": "breakdown",
+        "label": "See the transfers per execution"
+       },
+       "prompt_context": "Performance finding: The same data is copied to the device in every execution.\nThese objects are transferred host-to-device every time the task graph runs. If they do not change between executions, copying them once is enough.\nEvidence: objects = ['uk.ac.manchester.tornado.api.types.arrays.FloatArray@194bcebf in lookUpBufferX: 2 transfers', 'uk.ac.manchester.tornado.api.types.arrays.IntArray@6c8bca63 in rmsnorm: 2 transfers'].\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Use DataTransferMode.FIRST_EXECUTION for inputs that do not change, or keep the data on the device between task graphs (persist on device / consume from device).\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      },
+      {
+       "id": "single-run",
+       "title": "Single measurement",
+       "severity": "info",
+       "impact_share": null,
+       "explanation": "This run was measured once; the variation between runs is unknown.",
+       "fix": "Use 3\u20135 repetitions to get a median and see the noise.",
+       "evidence": {},
+       "snippet": "",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/",
+       "tasks": [],
+       "try_it": {
+        "kind": "repetitions",
+        "description": "Re-run with 5 repetitions"
+       },
+       "next": null,
+       "prompt_context": "Performance finding: Single measurement.\nThis run was measured once; the variation between runs is unknown.\nSuggested change: Use 3\u20135 repetitions to get a median and see the noise.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+      }
+     ]
+    }
+   ]
+  },
+  "nsys": {
+   "session": "20261208-082401-nsys-59f1",
+   "runs": [
+    {
+     "session": "20261208-082401-nsys-59f1",
+     "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
+     "findings": [
+      {
+       "id": "kernel-bound",
+       "title": "The kernel itself takes most of the time",
+       "severity": "medium",
+       "impact_share": 0.9230769230769231,
+       "explanation": "The kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. Nsight Systems recorded the kernel times, not why they are long.",
+       "fix": "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.",
+       "evidence": {
+        "kernel share": 0.9230769230769231,
+        "kernel time": "12.00 ms",
+        "executions": 5,
+        "kernel times from": "Nsight Systems"
+       },
+       "snippet": "// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);",
+       "docs": "https://tornadovm.readthedocs.io/en/latest/programming.html",
+       "tasks": [
+        {
+         "task": "compute.mxm",
+         "method": "demo.MatMul.matrixMultiplication",
+         "device": "Fake Device 2:0"
+        }
+       ],
+       "try_it": null,
+       "next": {
+        "goal": "kernels",
+        "label": "Look at the generated kernel"
+       },
+       "prompt_context": "Performance finding: The kernel itself takes most of the time.\nThe kernels compute for 92% of the steady-state TornadoVM time (12.00 ms of 13.00 ms); transfers, launches and compilation are small. A faster run now needs a faster kernel: how it uses the device's memory and threads, not how the program calls it. Nsight Systems recorded the kernel times, not why they are long.\nEvidence: kernel share = 0.923; kernel time = 12.00 ms; executions = 5; kernel times from = Nsight Systems.\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float instead of double. A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.\nExample (TornadoVM API):\n// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\nfloat[] ta = context.allocateFloatLocalArray(TILE * TILE);\nfloat[] tb = context.allocateFloatLocalArray(TILE * TILE);\nint row = context.globalIdx, col = context.globalIdy;\nint lr = context.localIdx, lc = context.localIdy;\nfloat sum = 0.0f;\nfor (int t = 0; t < n; t += TILE) {\n    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n    context.localBarrier();\n    for (int k = 0; k < TILE; k++) {\n        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n    }\n    context.localBarrier();\n}\nc.set(row * n + col, sum);\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       },
       {
        "id": "first-run-cost",

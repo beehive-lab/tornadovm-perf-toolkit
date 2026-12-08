@@ -40,6 +40,16 @@ public final class Advisor {
     /** GPUs with full-rate FP64 (data-centre parts); elsewhere double precision is slow or emulated. */
     static final Pattern STRONG_FP64 = Pattern.compile("(?i)\\b(A100|H100|H200|B100|B200|V100|P100|GH200|MI\\d{2,3}|Tesla|Max \\d{4}|Ponte Vecchio)\\b");
     static final List<String> DEVICE_KERNEL_TOOLS = List.of("nsight-systems", "vtune", "rocprofv3");
+    static final Map<String, String> VENDOR_NAMES = Map.of("nsight-systems", "Nsight Systems", "vtune", "VTune", "rocprofv3", "rocprofv3");
+    static final String KERNEL_PROFILER_NOTE = " A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute "
+            + "on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.";
+
+    /** A vendor metric that findings 8-10 read: occupancy, idle/stall share, memory bandwidth. */
+    static boolean explainsKernel(String metric) {
+        String low = metric.toLowerCase(java.util.Locale.ROOT);
+        return low.contains("occupancy") || ((low.contains("idle") || low.contains("stall") || low.contains("bandwidth") || low.contains("memory bound"))
+                && metric.contains("%"));
+    }
     static final Map<String, Integer> SEVERITY = Map.of("high", 0, "medium", 1, "low", 2, "info", 3);
     /** TornadoVM messages when a task cannot be compiled and runs as plain Java. */
     static final Pattern BAILOUT = Pattern.compile("(?i)bail(ing)?[ -]?out|falling back to (the )?(sequential|java)|running (the )?sequential (implementation|code)");
@@ -83,6 +93,7 @@ public final class Advisor {
         }
 
         Finding ev(String k, Object v) { evidence.put(k, v); return this; }
+        Finding evIf(boolean when, String k, Object v) { if (when) evidence.put(k, v); return this; }
         Finding snippet(String s) { snippet = s; return this; }
         Finding docs(String d) { docs = d; return this; }
         Finding tasks(List<Map<String, String>> t) { tasks = t; return this; }
@@ -292,11 +303,21 @@ public final class Advisor {
             }
 
             // 7b. the kernel itself takes the time (no vendor kernel profile to say why)
+            // Vendor metrics that explain a kernel (occupancy, stalls, bandwidth) give their own findings (8-10); a vendor
+            // profile with kernel times only (Nsight Systems, rocprofv3's kernel trace) does not.
             boolean vendor = false;
+            String timed = "";
             for (String tool : DEVICE_KERNEL_TOOLS) {
                 JsonNode vk = session.summaries().path(tool).path("kernels");
-                if (vk.isArray() && !vk.isEmpty()) vendor = true;
+                if (!vk.isArray() || vk.isEmpty()) continue;
+                if (timed.isEmpty()) timed = tool;
+                for (JsonNode k : vk) {
+                    var names = k.path("metrics").fieldNames();
+                    while (names.hasNext()) if (explainsKernel(names.next())) vendor = true;
+                }
             }
+            String timedName = VENDOR_NAMES.getOrDefault(timed, timed);
+            String timedNote = timed.isEmpty() ? "" : " " + timedName + " recorded the kernel times, not why they are long.";
             boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
             boolean matrix = session.summaries().path("tornado-kernels").path("matrix_units").asBoolean(false);
             boolean kernelBound = "gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor;
@@ -305,7 +326,7 @@ public final class Advisor {
                         "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
                                 + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. The generated kernel already "
                                 + "uses local memory (KernelContext)" + (matrix ? " and the device's matrix units" : "")
-                                + ", so the next gains come from how much work each thread does with what it loads.",
+                                + ", so the next gains come from how much work each thread does with what it loads." + timedNote,
                         (matrix
                                 ? "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more "
                                         + "accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the "
@@ -314,10 +335,9 @@ public final class Advisor {
                                         + "more operations; step through more of the shared dimension per tile so there are fewer barriers; use the "
                                         + "device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the "
                                         + "tile and work-group size.")
-                                + " Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which limit the "
-                                + "kernel hits.")
+                                + KERNEL_PROFILER_NOTE)
                         .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions).ev("local memory", true)
-                        .ev("matrix units", matrix)
+                        .ev("matrix units", matrix).evIf(!timed.isEmpty(), "kernel times from", timedName)
                         .snippet("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
                                 + "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
                                 + "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
@@ -331,12 +351,12 @@ public final class Advisor {
                 findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
                         "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
                                 + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "
-                                + "kernel: how it uses the device's memory and threads, not how the program calls it.",
+                                + "kernel: how it uses the device's memory and threads, not how the program calls it." + timedNote,
                         "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
                                 + "KernelContext API. Also check that neighbouring threads access neighbouring elements, tune the work-group "
-                                + "size, and use float instead of double. Where the device has a vendor profiler (Nsight Systems, VTune, "
-                                + "rocprofv3), goal kernels says which limit the kernel hits.")
+                                + "size, and use float instead of double." + KERNEL_PROFILER_NOTE)
                         .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions)
+                        .evIf(!timed.isEmpty(), "kernel times from", timedName)
                         .snippet("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
                                 + "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
                                 + "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"

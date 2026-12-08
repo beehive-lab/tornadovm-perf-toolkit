@@ -304,7 +304,7 @@ public final class AgentApi {
         }
         Session s;
         synchronized (lock) {
-            checkBusy(List.of(""));
+            checkBusy(allDevices());
             s = Trace.start(runner, env(), Trace.Config.fromJson(cfg), false);
             jobs.put(s.id(), job(1, null));
             writeOwner(s.id());
@@ -351,7 +351,7 @@ public final class AgentApi {
         double duration = Math.min(a.path("duration_s").asDouble(30), policy.maxRunSeconds);
         Session s;
         synchronized (lock) {
-            checkBusy(List.of(""));
+            checkBusy(allDevices());
             s = Attach.start(runner, env(), pid, procs.get(pid).main(), used, duration, a.path("name").asText(""), false);
             jobs.put(s.id(), job(1, null));
             writeOwner(s.id());
@@ -517,7 +517,7 @@ public final class AgentApi {
         }
         Session s;
         synchronized (lock) {
-            checkBusy(List.of(""));
+            checkBusy(allDevices());
             ObjectNode overrides = Json.object();
             overrides.put("timeout_s", Math.min(old.config().path("timeout_s").asDouble(policy.maxRunSeconds), policy.maxRunSeconds));
             s = runner.rerun(env(), old.id(), overrides, false);
@@ -1346,6 +1346,13 @@ public final class AgentApi {
         if (where.equals("here") || where.equals("elsewhere")) {
             throw new AgentError("not-finished", s.id() + " is still running.").fix("job_status", args("session", s.id(), "wait_s", 30));
         }
+    }
+
+    /** For recordings of apps and attaches: "" (the host lock) and every device of this machine, which the app may use. */
+    List<String> allDevices() {
+        List<String> out = new ArrayList<>(List.of(""));
+        for (Target x : env().targets()) out.add(x.key());
+        return out;
     }
 
     /** One measurement at a time on this machine: this server's profiles, and the measurement lock every process takes. */

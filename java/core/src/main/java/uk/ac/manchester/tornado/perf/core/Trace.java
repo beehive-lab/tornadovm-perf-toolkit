@@ -547,7 +547,8 @@ public final class Trace {
             cfg.map("env").forEach((k, v) -> base0.put(k, v.replace("{out}", outPath)));
             Map<String, String> procEnv = injectedEnv(base0, options);
             if (!env.tornado.sdk.isEmpty()) procEnv.putIfAbsent("TORNADO_SDK", env.tornado.sdk);
-            lock = runner.acquireMeasurement(s, h);  // one measurement at a time on this machine
+            // one measurement at a time on this machine; with per-device locks, the app may use any device
+            lock = runner.acquireMeasurement(s, h, env.targets().stream().map(Target::key).toList());
             if (lock == null) return;
             if (!s.status().equals(Session.RUNNING)) {
                 s.status(Session.RUNNING);

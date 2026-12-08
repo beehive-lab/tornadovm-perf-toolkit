@@ -80,6 +80,14 @@ def main() -> None:
                         ("steady", [1.0, 1.0001, 0.9999]), ("nudged", [1.012, 1.0121, 1.0119])):
         craft(name, target=gpu, passes=[{"index": 1, "exit_code": 0, "wall_time_s": times[0], "wall_times": times,
                                          "dir": "pass-1"}])
+    # a kernel-bound run whose vendor profile has kernel times only (Nsight Systems): the finding stays
+    naive = store.get(ids["naive"])
+    nsys = store.create("nsys", kind="run", status=COMPLETED, target=naive.target, tools=[*naive.tools, "nsight-systems"])
+    nsys.summaries = {**naive.summaries, "nsight-systems": {"kernels": [
+        {"name": "matrixMultiplication", "time_ns": 9e8, "calls": 100, "metrics": {"Avg (ns)": 9e6}}], "metrics": {}}}
+    nsys.passes = naive.passes
+    store.save(nsys)
+    ids["nsys"] = nsys.id
     craft("attach", kind="attach", summaries={"jfr": {"metrics": {"samples": 200, "idle_share": 0.95, "gc_count": 0}}},
           passes=[{"index": 1, "exit_code": 0, "wall_time_s": 30.0, "dir": "pass-1"}])
 

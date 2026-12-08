@@ -49,12 +49,14 @@ public final class Launch {
 
     private static final Map<String, List<String>> PRINTED = new ConcurrentHashMap<>();
 
-    /** The java command line `tornado --printJavaFlags` prints (java first, when it prints one). */
-    static List<String> printedCommand(List<String> launcher, String sdk) {
-        String javaHome = Optional.ofNullable(System.getenv("JAVA_HOME")).orElse("");
+    /**
+     * The java command line `tornado --printJavaFlags` prints (java first, when it prints one), asked with the JDK the toolkit
+     * reports ({@code javaHome}; else the shell's JAVA_HOME), as every launch is: the launcher starts $JAVA_HOME/bin/java.
+     */
+    static List<String> printedCommand(List<String> launcher, String sdk, String jdkHome) {
+        String javaHome = jdkHome != null && !jdkHome.isEmpty() ? jdkHome : Optional.ofNullable(System.getenv("JAVA_HOME")).orElse("");
         return PRINTED.computeIfAbsent(launcher + "|" + sdk + "|" + javaHome, k -> {
-            Map<String, String> env = new HashMap<>(System.getenv());
-            if (sdk != null && !sdk.isEmpty()) env.putIfAbsent("TORNADO_SDK", sdk);
+            Map<String, String> env = Probes.launcherEnv(System.getenv(), sdk, javaHome);
             List<String> cmd = new ArrayList<>(launcher);
             cmd.add("--printJavaFlags");
             String out = Devices.stripAnsi(Command.run(cmd, Duration.ofSeconds(60), env, null).output());
@@ -70,8 +72,13 @@ public final class Launch {
     }
 
     public static List<String> javaFlags(List<String> launcher, String sdk) {
+        return javaFlags(launcher, sdk, "");
+    }
+
+    /** TornadoVM's JVM flags; {@code javaHome}: the JDK the toolkit reports (else the shell's JAVA_HOME). */
+    public static List<String> javaFlags(List<String> launcher, String sdk, String javaHome) {
         if (launcher == null || launcher.isEmpty()) throw new IllegalArgumentException("TornadoVM launcher not found (needed to read TornadoVM's JVM flags).");
-        List<String> tokens = new ArrayList<>(printedCommand(launcher, sdk));
+        List<String> tokens = new ArrayList<>(printedCommand(launcher, sdk, javaHome));
         if (!tokens.isEmpty() && isJava(tokens.get(0))) tokens.remove(0);
         if (tokens.isEmpty()) throw new IllegalArgumentException("`tornado --printJavaFlags` printed no JVM flags; use the tornado launcher instead.");
         return tokens;
@@ -134,12 +141,13 @@ public final class Launch {
         if (c.launcher.equals("plain") || c.launcher.equals("java") || env == null || env.tornado.launcher.isEmpty()) {
             return env == null ? "" : env.jdk.java();
         }
-        List<String> tokens = printedCommand(env.tornado.launcher, env.tornado.sdk);
+        // the JDK the toolkit reports: every launch gets it as JAVA_HOME (Probes.launcherEnv)
+        String home = env.jdk.home().isEmpty() ? Optional.ofNullable(System.getenv("JAVA_HOME")).orElse("") : env.jdk.home();
+        List<String> tokens = printedCommand(env.tornado.launcher, env.tornado.sdk, home);
         String printed = !tokens.isEmpty() && isJava(tokens.get(0)) ? tokens.get(0) : "";
         List<String> candidates = new ArrayList<>();
         if (!printed.isEmpty() && Path.of(printed).isAbsolute()) candidates.add(printed);
-        String home = System.getenv("JAVA_HOME");
-        if (home != null && !home.isEmpty()) {
+        if (!home.isEmpty()) {
             candidates.add(Path.of(home, "bin", "java").toString());
             candidates.add(Path.of(home, "bin", "java.exe").toString());
         }

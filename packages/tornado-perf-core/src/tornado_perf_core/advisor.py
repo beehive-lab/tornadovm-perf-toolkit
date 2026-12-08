@@ -38,6 +38,19 @@ THRESHOLDS = {
 STRONG_FP64 = re.compile(r"\b(A100|H100|H200|B100|B200|V100|P100|GH200|MI\d{2,3}|Tesla|Max \d{4}|Ponte Vecchio)\b", re.I)
 DEVICE_KERNEL_TOOLS = ("nsight-systems", "vtune", "rocprofv3")
 
+VENDOR_NAMES = {"nsight-systems": "Nsight Systems", "vtune": "VTune", "rocprofv3": "rocprofv3"}
+KERNEL_PROFILER_NOTE = (" A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute "
+                        "on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel "
+                        "trace record only kernel times.")
+
+
+def _explains_kernel(metric: str) -> bool:
+    """A vendor metric that findings 8-10 read: occupancy, idle/stall share, memory bandwidth."""
+    low = metric.lower()
+    return "occupancy" in low or (any(w in low for w in ("idle", "stall", "bandwidth", "memory bound"))
+                                  and "%" in metric)
+
+
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 # TornadoVM messages printed when a task cannot be compiled and runs as plain Java (verify per version).
@@ -239,7 +252,13 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 tasks=[t for t in task_refs if t["task"] in {k["name"] for k in tiny}] or task_refs))
 
         # 7b. The kernel itself takes the time (no vendor kernel profile to say why) ------------------
-        vendor = any(session.summaries.get(tool, {}).get("kernels") for tool in DEVICE_KERNEL_TOOLS)
+        # Vendor metrics that explain a kernel (occupancy, stalls, bandwidth) give their own findings (8-10);
+        # a vendor profile with kernel times only (Nsight Systems, rocprofv3's kernel trace) does not.
+        vendor = any(_explains_kernel(m) for tool in DEVICE_KERNEL_TOOLS
+                     for k in session.summaries.get(tool, {}).get("kernels", []) for m in (k.get("metrics") or {}))
+        timed = next((tool for tool in DEVICE_KERNEL_TOOLS if session.summaries.get(tool, {}).get("kernels")), "")
+        timed_note = (f" {VENDOR_NAMES.get(timed, timed)} recorded the kernel times, not why they are long."
+                      if timed else "")
         tiled = bool(session.summaries.get("tornado-kernels", {}).get("local_memory"))
         matrix = bool(session.summaries.get("tornado-kernels", {}).get("matrix_units"))
         if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor and tiled:
@@ -250,7 +269,7 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                             f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. The "
                             "generated kernel already uses local memory (KernelContext)"
                             + (" and the device's matrix units" if matrix else "") + ", so the next gains come "
-                            "from how much work each thread does with what it loads.",
+                            "from how much work each thread does with what it loads." + timed_note,
                 fix=("Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with "
                      "matrix units, more accumulator tiles per thread group) so each value loaded feeds more "
                      "operations; step through more of the shared dimension per tile so there are fewer barriers; "
@@ -259,10 +278,10 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                      "each value loaded feeds more operations; step through more of the shared dimension per tile "
                      "so there are fewer barriers; use the device's matrix units where TornadoVM exposes them "
                      "(KernelContext simdgroup operations on Metal); sweep the tile and work-group size.")
-                    + " Where the device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels "
-                    "says which limit the kernel hits.",
+                    + KERNEL_PROFILER_NOTE,
                 evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
-                          "local memory": True, "matrix units": matrix},
+                          "local memory": True, "matrix units": matrix,
+                          **({"kernel times from": VENDOR_NAMES.get(timed, timed)} if timed else {})},
                 snippet=("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
                          "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
                          "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
@@ -279,13 +298,13 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
                             f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. A faster "
                             "run now needs a faster kernel: how it uses the device's memory and threads, not how "
-                            "the program calls it.",
+                            "the program calls it." + timed_note,
                 fix="Reuse data from local (on-chip) memory instead of reading global memory again: tile the "
                     "computation with the KernelContext API. Also check that neighbouring threads access "
-                    "neighbouring elements, tune the work-group size, and use float instead of double. Where the "
-                    "device has a vendor profiler (Nsight Systems, VTune, rocprofv3), goal kernels says which "
-                    "limit the kernel hits.",
-                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions},
+                    "neighbouring elements, tune the work-group size, and use float instead of double."
+                    + KERNEL_PROFILER_NOTE,
+                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
+                          **({"kernel times from": VENDOR_NAMES.get(timed, timed)} if timed else {})},
                 snippet=("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
                          "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
                          "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"

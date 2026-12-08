@@ -358,7 +358,8 @@ def start_trace(runner, env: Environment, cfg: TraceConfig, wait: bool = False) 
                                 options)
         if env.tornado.sdk:
             proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
-        lock = runner.acquire_measurement(session, handle)  # one measurement at a time on this machine
+        # one measurement at a time on this machine; with per-device locks, the app may use any device
+        lock = runner.acquire_measurement(session, handle, [t.key for t in env.targets])
         if lock is None:
             return
         if session.status != RUNNING:

@@ -816,5 +816,9 @@ def test_per_device_locks_let_an_agent_measure_on_a_free_device(api, app, monkey
         done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
         assert done["status"] == "completed", done
         assert api.sessions.get(done["session"]).environment["concurrent"][0]["device"] == "opencl-1-0"
+        from tornado_perf_core.agent.errors import AgentError
+        with pytest.raises(AgentError) as busy:  # an app recording may use any device: it waits
+            api._check_busy(["", *(t.key for t in api.env.targets)])
+        assert busy.value.code == "busy"
     finally:
         other.release()

@@ -184,7 +184,8 @@ flags file next to it):
   `tornado.perf.machineLock`) names another file, or turns it off when empty; the tests use their own.
 - **Per device (opt-in).** `TORNADO_PERF_LOCK_SCOPE=device` (Java also the system property
   `tornado.perf.lockScope`) takes both locks per device instead (`.measure-cuda-0-0.lock`,
-  `/tmp/tornado-perf-measure-cuda-0-0.lock`; app recordings and attaches take a `host` lock), for
+  `/tmp/tornado-perf-measure-cuda-0-0.lock`; an app recording, which may run on any device, takes a
+  `host` lock and every device's, in a fixed order), for
   machines with several GPUs where throughput matters more than the last few percent. Runs on
   different devices then measure at the same time; the agent's `busy` concerns only the devices a
   profile uses, and builds do not wait. Each session records the measurements on other devices that

@@ -141,7 +141,12 @@ public final class Runner {
      * cancelled and its handle dropped).
      */
     MeasureLock acquireMeasurement(Session s, Handle h) {
-        MeasureLock lock = new MeasureLock(store.root(), s.target() == null ? "" : s.target().path("key").asText(""));
+        return acquireMeasurement(s, h, null);
+    }
+
+    /** {@code devices}: with per-device locks, the devices a recording of an app may use (all of the machine's). */
+    MeasureLock acquireMeasurement(Session s, Handle h, List<String> devices) {
+        MeasureLock lock = new MeasureLock(store.root(), s.target() == null ? "" : s.target().path("key").asText(""), devices);
         boolean ok = lock.acquire(s.id(), true, holder -> {
             String who = holder.path("session").asText("");
             String where = holder.has("pid") ? " (process " + holder.get("pid").asText() + ")" : "";
@@ -584,7 +589,7 @@ public final class Runner {
                 }
                 List<String> javaFlags = null;
                 if (!passConfig.launcher.equals("plain") && (passConfig.launcher.equals("java") || passConfig.mode.equals("jmh"))) {
-                    javaFlags = Launch.javaFlags(env.tornado.launcher, env.tornado.sdk);
+                    javaFlags = Launch.javaFlags(env.tornado.launcher, env.tornado.sdk, env.jdk.home());
                 }
                 List<String> command = buildCommand(passConfig, target, env.tornado.launcher, flags, jvm, env.jdk.java(), javaFlags,
                         runDir.resolve("jmh.json").toString());
