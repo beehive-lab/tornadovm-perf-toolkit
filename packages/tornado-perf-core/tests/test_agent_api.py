@@ -843,3 +843,16 @@ def test_the_agent_sees_the_gpu_state_and_throttling(api, app, monkeypatch, tmp_
     done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30})
     assert done["gpu"]["sm_clock_mhz"] == 1492.0 and done["gpu"]["throttled_s"] == {"sw_thermal": 2.0}
     assert any("held back" in w for w in done["warnings"])
+
+
+def test_tool_options_through_the_agent(api, app):
+    done = api.call("start_profile", {**program(app), "targets": ["ptx:2:0"], "repeat": 1, "wait_s": 30,
+                                      "tool_options": {"nsight-systems": {"trace": "cuda,nvtx,osrt"}}})
+    assert api.sessions.get(done["session"]).config["tool_options"] == {"nsight-systems": {"trace": "cuda,nvtx,osrt"}}
+    err = error_of(api, "start_profile", {**program(app), "targets": ["ptx:2:0"],
+                                          "tool_options": {"async-profiler": {"event": "cpu,file=/etc/passwd"}}})
+    assert err["code"] == "invalid-argument" and "async-profiler.event" in err["valid"]
+    again = api.call("rerun", {"session": done["session"], "changes": {"tool_options": {"jfr": {"settings": "default"}}},
+                               "wait_s": 30})
+    assert api.sessions.get(again["session"]).config["tool_options"] == {
+        "nsight-systems": {"trace": "cuda,nvtx,osrt"}, "jfr": {"settings": "default"}}

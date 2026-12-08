@@ -151,6 +151,13 @@ class CliTest {
                 "--goal", "devices", "--", "-cp", "a.jar", "demo.Main", "{n}");
         assertEquals("goal-needs-command", wrong.json().path("error_code").asText(), wrong.stdout);
 
+        Out opt = cli(own, root, "--json", "run", "--target", "ptx:2:0", "--tool-option", "nsight-systems.trace=cuda,nvtx,osrt",
+                "--", "-cp", "a.jar", "demo.Main");
+        assertEquals("cuda,nvtx,osrt", opt.json().at("/session/config/tool_options/nsight-systems/trace").asText(), opt.stdout + opt.stderr);
+        Out badOpt = cli(own, root, "--json", "run", "--target", "ptx:2:0", "--tool-option", "jfr.settings=profile,filename=/tmp/x",
+                "--", "-cp", "a.jar", "demo.Main");
+        assertEquals(1, badOpt.code, badOpt.stdout);
+
         Out diff = cli(settings, root, "diff", first, second);
         assertEquals(0, diff.code, diff.stderr);
         assertTrue(diff.stdout.startsWith("Wall time (median)"), diff.stdout);

@@ -369,6 +369,10 @@
           "host": {
             "type": "string",
             "description": "Run on this remote server (an allowed ssh destination) with a project registered there, or from_session of a session recorded there; the session is copied here when it ends."
+          },
+          "tool_options": {
+            "type": "object",
+            "description": "Options of the profiling tools, as {tool: {key: value}}: nsight-systems.trace (e.g. \"cuda,nvtx,osrt\" to add OS runtime tracing, which makes Nsight much slower), vtune.analysis, uprof.config, jfr.settings, async-profiler.event. Plain values only."
           }
         },
         "additionalProperties": false
@@ -525,6 +529,10 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "Adaptive: after repeat launches, keep launching (up to max_repeat) until the mean wall time is known within 1%."
+              },
+              "tool_options": {
+                "type": "object",
+                "description": "Options of the profiling tools, as {tool: {key: value}}: nsight-systems.trace (e.g. \"cuda,nvtx,osrt\" to add OS runtime tracing, which makes Nsight much slower), vtune.analysis, uprof.config, jfr.settings, async-profiler.event. Plain values only."
               }
             },
             "additionalProperties": false

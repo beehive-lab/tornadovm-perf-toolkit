@@ -309,6 +309,8 @@ class AgentApi:
             cfg.max_repetitions = a["max_repeat"]
         if "warmup" in a:
             cfg.warmup_runs = a["warmup"]
+        if "tool_options" in a:
+            cfg.tool_options = _tool_options({**(cfg.tool_options or {}), **a["tool_options"]})
         cfg.timeout_s = min(cfg.timeout_s or self.policy.max_run_seconds, self.policy.max_run_seconds)
         cfg.env = {}  # nothing injected into the program's environment through the agent API
 
@@ -376,6 +378,8 @@ class AgentApi:
                 overrides[field_name] = changes[key]
         if "jvm_options" in overrides:
             self.policy.check_jvm_options(overrides["jvm_options"])
+        if "tool_options" in changes:
+            overrides["tool_options"] = _tool_options({**(old.config.get("tool_options") or {}), **changes["tool_options"]})
         overrides["timeout_s"] = min(float(old.config.get("timeout_s") or self.policy.max_run_seconds),
                                      self.policy.max_run_seconds)
         overrides["env"] = {}
@@ -1183,6 +1187,14 @@ def _more_launches(d: dict | None) -> dict | None:
         return None
     return {"tool": "rerun", "arguments": {"session": d["after"], "changes": {"repeat": repeat},
                                            "compare_with": d["before"]}, "why": why}
+
+
+def _tool_options(options: dict) -> dict:
+    from ..tool_options import check_tool_options, valid_options
+    try:
+        return check_tool_options(options)
+    except ValueError as exc:
+        raise AgentError("invalid-argument", str(exc), valid=valid_options()) from None
 
 
 def _sweep_point(children: list[Session], value: str) -> dict:

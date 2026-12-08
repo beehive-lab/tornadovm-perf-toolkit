@@ -31,6 +31,7 @@ import uk.ac.manchester.tornado.perf.core.Comparison;
 import uk.ac.manchester.tornado.perf.core.Environment;
 import uk.ac.manchester.tornado.perf.core.Goals;
 import uk.ac.manchester.tornado.perf.core.Json;
+import uk.ac.manchester.tornado.perf.core.ToolOptions;
 import uk.ac.manchester.tornado.perf.core.Probes;
 import uk.ac.manchester.tornado.perf.core.Projects;
 import uk.ac.manchester.tornado.perf.core.PyFormat;
@@ -471,6 +472,8 @@ public final class Cli {
                 .opt("--warmup", Kind.VALUE, "int", null, null, false, null, "warm-up launches before measuring")
                 .flag("--positional", "pass app arguments positionally, not --params")
                 .flag("--combine", "run vendor tools in the same launch")
+                .opt("--tool-option", Kind.APPEND, "str", null, null, false, "TOOL.KEY=VALUE",
+                        "a profiling tool's option (repeatable), e.g. jfr.settings=profile")
                 .opt("--launcher", Kind.VALUE, "str", null, List.of("tornado", "java", "plain"), false, null,
                         "tornado: the TornadoVM launcher (default); java: plain java + TornadoVM's JVM flags; plain: plain java without "
                                 + "TornadoVM (Java profiling, target java)")
@@ -908,6 +911,14 @@ public final class Cli {
         if (given("task")) cfg.deviceTasks = new ArrayList<>(strs("task"));
         if (given("jvm")) cfg.jvmOptions.addAll(strs("jvm"));
         if (flag("combine")) cfg.combinePasses = true;
+        if (given("tool_option")) {
+            ObjectNode options = cfg.toolOptions == null ? Json.object() : cfg.toolOptions.deepCopy();
+            for (String text : strs("tool_option")) {
+                String[] o = ToolOptions.parse(text);
+                (options.has(o[0]) ? (ObjectNode) options.get(o[0]) : options.putObject(o[0])).put(o[1], o[2]);
+            }
+            cfg.toolOptions = ToolOptions.check(options);
+        }
         if (a.get("repeat") != null && (Integer) a.get("repeat") != 0) cfg.repetitions = (Integer) a.get("repeat");
         if (a.get("max_repeat") != null && (Integer) a.get("max_repeat") != 0) cfg.maxRepetitions = (Integer) a.get("max_repeat");
         if (a.get("warmup") != null) cfg.warmupRuns = (Integer) a.get("warmup");

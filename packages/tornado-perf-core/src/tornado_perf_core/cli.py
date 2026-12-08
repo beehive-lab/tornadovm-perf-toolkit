@@ -110,6 +110,13 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         cfg.jvm_options = [*cfg.jvm_options, *args.jvm]
     if args.combine:
         cfg.combine_passes = True
+    if getattr(args, "tool_option", None):
+        from .tool_options import check_tool_options, parse_tool_option
+        options = {k: dict(v) for k, v in (cfg.tool_options or {}).items()}
+        for text in args.tool_option:
+            tool, key, value = parse_tool_option(text)
+            options.setdefault(tool, {})[key] = value
+        cfg.tool_options = check_tool_options(options)
     if args.repeat:
         cfg.repetitions = args.repeat
     if getattr(args, "max_repeat", None):
@@ -709,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
+        p.add_argument("--tool-option", action="append", metavar="TOOL.KEY=VALUE",
+                       help="a profiling tool's option (repeatable), e.g. jfr.settings=profile")
         p.add_argument("--launcher", choices=["tornado", "java", "plain"],
                        help="tornado: the TornadoVM launcher (default); java: plain java + TornadoVM's JVM flags; "
                             "plain: plain java without TornadoVM (Java profiling, target java)")

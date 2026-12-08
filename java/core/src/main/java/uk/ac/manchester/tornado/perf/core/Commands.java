@@ -60,6 +60,7 @@ public final class Commands {
         String launcher = text(cfg, "launcher", "");
         if (launcher.equals("java") || launcher.equals("plain")) args.addAll(List.of("--launcher", launcher));
         if (truthy(cfg, "combine_passes")) args.add("--combine");
+        if (cfg.path("tool_options").isObject() && !cfg.path("tool_options").isEmpty()) args.addAll(ToolOptions.toArguments(cfg.get("tool_options")));
         for (String a : Json.strings(cfg.get("baseline_args"))) args.add("--baseline-arg=" + a);
         if (truthy(cfg, "project")) {  // the project's saved application setup
             args.addAll(List.of("--project", text(cfg, "project", "")));

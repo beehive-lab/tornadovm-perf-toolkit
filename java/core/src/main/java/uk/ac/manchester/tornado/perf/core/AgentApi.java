@@ -409,6 +409,11 @@ public final class AgentApi {
         if (a.has("repeat")) cfg.repetitions = a.get("repeat").asInt();
         if (a.has("max_repeat")) cfg.maxRepetitions = a.get("max_repeat").asInt();
         if (a.has("warmup")) cfg.warmupRuns = a.get("warmup").asInt();
+        if (a.has("tool_options")) {
+            ObjectNode merged = cfg.toolOptions == null ? Json.object() : cfg.toolOptions.deepCopy();
+            if (a.get("tool_options").isObject()) merged.setAll((ObjectNode) a.get("tool_options"));
+            cfg.toolOptions = toolOptions(merged);
+        }
         cfg.timeoutS = Math.min(cfg.timeoutS > 0 ? cfg.timeoutS : policy.maxRunSeconds, policy.maxRunSeconds);
         cfg.env = new LinkedHashMap<>();  // nothing injected into the program's environment through the agent API
 
@@ -487,6 +492,11 @@ public final class AgentApi {
         mapping.put("warmup", "warmup_runs");
         mapping.forEach((key, field) -> { if (changes.has(key)) overrides.set(field, changes.get(key)); });
         if (overrides.has("jvm_options")) policy.checkJvmOptions(Json.strings(overrides.get("jvm_options")));
+        if (changes.has("tool_options")) {
+            ObjectNode merged = old.config().path("tool_options").isObject() ? ((ObjectNode) old.config().get("tool_options")).deepCopy() : Json.object();
+            if (changes.get("tool_options").isObject()) merged.setAll((ObjectNode) changes.get("tool_options"));
+            overrides.set("tool_options", toolOptions(merged));
+        }
         overrides.put("timeout_s", Math.min(old.config().path("timeout_s").asDouble(policy.maxRunSeconds), policy.maxRunSeconds));
         overrides.putObject("env");
         ObjectNode merged = old.config().deepCopy();
@@ -1347,6 +1357,14 @@ public final class AgentApi {
         String where = liveness(s);
         if (where.equals("here") || where.equals("elsewhere")) {
             throw new AgentError("not-finished", s.id() + " is still running.").fix("job_status", args("session", s.id(), "wait_s", 30));
+        }
+    }
+
+    static ObjectNode toolOptions(JsonNode options) {
+        try {
+            return ToolOptions.check(options);
+        } catch (IllegalArgumentException e) {
+            throw new AgentError("invalid-argument", e.getMessage()).valid(ToolOptions.validOptions());
         }
     }
 

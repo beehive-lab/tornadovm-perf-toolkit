@@ -45,6 +45,9 @@ def code_args(mode: str, cfg: dict, targets: list[str], goal: str = "", tools: l
         args += ["--launcher", cfg["launcher"]]
     if cfg.get("combine_passes"):
         args.append("--combine")
+    if cfg.get("tool_options"):
+        from .tool_options import to_arguments
+        args += to_arguments(cfg["tool_options"])
     for arg in cfg.get("baseline_args") or []:
         args.append(f"--baseline-arg={arg}")
     if cfg.get("project"):

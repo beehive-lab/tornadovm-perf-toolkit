@@ -264,6 +264,33 @@ class AgentApiTest {
     }
 
     @Test
+    void toolOptionsThroughTheAgent() throws Exception {
+        ObjectNode done = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30,
+                "tool_options", AgentApi.args("nsight-systems", AgentApi.args("trace", "cuda,nvtx,osrt"))));
+        assertEquals("{\"nsight-systems\":{\"trace\":\"cuda,nvtx,osrt\"}}",
+                api.sessions.get(done.get("session").asText()).config().get("tool_options").toString());
+        ObjectNode err = error("start_profile", program("targets", List.of("ptx:2:0"),
+                "tool_options", AgentApi.args("async-profiler", AgentApi.args("event", "cpu,file=/etc/passwd"))));
+        assertEquals("invalid-argument", err.path("code").asText());
+        assertTrue(err.path("valid").toString().contains("async-profiler.event"), err.toString());
+        ObjectNode again = call("rerun", AgentApi.args("session", done.get("session").asText(), "wait_s", 30,
+                "changes", AgentApi.args("tool_options", AgentApi.args("jfr", AgentApi.args("settings", "default")))));
+        JsonNode opts = api.sessions.get(again.get("session").asText()).config().get("tool_options");
+        assertEquals("cuda,nvtx,osrt", opts.at("/nsight-systems/trace").asText());
+        assertEquals("default", opts.at("/jfr/settings").asText());
+    }
+
+    @Test
+    void toolOptionsAreCheckedAndBecomeArguments() {
+        JsonNode ok = ToolOptions.check(Json.parse("{\"nsight-systems\": {\"trace\": \"cuda,nvtx,osrt\"}, \"jfr\": {\"settings\": \"default\"}}"));
+        assertEquals(List.of("--tool-option=jfr.settings=default", "--tool-option=nsight-systems.trace=cuda,nvtx,osrt"), ToolOptions.toArguments(ok));
+        for (String bad : List.of("{\"jfr\": {\"settings\": \"profile,filename=/tmp/x\"}}", "{\"nope\": {\"key\": \"1\"}}")) {
+            assertThrows(IllegalArgumentException.class, () -> ToolOptions.check(Json.parse(bad)), bad);
+        }
+        assertThrows(IllegalArgumentException.class, () -> ToolOptions.parse("trace"));
+    }
+
+    @Test
     void statistics() {
         assertEquals(0.75, AgentStats.tCdf(1.0, 1), 1e-9);
         assertEquals(0.5 + 1.5 / (2 * Math.sqrt(2 + 1.5 * 1.5)), AgentStats.tCdf(1.5, 2), 1e-9);

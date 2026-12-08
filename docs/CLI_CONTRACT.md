@@ -125,3 +125,9 @@ Run options shared by `run`, `compare`, `sweep`, `gate` and `validate`: `--proje
 `--jvm`, `--repeat`, `--max-repeat` (adaptive: up to N launches until the mean is within 1%; the pass records
 `adaptive`), `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
 `--baseline-arg`, `--jmh JAR` (JMH options after `--`).
+
+`--tool-option TOOL.KEY=VALUE` (repeatable) sets a profiling tool's option; the session records them in
+`config.tool_options` (`{"nsight-systems": {"trace": "cuda,nvtx,osrt"}}`). Known options, each with a checked
+value: `nsight-systems.trace` (the `-t` trace list; default `cuda,nvtx`, add `osrt` for OS runtime calls at the
+cost of slower post-processing), `vtune.analysis`, `uprof.config`, `jfr.settings` and `async-profiler.event`.
+An unknown option or a value outside its pattern is a usage error.
