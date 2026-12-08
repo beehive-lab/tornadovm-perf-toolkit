@@ -41,7 +41,9 @@ class NsightSystemsAdapter(ProfilerAdapter):
 
     def wrap(self, ctx: RunContext, command: list[str]) -> list[str]:
         trace = "cuda,nvtx,osrt" if ctx.target.backend in ("ptx", "cuda") else "osrt"
-        return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "-t",
+        # --wait=primary: stop when the JVM exits. The default (all) also waits for every process it
+        # started; a helper the JVM or the GPU runtime leaves behind then keeps nsys waiting forever.
+        return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "--wait=primary", "-t",
                 ctx.opt(self.id, "trace", trace), "-o", str(ctx.run_dir / "nsys"), *command]
 
     def collect(self, ctx: RunContext) -> list[Artifact]:
