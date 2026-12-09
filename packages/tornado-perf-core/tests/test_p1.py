@@ -297,6 +297,49 @@ def test_a_run_records_the_gpu_state_and_diff_says_when_it_was_held_back(env, st
     assert "gpu_state" not in same and "gpu_throttled_s" not in same and "GPU" not in same["summary"]
     assert "gpu_state" not in diff(idle, idle)
 
+def test_a_measurement_that_started_and_ended_inside_a_run_is_recorded(store, monkeypatch):
+    """rog: CUDA on the RTX 5080 ran from 20:37:39 to 20:38:10, HIP on the Radeon 890M from 20:37:43 to 20:37:58.
+    The HIP run saw CUDA's lock; the CUDA run saw nothing, looking only at its start and end (its launches took
+    5.0-5.6 s against 2.7 s alone, and diff called that a real regression). The overlap log tells it."""
+    import json
+    from tornado_perf_core.measure_lock import OVERLAP_LOG, MeasureLock
+    monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")
+    log = store.root / OVERLAP_LOG
+    store.root.mkdir(parents=True, exist_ok=True)
+    # an old run that crashed (a start, no end, its lock free) is not concurrent with anything later
+    log.write_text(json.dumps({"device": "opencl-1-0", "session": "crashed", "start": 1.0}) + "\n", encoding="utf-8")
+    cuda = MeasureLock(store.root, "cuda:0:0")
+    assert cuda.acquire("cuda-run", wait=False)
+    try:
+        assert cuda.others("cuda-run") == []
+        hip = MeasureLock(store.root, "hip:0:0")
+        assert hip.acquire("hip-run", wait=False)
+        assert hip.others("hip-run") == [{"device": "cuda-0-0", "session": "cuda-run"}]
+        hip.release()  # ended before the CUDA run: its lock is free again
+        assert cuda.others("cuda-run") == [{"device": "hip-0-0", "session": "hip-run"}]
+    finally:
+        cuda.release()
+    later = MeasureLock(store.root, "cuda:0:0")  # a run after both: nothing overlapped it
+    assert later.acquire("later-run", wait=False)
+    try:
+        assert later.others("later-run") == []
+    finally:
+        later.release()
+    entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [(e["session"], "end" in e) for e in entries[1:]] == [
+        ("cuda-run", False), ("hip-run", False), ("hip-run", True), ("cuda-run", True), ("later-run", False),
+        ("later-run", True)]
+
+
+def test_without_per_device_locks_nothing_is_logged(store):
+    from tornado_perf_core.measure_lock import OVERLAP_LOG, MeasureLock
+    lock = MeasureLock(store.root, "cuda:0:0")
+    store.root.mkdir(parents=True, exist_ok=True)
+    assert lock.acquire("run", wait=False)
+    lock.release()
+    assert not (store.root / OVERLAP_LOG).exists()
+
+
 def test_a_run_alongside_another_device_is_recorded_and_diff_says_so(env, store, monkeypatch):
     from tornado_perf_core.measure_lock import MeasureLock
     monkeypatch.setenv("TORNADO_PERF_LOCK_SCOPE", "device")

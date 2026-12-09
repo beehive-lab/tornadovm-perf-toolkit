@@ -237,4 +237,51 @@ class MeasureLockTest {
             System.clearProperty("tornado.perf.lockScope");
         }
     }
+
+    @Test
+    void aMeasurementThatStartedAndEndedInsideARunIsRecorded() throws Exception {
+        // rog: CUDA on the RTX 5080 ran from 20:37:39 to 20:38:10, HIP on the Radeon 890M from 20:37:43 to 20:37:58. The HIP run
+        // saw CUDA's lock; the CUDA run saw nothing, looking only at its start and end. The overlap log tells it.
+        System.setProperty("tornado.perf.lockScope", "device");
+        try {
+            // an old run that crashed (a start, no end, its lock free) is not concurrent with anything later
+            Files.writeString(tmp.resolve(MeasureLock.OVERLAP_LOG), "{\"device\":\"opencl-1-0\",\"session\":\"crashed\",\"start\":1.0}\n");
+            MeasureLock cuda = new MeasureLock(tmp, "cuda:0:0");
+            assertTrue(cuda.acquire("cuda-run", false, null, () -> true));
+            try {
+                assertTrue(cuda.others("cuda-run").isEmpty(), cuda.others("cuda-run").toString());
+                MeasureLock hip = new MeasureLock(tmp, "hip:0:0");
+                assertTrue(hip.acquire("hip-run", false, null, () -> true));
+                assertEquals("[{\"device\":\"cuda-0-0\",\"session\":\"cuda-run\"}]", hip.others("hip-run").toString());
+                hip.release(); // ended before the CUDA run: its lock is free again
+                // a run of the other edition, started and ended in between (the same log format)
+                double now = System.currentTimeMillis() / 1000.0;
+                Files.writeString(tmp.resolve(MeasureLock.OVERLAP_LOG), "{\"device\":\"opencl-0-0\",\"session\":\"py-run\",\"start\":" + now
+                        + "}\n{\"device\":\"opencl-0-0\",\"session\":\"py-run\",\"end\":" + now + "}\n", java.nio.file.StandardOpenOption.APPEND);
+                assertEquals("[{\"device\":\"hip-0-0\",\"session\":\"hip-run\"}, {\"device\":\"opencl-0-0\",\"session\":\"py-run\"}]",
+                        cuda.others("cuda-run").toString());
+            } finally {
+                cuda.release();
+            }
+            MeasureLock later = new MeasureLock(tmp, "cuda:0:0"); // a run after all of them: nothing overlapped it
+            assertTrue(later.acquire("later-run", false, null, () -> true));
+            try {
+                assertTrue(later.others("later-run").isEmpty(), later.others("later-run").toString());
+            } finally {
+                later.release();
+            }
+            List<String> lines = Files.readAllLines(tmp.resolve(MeasureLock.OVERLAP_LOG));
+            assertTrue(lines.get(lines.size() - 1).matches("\\{\"device\":\"cuda-0-0\",\"session\":\"later-run\",\"end\":[0-9.]+}"), lines.toString());
+        } finally {
+            System.clearProperty("tornado.perf.lockScope");
+        }
+    }
+
+    @Test
+    void withoutPerDeviceLocksNothingIsLogged() {
+        MeasureLock lock = new MeasureLock(tmp, "cuda:0:0");
+        assertTrue(lock.acquire("run", false, null, () -> true));
+        lock.release();
+        assertFalse(Files.exists(tmp.resolve(MeasureLock.OVERLAP_LOG)));
+    }
 }

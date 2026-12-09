@@ -202,9 +202,13 @@ flags file next to it):
   machines with several GPUs where throughput matters more than the last few percent. Runs on
   different devices then measure at the same time; the agent's `busy` concerns only the devices a
   profile uses, and builds do not wait. Each session records the measurements on other devices that
-  overlapped it (`environment.lock: "device"`, `environment.concurrent`: device and session, checked
-  at its start and end), and `diff` adds `concurrent` and says in its summary that the numbers may
-  be disturbed. Both editions use the same file names, so they exclude each other per device too.
+  overlapped it (`environment.lock: "device"`, `environment.concurrent`: device and session), and
+  `diff` adds `concurrent` and says in its summary that the numbers may be disturbed. Overlaps come
+  from the locks held at a run's start and end, and from `.measure-overlaps.jsonl` in the sessions
+  folder, where each per-device measurement writes its start and end: a run that starts and ends
+  inside another counts too. On the rog, CUDA on the RTX 5080 took 5.0-5.6 s per launch while HIP ran
+  on the Radeon 890M, against 2.7 s alone (+83%), and before the log only the HIP run knew. Both
+  editions use the same file names and log, so they exclude and see each other per device too.
 - **Adaptive repetitions.** `max_repeat` (CLI `--max-repeat N`): after `repeat` measured launches,
   the run keeps launching, up to `max_repeat`, until the mean wall time is known within 1% (standard
   error / mean); the pass records `adaptive` (`stopped`: `precise` or `limit`). The launch budget
