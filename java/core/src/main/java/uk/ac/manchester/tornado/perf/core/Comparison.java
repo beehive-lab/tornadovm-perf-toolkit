@@ -269,6 +269,18 @@ public final class Comparison {
             tools.set("after", Json.toArray(toolsAfter));
             o.set("tools", tools);
         }
+        // Different tool options (--tool-option): they change what a profiler records and its overhead (Nsight's osrt trace took a
+        // run from 17 s to 34 s), so a change can come from them
+        List<String> optionsBefore = toolOptions(before), optionsAfter = toolOptions(after);
+        if (!optionsBefore.equals(optionsAfter)) {
+            ObjectNode opts = o.putObject("tool_options");
+            opts.set("before", Json.toArray(optionsBefore));
+            opts.set("after", Json.toArray(optionsAfter));
+            summary = summary + " The runs used different tool options (before: " + (optionsBefore.isEmpty() ? "none" : String.join(", ", optionsBefore))
+                    + "; after: " + (optionsAfter.isEmpty() ? "none" : String.join(", ", optionsAfter))
+                    + "): they change what the profilers record and their overhead, so compare runs made with the same options.";
+            o.put("summary", summary);
+        }
         // NVIDIA GPUs (GpuState): kernel times follow the GPU's power and thermal state, so diff says so when the two runs worked in
         // different states. A laptop GPU at its power limit in both is the same state.
         ObjectNode condB = GpuState.condition(before.json().get("environment")), condA = GpuState.condition(after.json().get("environment"));
@@ -302,5 +314,16 @@ public final class Comparison {
                     + "): they share the CPU, memory and PCIe, so the numbers may be disturbed.");
         }
         return o;
+    }
+
+    /** A session's tool options as sorted {@code tool.key=value} strings. */
+    static List<String> toolOptions(Session s) {
+        JsonNode opts = s.json().path("config").path("tool_options");
+        java.util.TreeMap<String, java.util.TreeMap<String, String>> sorted = new java.util.TreeMap<>();
+        opts.fields().forEachRemaining(t -> t.getValue().fields().forEachRemaining(k ->
+                sorted.computeIfAbsent(t.getKey(), x -> new java.util.TreeMap<>()).put(k.getKey(), k.getValue().asText())));
+        List<String> out = new ArrayList<>();
+        sorted.forEach((tool, keys) -> keys.forEach((k, v) -> out.add(tool + "." + k + "=" + v)));
+        return out;
     }
 }

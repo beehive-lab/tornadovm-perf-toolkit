@@ -211,6 +211,19 @@ def diff(before: Session, after: Session) -> dict:
                    f"{', '.join(tools_after) or 'none'}): profilers add their own overhead, so compare runs made with "
                    "the same goal.")
         result["summary"] = summary
+    # Different tool options (--tool-option): they change what a profiler records and its overhead
+    # (Nsight's osrt trace took a run from 17 s to 34 s), so a change can come from them
+    def options(s: Session) -> list[str]:
+        opts = (s.config or {}).get("tool_options") or {}
+        return [f"{tool}.{key}={value}" for tool in sorted(opts) for key, value in sorted((opts[tool] or {}).items())]
+
+    options_before, options_after = options(before), options(after)
+    if options_before != options_after:
+        result["tool_options"] = {"before": options_before, "after": options_after}
+        summary = (f"{summary} The runs used different tool options (before: {', '.join(options_before) or 'none'}; "
+                   f"after: {', '.join(options_after) or 'none'}): they change what the profilers record and their "
+                   "overhead, so compare runs made with the same options.")
+        result["summary"] = summary
     # NVIDIA GPUs (env.gpu_state): kernel times follow the GPU's power and thermal state, so diff says so
     # when the two runs worked in different states. A laptop GPU at its power limit in both is the same state.
     from .env.gpu_state import condition, describe, states_differ

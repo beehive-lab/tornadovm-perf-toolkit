@@ -1,1 +1,0 @@
-/usr/local/bin/python3 /tmp/tmpnfoch0ak/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261208-232905-recompile-opencl-1-0-nvidia-geforce-rtx-506f/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=1:0 -cp /tmp/tmpnfoch0ak demo.Main --params=--recompile

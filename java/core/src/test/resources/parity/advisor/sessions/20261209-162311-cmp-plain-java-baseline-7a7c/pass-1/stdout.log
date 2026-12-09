@@ -1,0 +1,1 @@
+RESULT ok device 0:0 args -cp /tmp/tmpcat7bgtv demo.Main --params=512 --sequential

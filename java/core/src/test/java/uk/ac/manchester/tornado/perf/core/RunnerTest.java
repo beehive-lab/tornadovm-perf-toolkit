@@ -328,4 +328,19 @@ class RunnerTest {
         assertEquals("The after session " + bad.id() + " failed: " + cause + " Nothing to compare: run it again.", d.get("summary").asText());
         assertTrue(!Comparison.diff(good, good).has("unfinished"));
     }
+
+    @Test
+    void aDiffSaysWhenTheRunsUsedDifferentToolOptions() throws Exception {
+        Session plain = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+        RunConfig withOptions = app();
+        withOptions.toolOptions = (com.fasterxml.jackson.databind.node.ObjectNode) Json.parse(
+                "{\"nsight-systems\": {\"trace\": \"cuda,nvtx,osrt\"}, \"jfr\": {\"settings\": \"default\"}}");
+        Session traced = runner.start(env, withOptions, env.target("ptx:2:0"), List.of("tornado-profiler"), true);
+        JsonNode d = Comparison.diff(plain, traced);
+        assertEquals("{\"before\":[],\"after\":[\"jfr.settings=default\",\"nsight-systems.trace=cuda,nvtx,osrt\"]}", d.get("tool_options").toString());
+        assertTrue(d.get("summary").asText().endsWith("The runs used different tool options (before: none; after: jfr.settings=default, "
+                + "nsight-systems.trace=cuda,nvtx,osrt): they change what the profilers record and their overhead, so compare runs made "
+                + "with the same options."), d.toString());
+        assertTrue(!Comparison.diff(traced, traced).has("tool_options"));
+    }
 }

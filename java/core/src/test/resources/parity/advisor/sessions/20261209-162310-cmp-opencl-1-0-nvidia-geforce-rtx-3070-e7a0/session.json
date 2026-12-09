@@ -1,0 +1,160 @@
+{
+  "id": "20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0",
+  "name": "cmp \u00b7 OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
+  "kind": "run",
+  "created": "2026-12-09T16:23:10.380188+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "opencl",
+    "vendor": "nvidia",
+    "device_type": "gpu",
+    "name": "NVIDIA GeForce RTX 3070",
+    "device_id": "1:0",
+    "runtime": "NVIDIA CUDA",
+    "is_default": false,
+    "key": "opencl:1:0",
+    "label": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070"
+  },
+  "tools": [
+    "tornado-profiler"
+  ],
+  "config": {
+    "name": "cmp",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "/tmp/tmpcat7bgtv",
+    "main_class": "demo.Main",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "512"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [
+      "compute.mxm"
+    ],
+    "baseline_args": [
+      "--sequential"
+    ],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "max_repetitions": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": []
+  },
+  "environment": {
+    "os": "linux",
+    "os_release": "6.18.44-fc-v1422",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "tornado_version": "1.1.1-dev",
+    "tornado_sdk": "/tmp/tmpcat7bgtv/sdk",
+    "jdk": "OpenJDK 21.0.13.1",
+    "tools": {
+      "tornado-profiler": ""
+    },
+    "load": {
+      "load1": 0.92,
+      "cpus": 4
+    }
+  },
+  "passes": [
+    {
+      "index": 1,
+      "tools": [
+        "tornado-profiler"
+      ],
+      "command": [
+        "/usr/local/bin/python3",
+        "/tmp/tmpcat7bgtv/sdk/bin/tornado.py",
+        "--enableProfiler",
+        "silent",
+        "--dumpProfiler",
+        "/home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0/pass-1/profile.json",
+        "--jvm=-Dcompute.mxm.device=1:0",
+        "-cp",
+        "/tmp/tmpcat7bgtv",
+        "demo.Main",
+        "--params=512"
+      ],
+      "exit_code": 0,
+      "wall_time_s": 0.18276304799996979,
+      "dir": "pass-1",
+      "wall_times": [
+        0.18276304799996979
+      ],
+      "warmup_runs": 0
+    }
+  ],
+  "artifacts": [
+    {
+      "tool": "tornado-profiler",
+      "kind": "profile",
+      "path": "pass-1/profile.json",
+      "label": "TornadoVM profiler output"
+    },
+    {
+      "tool": "app",
+      "kind": "log",
+      "path": "pass-1/stdout.log",
+      "label": "Pass 1 output"
+    }
+  ],
+  "summaries": {
+    "tornado-profiler": {
+      "metrics": {
+        "task_graph_time": 12000000.0,
+        "kernel_time": 1500000.0,
+        "dispatch_time": 100000.0,
+        "copy_in_time": 500000.0,
+        "copy_out_time": 250000.0,
+        "compile_time": 500000.0,
+        "copy_in_bytes": 20480.0,
+        "power_mw": 250000.0,
+        "device_time": 2350000.0,
+        "energy_j": 0.5875
+      },
+      "executions": 5,
+      "compile_executions": 1,
+      "task_graphs": [
+        "compute"
+      ],
+      "kernels": [
+        {
+          "name": "compute.mxm",
+          "method": "demo.MatMul.matrixMultiplication",
+          "time_ns": 1500000.0,
+          "device": "Fake Device 1:0"
+        }
+      ],
+      "first_vs_warm": [
+        {
+          "Task Graph": "compute",
+          "executions": 5,
+          "first": 10000000.0,
+          "warm_mean": 500000.0,
+          "first_to_warm": 20.0
+        }
+      ],
+      "devices": [
+        "Fake Device 1:0"
+      ],
+      "backends": [
+        "PTX"
+      ]
+    }
+  },
+  "children": [],
+  "parent": "20261209-162310-cmp-comparison-3676",
+  "message": "",
+  "project": "",
+  "origin": ""
+}
