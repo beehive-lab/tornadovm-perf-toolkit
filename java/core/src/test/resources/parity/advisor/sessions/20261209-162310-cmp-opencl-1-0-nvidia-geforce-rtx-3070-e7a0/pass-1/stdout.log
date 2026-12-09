@@ -1,0 +1,1 @@
+RESULT ok device 1:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0/pass-1/profile.json --jvm=-Dcompute.mxm.device=1:0 -cp /tmp/tmpcat7bgtv demo.Main --params=512

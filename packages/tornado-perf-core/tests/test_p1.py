@@ -220,6 +220,21 @@ def test_diff_of_a_failed_run_says_so(env, store):
     assert "unfinished" not in diff(good, good)
 
 
+def test_diff_says_when_the_runs_used_different_tool_options(env, store):
+    runner = Runner(store)
+    config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
+    plain = runner.start(env, config, env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    traced = runner.start(env, RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p",
+                                         tool_options={"nsight-systems": {"trace": "cuda,nvtx,osrt"}, "jfr": {"settings": "default"}}),
+                          env.target("ptx:2:0"), ["tornado-profiler"], wait=True)
+    result = diff(plain, traced)
+    assert result["tool_options"] == {"before": [], "after": ["jfr.settings=default", "nsight-systems.trace=cuda,nvtx,osrt"]}
+    assert result["summary"].endswith("The runs used different tool options (before: none; after: jfr.settings=default, "
+                                      "nsight-systems.trace=cuda,nvtx,osrt): they change what the profilers record and "
+                                      "their overhead, so compare runs made with the same options.")
+    assert "tool_options" not in diff(traced, traced)
+
+
 def test_diff_says_when_the_runs_used_different_tools(env, store):
     runner = Runner(store)
     config = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"], project="p")
