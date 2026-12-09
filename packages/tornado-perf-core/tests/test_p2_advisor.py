@@ -80,3 +80,27 @@ def test_cuda_c_kernels_are_recognised(tmp_path):
     summary = TornadoKernelsAdapter().summarize(tmp_path, [Artifact("tornado-kernels", "kernels", "stdout.log",
                                                                     "Generated kernel code")])
     assert summary["metrics"]["kernels"] == 1 and summary["fp64"] is True
+
+
+def test_tornadovm_helpers_are_not_double_precision(tmp_path):
+    """TornadoVM 8.2's HIP C puts helpers such as tc_isnan(double x) before every kernel (rog: a float-only MatMul on
+    a Radeon 890M was flagged as FP64). Only the program's own code counts."""
+    from pathlib import Path
+    from tornado_perf_core.adapters.tornado_native import TornadoKernelsAdapter
+    from tornado_perf_core.adapters.base import Artifact
+    real = (Path(__file__).parent / "data" / "kernels_hip_rog.txt").read_text(encoding="utf-8")
+    art = [Artifact("tornado-kernels", "kernels", "stdout.log", "Generated kernel code")]
+
+    def summary(text):
+        (tmp_path / "stdout.log").write_text(text, encoding="utf-8")
+        return TornadoKernelsAdapter().summarize(tmp_path, art)
+
+    hip = summary(real)
+    assert hip["metrics"] == {"kernels": 1, "fp64_lines": 0} and hip["fp64"] is False
+    # a double in the kernel itself still counts
+    doubled = summary(real.replace("  float v15;", "  double v15;"))
+    assert doubled["fp64"] is True and doubled["fp64_examples"] == ["double v15;"]
+    # a helper definition outside the guard is still TornadoVM's
+    unguarded = summary("static __device__ __forceinline__ bool tc_isnan(double x) { return x != x; }\n"
+                        'extern "C" __global__ void k(float *a) {\n  a[0] = 1.0f;\n}\n')
+    assert unguarded["fp64"] is False

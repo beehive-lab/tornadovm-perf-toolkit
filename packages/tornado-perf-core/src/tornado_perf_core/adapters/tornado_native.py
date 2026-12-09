@@ -105,6 +105,29 @@ _KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+(__launch_bounds__\s
                              r"OpEntryPoint|#pragma OPENCL|(?<!\w)kernel\s+void", re.I)
 # Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
 _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
+# TornadoVM's own helper functions, which it puts before kernels whatever they compute: one-line
+# definitions (static __device__ ... tc_isnan(double x) { ... } in its HIP and CUDA C), and the
+# #ifndef TC_... guard around them. They mention double for every kernel, so fp64 skips them.
+_HELPER_DEFINITION = re.compile(r"^\s*static\b[^;{(]*\btc_\w+\s*\(")
+_HELPER_GUARD = re.compile(r"^\s*#\s*ifndef\s+TC_\w+")
+
+
+def kernel_code_lines(text: str) -> list[str]:
+    """The lines of generated code that are the program's, without TornadoVM's helper definitions."""
+    out, depth = [], 0
+    for line in text.splitlines():
+        if depth:  # inside a TornadoVM helper guard: nested #if ... #endif kept in step
+            if re.match(r"^\s*#\s*if", line):
+                depth += 1
+            elif re.match(r"^\s*#\s*endif", line):
+                depth -= 1
+            continue
+        if _HELPER_GUARD.match(line):
+            depth = 1
+            continue
+        if not _HELPER_DEFINITION.match(line):
+            out.append(line)
+    return out
 # Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them, for TornadoVM's
 # backends: OpenCL C (__local float v0[256];), CUDA and HIP C (__shared__ float v0[256];), PTX
 # (.shared .align 4 .b8 v0[1024];) and Metal (threadgroup float v0[256];). Array declarations only:
@@ -149,8 +172,7 @@ class TornadoKernelsAdapter(ProfilerAdapter):
         if not art:
             return {"notes": ["No generated kernel code found in the output (--printKernel)."]}
         text = (session_dir / art.path).read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        fp64 = [ln.strip() for ln in lines if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
+        fp64 = [ln.strip() for ln in kernel_code_lines(text) if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
         return {"metrics": {"kernels": len(_KERNEL_MARKERS.findall(text)), "fp64_lines": len(fp64)},
                 "fp64": bool(fp64), "fp64_examples": fp64[:5], "local_memory": bool(_LOCAL_MEMORY.search(text)),
                 "matrix_units": uses_matrix_units(text)}

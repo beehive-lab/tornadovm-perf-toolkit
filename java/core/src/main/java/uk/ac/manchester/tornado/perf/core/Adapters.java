@@ -132,6 +132,31 @@ public final class Adapters {
         return MATRIX_UNITS.matcher(text.substring(from)).find();
     }
     static final Pattern FP64 = Pattern.compile("\\bdouble\\d*\\b|\\.f64\\b|OpTypeFloat 64");
+    /** TornadoVM's own helper functions, which it puts before kernels whatever they compute: one-line definitions
+     *  (static __device__ ... tc_isnan(double x) { ... } in its HIP and CUDA C), and the #ifndef TC_... guard around them. They
+     *  mention double for every kernel, so fp64 skips them. */
+    static final Pattern HELPER_DEFINITION = Pattern.compile("^\\s*static\\b[^;{(]*\\btc_\\w+\\s*\\(");
+    static final Pattern HELPER_GUARD = Pattern.compile("^\\s*#\\s*ifndef\\s+TC_\\w+");
+    static final Pattern PP_IF = Pattern.compile("^\\s*#\\s*if"), PP_ENDIF = Pattern.compile("^\\s*#\\s*endif");
+
+    /** The lines of generated code that are the program's, without TornadoVM's helper definitions. */
+    static List<String> kernelCodeLines(String text) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        for (String line : text.split("\\R")) {
+            if (depth > 0) { // inside a TornadoVM helper guard: nested #if ... #endif kept in step
+                if (PP_IF.matcher(line).find()) depth++;
+                else if (PP_ENDIF.matcher(line).find()) depth--;
+                continue;
+            }
+            if (HELPER_GUARD.matcher(line).find()) {
+                depth = 1;
+                continue;
+            }
+            if (!HELPER_DEFINITION.matcher(line).find()) out.add(line);
+        }
+        return out;
+    }
 
     public static final Adapter KERNELS = new Adapter() {
         public String id() { return "tornado-kernels"; }
@@ -165,7 +190,7 @@ public final class Adapters {
             throw new java.io.UncheckedIOException(e);
         }
         List<String> fp64 = new ArrayList<>();
-        for (String l : text.split("\\R")) if (FP64.matcher(l).find() && !l.stripLeading().startsWith("#pragma")) fp64.add(l.strip());
+        for (String l : kernelCodeLines(text)) if (FP64.matcher(l).find() && !l.stripLeading().startsWith("#pragma")) fp64.add(l.strip());
         int kernels = 0;
         Matcher m = KERNEL_MARKERS.matcher(text);
         while (m.find()) kernels++;
