@@ -49,6 +49,11 @@ import java.util.function.Consumer;
  */
 public final class MeasureLock {
     public static final String LOCK_FILE = ".measure.lock";
+    /** Per-device measurements write {device, session, start} and {..., end} here, so a run also learns of one that started and
+     *  finished while it ran (a lock only shows who measures at the moment it is looked at). */
+    public static final String OVERLAP_LOG = ".measure-overlaps.jsonl";
+    static final double OVERLAP_KEEP_S = 24 * 3600;
+    static final long OVERLAP_MAX_BYTES = 256 * 1024;
     public static final String INFO_FILE = ".measure.lock.json";
     /**
      * A file lock does not exclude the threads of one process (Java throws instead): a permit per file for those. Not
@@ -242,6 +247,9 @@ public final class MeasureLock {
     final Path folder, machine;
     private final List<Part> parts = new ArrayList<>();
     private final List<Part> held = new ArrayList<>();
+    /** While held with a device: whose measurement, since when (epoch s). */
+    private String session = "";
+    private double since;
 
     public MeasureLock(Path sessionsRoot) {
         this(sessionsRoot, "");
@@ -322,9 +330,86 @@ public final class MeasureLock {
                 found.put(session, o);
             }
         }
+        if (since > 0) { // and those that started, and maybe ended, while this one ran
+            for (ObjectNode o : overlapped(sessionId.isEmpty() ? session : sessionId, since)) found.putIfAbsent(o.get("session").asText(), o);
+        }
         out.addAll(found.values());
         out.sort(java.util.Comparator.comparing((ObjectNode o) -> o.get("device").asText()).thenComparing(o -> o.get("session").asText()));
         return out;
+    }
+
+    static double now() { return System.currentTimeMillis() / 1000.0; }
+
+    /** Epoch seconds to the millisecond, written as Python writes them (1796842151.884, not 1.796842151884E9). */
+    static java.math.BigDecimal seconds(double s) { return java.math.BigDecimal.valueOf(Math.round(s * 1000)).movePointLeft(3); }
+
+    /** Append to the overlap log (one short line: appends from several processes do not mix); when it has grown, keep only the
+     *  last day's entries. */
+    private void log(ObjectNode entry) {
+        Path path = root.resolve(OVERLAP_LOG);
+        try {
+            if (Files.isRegularFile(path) && Files.size(path) > OVERLAP_MAX_BYTES) {
+                List<String> keep = new ArrayList<>();
+                for (String line : Files.readAllLines(path)) if (entryTime(line) >= now() - OVERLAP_KEEP_S) keep.add(line);
+                Files.write(path, keep);
+            }
+            Files.writeString(path, Json.compact(entry) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException | RuntimeException ignored) {
+            // the log only adds notes; a measurement never fails for it
+        }
+    }
+
+    static double entryTime(String line) {
+        try {
+            JsonNode e = Json.parse(line);
+            return e.has("end") ? e.get("end").asDouble() : e.path("start").asDouble(0);
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /** Measurements on other devices whose time overlapped [since, now], from the overlap log. One without an end that no longer
+     *  holds its lock ended without saying so (a crash): it counts only if it started after {@code since}. */
+    private List<ObjectNode> overlapped(String sessionId, double since) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(root.resolve(OVERLAP_LOG));
+        } catch (IOException e) {
+            return List.of();
+        }
+        java.util.LinkedHashMap<String, double[]> runs = new java.util.LinkedHashMap<>(); // session -> {start, end} (NaN: none)
+        java.util.Map<String, String> devices = new java.util.HashMap<>();
+        for (String line : lines) {
+            JsonNode e;
+            try {
+                e = Json.parse(line);
+            } catch (RuntimeException ex) {
+                continue;
+            }
+            String s = e.path("session").asText("");
+            if (s.isEmpty() || s.equals(sessionId) || e.path("device").asText("").equals(device)) continue;
+            double[] run = runs.computeIfAbsent(s, k -> new double[]{Double.NaN, Double.NaN});
+            devices.put(s, e.path("device").asText("?"));
+            if (e.has("start")) run[0] = e.get("start").asDouble();
+            if (e.has("end")) run[1] = e.get("end").asDouble();
+        }
+        List<ObjectNode> out = new ArrayList<>();
+        runs.forEach((s, run) -> {
+            if (Double.isNaN(run[0])) return;
+            if (Double.isNaN(run[1]) && !stillMeasuring(devices.get(s), s) && run[0] < since) return;
+            if (run[0] <= now() && (Double.isNaN(run[1]) || run[1] >= since)) {
+                ObjectNode o = Json.object();
+                o.put("device", devices.get(s)).put("session", s);
+                out.add(o);
+            }
+        });
+        return out;
+    }
+
+    private boolean stillMeasuring(String dev, String sessionId) {
+        Path path = withDevice(root.resolve(LOCK_FILE), dev);
+        ObjectNode holder = new Part(path, path.resolveSibling(path.getFileName() + ".json"), false).probe();
+        return holder != null && holder.path("session").asText("").equals(sessionId);
     }
 
     /** Who holds the lock: {pid, host, session, since}, or an empty object. */
@@ -356,10 +441,24 @@ public final class MeasureLock {
             }
             held.add(p);
         }
+        if (!device.isEmpty()) {
+            session = sessionId;
+            since = now();
+            ObjectNode e = Json.object();
+            e.put("device", device).put("session", sessionId).put("start", seconds(since));
+            log(e);
+        }
         return true;
     }
 
     public void release() {
+        if (since > 0 && !held.isEmpty()) {
+            ObjectNode e = Json.object();
+            e.put("device", device).put("session", session).put("end", seconds(now()));
+            log(e);
+        }
+        session = "";
+        since = 0;
         for (int i = held.size() - 1; i >= 0; i--) held.get(i).release();
         held.clear();
     }

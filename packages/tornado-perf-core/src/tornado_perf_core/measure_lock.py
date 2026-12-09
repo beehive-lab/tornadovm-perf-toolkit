@@ -17,6 +17,9 @@ off when empty. The folder lock is always taken first, so two processes never wa
 device instead (``.measure-cuda-0-0.lock``, ``/tmp/tornado-perf-measure-cuda-0-0.lock``): runs on
 different devices then measure at the same time. They still share the CPU, memory and PCIe, so each
 session records the measurements that overlapped it (``environment.concurrent``) and ``diff`` says so.
+Each per-device measurement writes its start and end to ``.measure-overlaps.jsonl`` in the session
+folder, so a run also learns of one that started and finished while it ran (a lock only shows who
+measures at the moment it is looked at).
 """
 from __future__ import annotations
 
@@ -34,6 +37,9 @@ from typing import Callable
 IS_WINDOWS = sys.platform.startswith("win")
 LOCK_FILE = ".measure.lock"
 INFO_FILE = ".measure.lock.json"
+OVERLAP_LOG = ".measure-overlaps.jsonl"  # per-device measurements: {device, session, start} and {..., end}
+OVERLAP_KEEP_S = 24 * 3600  # older entries are dropped when the log grows
+OVERLAP_MAX_BYTES = 256 * 1024
 _THREAD_LOCKS: dict[str, threading.Lock] = {}  # file locks do not exclude threads of the same process
 _GUARD = threading.Lock()
 
@@ -224,6 +230,7 @@ class MeasureLock:
                                           _with_device(base, name) if base is not None else None)
         self._own = {part.path.resolve() for part in self._parts}
         self._held: list[_FileLock] = []
+        self._session, self._since = "", 0.0  # while held with a device: whose measurement, since when (epoch s)
 
     @staticmethod
     def _pair(folder: Path, machine: Path | None) -> list[_FileLock]:
@@ -253,7 +260,62 @@ class MeasureLock:
             session = holder.get("session") or "?"
             if session != session_id:
                 found.setdefault(session, {"device": device, "session": session})
+        if self._since:  # and those that started, and maybe ended, while this one ran
+            for other in self._overlapped(session_id or self._session, self._since):
+                found.setdefault(other["session"], other)
         return sorted(found.values(), key=lambda o: (o["device"], o["session"]))
+
+    def _log(self, entry: dict) -> None:
+        """Append to the overlap log (one short line: appends from several processes do not mix); when
+        it has grown, keep only the last day's entries."""
+        path = self.root / OVERLAP_LOG
+        try:
+            if path.is_file() and path.stat().st_size > OVERLAP_MAX_BYTES:
+                keep = [ln for ln in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                        if _entry_time(ln) >= time.time() - OVERLAP_KEEP_S]
+                path.write_text("".join(ln + "\n" for ln in keep), encoding="utf-8")
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry, separators=(",", ":")) + "\n")
+        except OSError:
+            pass  # the log only adds notes; a measurement never fails for it
+
+    def _overlapped(self, session_id: str, since: float) -> list[dict]:
+        """Measurements on other devices whose time overlapped [since, now], from the overlap log. One
+        without an end that no longer holds its lock ended without saying so (a crash): it counts only if
+        it started after ``since``."""
+        try:
+            lines = (self.root / OVERLAP_LOG).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+        runs: dict[str, dict] = {}
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict) or not e.get("session") or e.get("session") == session_id \
+                    or e.get("device") == self.device:
+                continue
+            run = runs.setdefault(e["session"], {"device": e.get("device", "?"), "start": None, "end": None})
+            if "start" in e:
+                run["start"] = e["start"]
+            if "end" in e:
+                run["end"] = e["end"]
+        out = []
+        for session, run in runs.items():
+            start, end = run["start"], run["end"]
+            if start is None:
+                continue
+            if end is None and not self._still_measuring(run["device"], session) and start < since:
+                continue
+            if start <= time.time() and (end is None or end >= since):
+                out.append({"device": run["device"], "session": session})
+        return out
+
+    def _still_measuring(self, device: str, session: str) -> bool:
+        path = _with_device(self.root / LOCK_FILE, device)
+        holder = _FileLock(path, path.with_name(path.name + ".json")).probe()
+        return bool(holder) and holder.get("session") == session
 
     def holder(self) -> dict:
         for part in self._parts:
@@ -278,9 +340,15 @@ class MeasureLock:
                 self.release()
                 return False
             self._held.append(part)
+        if self.device:
+            self._session, self._since = session_id, time.time()
+            self._log({"device": self.device, "session": session_id, "start": round(self._since, 3)})
         return True
 
     def release(self) -> None:
+        if self._since and self._held:
+            self._log({"device": self.device, "session": self._session, "end": round(time.time(), 3)})
+        self._session, self._since = "", 0.0
         for part in reversed(self._held):
             part.release()
         self._held = []
@@ -293,6 +361,14 @@ class MeasureLock:
             if holder is not None:
                 return holder or self.holder()
         return None
+
+
+def _entry_time(line: str) -> float:
+    try:
+        e = json.loads(line)
+        return float(e.get("end", e.get("start", 0)))
+    except (ValueError, TypeError, AttributeError):
+        return 0.0
 
 
 def machine_load() -> dict | None:
