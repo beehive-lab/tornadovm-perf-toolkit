@@ -74,4 +74,26 @@ class CoreParityTest {
         assertEquals("/sdk/8.2-hip", env.get("TORNADO_SDK"));
         assertEquals("/sdk/8.1-cuda", Probes.launcherEnv(shell, "", "").get("TORNADOVM_HOME")); // no SDK chosen: the shell's stays
     }
+
+    @Test
+    void tornadovmHelpersAreNotDoublePrecision(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        // TornadoVM 8.2's HIP C puts helpers such as tc_isnan(double x) before every kernel (rog: a float-only MatMul on a
+        // Radeon 890M was flagged as FP64). Only the program's own code counts.
+        String real = Files.readString(DATA.resolve("kernels_hip_rog.txt"));
+        JsonNode hip = kernels(tmp, real);
+        assertEquals(1, hip.at("/metrics/kernels").asInt());
+        assertEquals(0, hip.at("/metrics/fp64_lines").asInt());
+        assertEquals(false, hip.get("fp64").asBoolean());
+        JsonNode doubled = kernels(tmp, real.replace("  float v15;", "  double v15;")); // a double in the kernel itself still counts
+        assertEquals(true, doubled.get("fp64").asBoolean());
+        assertEquals("[\"double v15;\"]", doubled.get("fp64_examples").toString());
+        JsonNode unguarded = kernels(tmp, "static __device__ __forceinline__ bool tc_isnan(double x) { return x != x; }\n"
+                + "extern \"C\" __global__ void k(float *a) {\n  a[0] = 1.0f;\n}\n"); // a helper outside the guard is still TornadoVM's
+        assertEquals(false, unguarded.get("fp64").asBoolean());
+    }
+
+    static JsonNode kernels(Path dir, String text) throws Exception {
+        Files.writeString(dir.resolve("stdout.log"), text);
+        return Adapters.kernelsSummary(dir, List.of(Adapters.artifact("tornado-kernels", "kernels", "stdout.log", "Generated kernel code")));
+    }
 }
