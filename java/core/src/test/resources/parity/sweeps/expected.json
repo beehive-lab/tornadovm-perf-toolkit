@@ -220,7 +220,7 @@
   ]
  },
  "results": {
-  "20261203-161046-crossover-a127": {
+  "crossover-a127": {
    "best_value": {
     "java": "128",
     "opencl:1:0": "128",
@@ -357,7 +357,7 @@
     "4096"
    ]
   },
-  "20261203-161046-empty-137c": {
+  "empty-137c": {
    "best_value": {},
    "crossover": {},
    "rows": [],
@@ -376,7 +376,7 @@
    "targets": [],
    "values": []
   },
-  "20261203-161046-jvm-option-9ec2": {
+  "jvm-option-9ec2": {
    "best_value": {
     "ptx:2:0": "1e1"
    },
@@ -451,7 +451,7 @@
     "1e1"
    ]
   },
-  "20261203-161046-no-crossover-2930": {
+  "no-crossover-2930": {
    "best_value": {
     "java": "128",
     "opencl:1:0": "1024",
@@ -537,7 +537,7 @@
     "1024"
    ]
   },
-  "20261203-161046-work-group-abb8": {
+  "work-group-abb8": {
    "best_value": {
     "opencl:1:1": "64",
     "ptx:2:0": "auto"

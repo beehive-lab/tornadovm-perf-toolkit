@@ -1,0 +1,1 @@
+/usr/local/bin/python3 /tmp/tmpcat7bgtv/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/plain/pass-1/profile.json --printBytecodes --printKernel --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpcat7bgtv demo.Main --params=1024

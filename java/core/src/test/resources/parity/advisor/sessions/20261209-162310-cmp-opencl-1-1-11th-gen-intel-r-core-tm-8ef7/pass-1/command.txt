@@ -1,1 +1,0 @@
-/usr/local/bin/python3 /tmp/tmpcat7bgtv/sdk/bin/tornado.py --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162310-cmp-opencl-1-1-11th-gen-intel-r-core-tm-8ef7/pass-1/profile.json --jvm=-Dcompute.mxm.device=1:1 -cp /tmp/tmpcat7bgtv demo.Main --params=512

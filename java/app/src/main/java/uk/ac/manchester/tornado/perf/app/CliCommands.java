@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package uk.ac.manchester.tornado.perf.app;
 
+import uk.ac.manchester.tornado.perf.core.PyJson;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -49,7 +51,7 @@ import uk.ac.manchester.tornado.perf.core.Validation;
 import uk.ac.manchester.tornado.perf.app.ArgParse.Exit;
 import uk.ac.manchester.tornado.perf.app.ArgParse.UsageError;
 
-import static uk.ac.manchester.tornado.perf.app.PyJson.pyJson;
+import static uk.ac.manchester.tornado.perf.core.PyJson.pyJson;
 
 /** The commands of {@code tornado-perf}: one method per command, called by {@link Cli#dispatch}. */
 final class CliCommands {

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import uk.ac.manchester.tornado.perf.core.Correlation;
+import uk.ac.manchester.tornado.perf.core.Golden;
 import uk.ac.manchester.tornado.perf.core.Json;
 import uk.ac.manchester.tornado.perf.core.Session;
 import uk.ac.manchester.tornado.perf.pulse.Charts;
@@ -31,36 +32,33 @@ class SessionViewParityTest {
     Path tmp;
 
     @Test
-    void sameCorrelationAsPython() throws Exception {
-        JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
-        Path sessions = tmp.resolve("sessions");
-        Path from = CORE.resolve("advisor/sessions");
-        try (Stream<Path> w = Files.walk(from)) {
-            for (Path p : w.toList()) {
-                Path out = sessions.resolve(from.relativize(p).toString());
-                if (Files.isDirectory(p)) Files.createDirectories(out);
-                else Files.copy(p, out, StandardCopyOption.REPLACE_EXISTING);
-            }
-        }
+    void sameCorrelationAsExpected() throws Exception {
+        Path sessions = Golden.copyTree(CORE.resolve("advisor/sessions"), tmp.resolve("sessions"));
         Path settings = tmp.resolve("settings.json");
         Files.writeString(settings, "{\"sessions_dir\": " + Json.compact(sessions.toString()) + "}");
         Api api = new Api(settings, null);
-        int rows = 0;
-        for (var e : (Iterable<java.util.Map.Entry<String, JsonNode>>) () -> expected.get("sessions").fields()) {
-            JsonNode got = ApiTest.call(api, "get_session", e.getKey(), "light").get("correlation");
-            assertEquals(Json.compact(e.getValue()), Json.compact(got), e.getKey());
-            rows += e.getValue().get("rows").size();
+        try (Golden g = new Golden(FIXTURES.resolve("expected.json"))) {
+            JsonNode expected = g.want("");
+            int rows = 0;
+            for (var e : (Iterable<java.util.Map.Entry<String, JsonNode>>) () -> expected.get("sessions").fields()) {
+                JsonNode got = ApiTest.call(api, "get_session", e.getKey(), "light").get("correlation");
+                g.check("/sessions/" + Golden.key(e.getKey()), got, (w, x) -> assertEquals(Json.compact(w), Json.compact(x), e.getKey()));
+                rows += got.get("rows").size();
+            }
+            assertTrue(rows >= 8, "fixtures cover " + rows + " rows");
+            int i = 0;
+            for (JsonNode c : expected.get("hand_made")) {
+                ObjectNode data = Json.object();
+                data.put("id", "x").put("name", "x");
+                data.set("summaries", c.get("summaries").deepCopy());
+                data.putArray("artifacts");
+                int n = i++;
+                g.check("/hand_made/" + n + "/correlation", Correlation.correlate(new Session(data)),
+                        (w, x) -> assertEquals(Json.compact(w), Json.compact(x), "hand-made " + n));
+            }
+            expected.get("simple_names").fields().forEachRemaining(n -> g.check("/simple_names/" + Golden.key(n.getKey()),
+                    Correlation.simpleName(n.getKey()), (w, x) -> assertEquals(w.asText(), x.asText(), n.getKey())));
         }
-        assertTrue(rows >= 8, "fixtures cover " + rows + " rows");
-        int i = 0;
-        for (JsonNode c : expected.get("hand_made")) {
-            ObjectNode data = Json.object();
-            data.put("id", "x").put("name", "x");
-            data.set("summaries", c.get("summaries").deepCopy());
-            data.putArray("artifacts");
-            assertEquals(Json.compact(c.get("correlation")), Json.compact(Correlation.correlate(new Session(data))), "hand-made " + i++);
-        }
-        expected.get("simple_names").fields().forEachRemaining(n -> assertEquals(n.getValue().asText(), Correlation.simpleName(n.getKey()), n.getKey()));
     }
 
     @Test
