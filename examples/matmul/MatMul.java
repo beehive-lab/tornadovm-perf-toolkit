@@ -72,7 +72,15 @@ public class MatMul {
             }
         }
         long elapsed = System.nanoTime() - start;
-        System.out.printf("MatMul size=%d iterations=%d mode=%s time=%.3f ms checksum=%.3f%n", size, iterations,
-                sequential ? "java" : "tornadovm", elapsed / 1e6, c.get(size * size / 2 + size / 3));
+        // The whole result, to compare a run with plain Java (--sequential): every element is exact in float
+        // (inputs are multiples of 0.25 and 0.5, sums stay below 2^24), so both must print the same values.
+        // matrix_digest weighs each element by its position, so it also catches results in the wrong place.
+        double sum = 0, digest = 0;
+        for (int i = 0; i < size * size; i++) {
+            sum += c.get(i);
+            digest += c.get(i) * (i % 1009 + 1);
+        }
+        System.out.printf("MatMul size=%d iterations=%d mode=%s time=%.3f ms checksum=%.3f matrix_sum=%.3f matrix_digest=%.3f%n",
+                size, iterations, sequential ? "java" : "tornadovm", elapsed / 1e6, c.get(size * size / 2 + size / 3), sum, digest);
     }
 }

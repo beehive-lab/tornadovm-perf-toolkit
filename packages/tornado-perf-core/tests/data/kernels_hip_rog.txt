@@ -1,0 +1,41 @@
+#ifndef TC_F2I
+#define TC_F2I
+static __device__ __forceinline__ bool tc_isnan(float x) { return (__float_as_uint(x) & 0x7fffffffu) > 0x7f800000u; }
+static __device__ __forceinline__ bool tc_isnan(double x) { return (__double_as_longlong(x) & 0x7fffffffffffffffLL) > 0x7ff0000000000000LL; }
+static __device__ __forceinline__ int tc_f2i(float x) { return tc_isnan(x) ? 0 : x >= 2147483647.0f ? 2147483647 : x <= -2147483648.0f ? (-2147483647 - 1) : (int) x; }
+static __device__ __forceinline__ int tc_f2i(double x) { return tc_isnan(x) ? 0 : x >= 2147483647.0 ? 2147483647 : x <= -2147483648.0 ? (-2147483647 - 1) : (int) x; }
+static __device__ __forceinline__ long long tc_f2l(float x) { return tc_isnan(x) ? 0 : x >= 9223372036854775807.0f ? 9223372036854775807LL : x <= -9223372036854775808.0f ? (-9223372036854775807LL - 1) : (long long) x; }
+static __device__ __forceinline__ long long tc_f2l(double x) { return tc_isnan(x) ? 0 : x >= 9223372036854775807.0 ? 9223372036854775807LL : x <= -9223372036854775808.0 ? (-9223372036854775807LL - 1) : (long long) x; }
+#endif
+
+extern "C" __global__ void MatMul_matrixMultiplication(long long *_kernel_context, unsigned char *_constant_region, unsigned char *_local_region, int *_atomics, unsigned char *arg0, unsigned char *arg1, unsigned char *arg2, int arg3)
+{
+  int gid_x, v7, v9, v10, v14;
+  long long v3, v5, v38, v44;
+  float *arg0_data, *arg1_data, *arg2_data;
+  float v15;
+  gid_x = (int) (blockIdx.x * blockDim.x + threadIdx.x);  // MatMul.java:33
+  v3 = (long long) ((int) (gridDim.x * blockDim.x));  // MatMul.java:33
+  v5 = (long long) ((int) (gridDim.y * blockDim.y));  // MatMul.java:32
+  arg0_data = (float *) (arg0 + 16LL);  // MatMul.java:36
+  arg1_data = (float *) (arg1 + 16LL);  // MatMul.java:36
+  arg2_data = (float *) (arg2 + 16LL);  // MatMul.java:38
+  v7 = (int) (blockIdx.y * blockDim.y + threadIdx.y);
+  for (; v7 < 1024; v44 = (long long) v7 + v5, v7 = (int) (v44 > 2147483647LL ? 2147483647LL : v44)) {
+    v9 = (int) ((unsigned int) v7 * (unsigned int) 1024);  // MatMul.java:36
+    v10 = gid_x;
+    while (v10 < 1024) {
+      v14 = 0;
+      v15 = 0.0f;
+      while (v14 < 1024) {
+        v15 = fmaf(arg0_data[(int) ((unsigned int) v9 + (unsigned int) v14)], arg1_data[(int) ((unsigned int) (int) ((unsigned int) v14 * (unsigned int) 1024) + (unsigned int) v10)], v15);
+        v14 = v14 + 1;
+      }
+      arg2_data[(int) ((unsigned int) v9 + (unsigned int) v10)] = v15;  // MatMul.java:38
+      v38 = (long long) v10 + v3;  // MatMul.java:33
+      v10 = (int) (v38 > 2147483647LL ? 2147483647LL : v38);
+    }
+  }
+}
+
+MatMul size=1024 iterations=20 mode=tornadovm time=216.187 ms checksum=769.000

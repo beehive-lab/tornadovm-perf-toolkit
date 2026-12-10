@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, field
 # Normalized identifiers used throughout the compatibility matrix.
 VENDORS = ("nvidia", "intel", "amd", "apple", "arm", "other")
 DEVICE_TYPES = ("gpu", "cpu", "fpga", "accelerator", "jvm")
-BACKENDS = ("opencl", "ptx", "cuda", "spirv", "metal", "java")
+BACKENDS = ("opencl", "ptx", "cuda", "hip", "spirv", "metal", "java")
 
 _VENDOR_PATTERNS = [
     ("nvidia", r"nvidia|geforce|quadro|tesla|rtx|cuda"),
@@ -46,6 +46,8 @@ def normalize_backend(text: str) -> str:
         return "ptx"
     if "cuda" in low:  # TornadoVM's CUDA backend (Driver: CUDADriver)
         return "cuda"
+    if re.search(r"(?<![a-z])hip", text.lower()):  # TornadoVM's HIP backend (Driver: HIPDriver; not "chip")
+        return "hip"
     if "opencl" in low:
         return "opencl"
     if "metal" in low:
@@ -77,7 +79,7 @@ class Hardware:
 class Target:
     """An execution target: one TornadoVM device, or the plain-JVM baseline."""
 
-    backend: str  # opencl, ptx, spirv, metal, java
+    backend: str  # opencl, ptx, cuda, hip, spirv, metal, java
     vendor: str
     device_type: str  # gpu, cpu, fpga, accelerator, jvm
     name: str

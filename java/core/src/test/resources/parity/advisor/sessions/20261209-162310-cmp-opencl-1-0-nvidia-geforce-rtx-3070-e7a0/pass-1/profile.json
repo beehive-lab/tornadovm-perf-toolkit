@@ -1,0 +1,99 @@
+{
+    "compute": {
+        "TOTAL_TASK_GRAPH_TIME": "10000000",
+        "TOTAL_KERNEL_TIME": "300000",
+        "COPY_IN_TIME": "100000",
+        "COPY_OUT_TIME": "50000",
+        "TOTAL_GRAAL_COMPILE_TIME": "500000",
+        "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+        "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+        "compute.mxm": {
+            "BACKEND": "PTX",
+            "METHOD": "demo.MatMul.matrixMultiplication",
+            "DEVICE_ID": "1:0",
+            "DEVICE": "Fake Device 1:0",
+            "POWER_USAGE_mW": "250000",
+            "TASK_KERNEL_TIME": "300000"
+        }
+    }
+}
+
+{
+    "compute": {
+        "TOTAL_TASK_GRAPH_TIME": "500000",
+        "TOTAL_KERNEL_TIME": "300000",
+        "COPY_IN_TIME": "100000",
+        "COPY_OUT_TIME": "50000",
+        "TOTAL_GRAAL_COMPILE_TIME": "0",
+        "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+        "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+        "compute.mxm": {
+            "BACKEND": "PTX",
+            "METHOD": "demo.MatMul.matrixMultiplication",
+            "DEVICE_ID": "1:0",
+            "DEVICE": "Fake Device 1:0",
+            "POWER_USAGE_mW": "250000",
+            "TASK_KERNEL_TIME": "300000"
+        }
+    }
+}
+
+{
+    "compute": {
+        "TOTAL_TASK_GRAPH_TIME": "500000",
+        "TOTAL_KERNEL_TIME": "300000",
+        "COPY_IN_TIME": "100000",
+        "COPY_OUT_TIME": "50000",
+        "TOTAL_GRAAL_COMPILE_TIME": "0",
+        "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+        "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+        "compute.mxm": {
+            "BACKEND": "PTX",
+            "METHOD": "demo.MatMul.matrixMultiplication",
+            "DEVICE_ID": "1:0",
+            "DEVICE": "Fake Device 1:0",
+            "POWER_USAGE_mW": "250000",
+            "TASK_KERNEL_TIME": "300000"
+        }
+    }
+}
+
+{
+    "compute": {
+        "TOTAL_TASK_GRAPH_TIME": "500000",
+        "TOTAL_KERNEL_TIME": "300000",
+        "COPY_IN_TIME": "100000",
+        "COPY_OUT_TIME": "50000",
+        "TOTAL_GRAAL_COMPILE_TIME": "0",
+        "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+        "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+        "compute.mxm": {
+            "BACKEND": "PTX",
+            "METHOD": "demo.MatMul.matrixMultiplication",
+            "DEVICE_ID": "1:0",
+            "DEVICE": "Fake Device 1:0",
+            "POWER_USAGE_mW": "250000",
+            "TASK_KERNEL_TIME": "300000"
+        }
+    }
+}
+
+{
+    "compute": {
+        "TOTAL_TASK_GRAPH_TIME": "500000",
+        "TOTAL_KERNEL_TIME": "300000",
+        "COPY_IN_TIME": "100000",
+        "COPY_OUT_TIME": "50000",
+        "TOTAL_GRAAL_COMPILE_TIME": "0",
+        "TOTAL_DISPATCH_KERNEL_TIME": "20000",
+        "TOTAL_COPY_IN_SIZE_BYTES": "4096",
+        "compute.mxm": {
+            "BACKEND": "PTX",
+            "METHOD": "demo.MatMul.matrixMultiplication",
+            "DEVICE_ID": "1:0",
+            "DEVICE": "Fake Device 1:0",
+            "POWER_USAGE_mW": "250000",
+            "TASK_KERNEL_TIME": "300000"
+        }
+    }
+}

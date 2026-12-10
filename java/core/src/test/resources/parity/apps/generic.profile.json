@@ -1,0 +1,274 @@
+{
+  "init": {
+    "TOTAL_TASK_GRAPH_TIME": "35000000",
+    "TOTAL_KERNEL_TIME": "2333333",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "333",
+    "TOTAL_GRAAL_COMPILE_TIME": "1200000",
+    "TOTAL_DRIVER_COMPILE_TIME": "800000",
+    "init.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.init",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "2333333"
+    }
+  }
+}
+{
+  "layer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "10000000",
+    "TOTAL_KERNEL_TIME": "666666",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "333",
+    "TOTAL_GRAAL_COMPILE_TIME": "1200000",
+    "TOTAL_DRIVER_COMPILE_TIME": "800000",
+    "layer_0.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "666666"
+    }
+  }
+}
+{
+  "layer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "12500000",
+    "TOTAL_KERNEL_TIME": "833333",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "333",
+    "TOTAL_GRAAL_COMPILE_TIME": "1200000",
+    "TOTAL_DRIVER_COMPILE_TIME": "800000",
+    "layer_1.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "833333"
+    }
+  }
+}
+{
+  "layer_10": {
+    "TOTAL_TASK_GRAPH_TIME": "15000000",
+    "TOTAL_KERNEL_TIME": "1000000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1000",
+    "COPY_OUT_TIME": "333",
+    "TOTAL_GRAAL_COMPILE_TIME": "1200000",
+    "TOTAL_DRIVER_COMPILE_TIME": "800000",
+    "layer_10.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_10",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "1000000"
+    }
+  }
+}
+{
+  "head": {
+    "TOTAL_TASK_GRAPH_TIME": "4500000",
+    "TOTAL_KERNEL_TIME": "300000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "TOTAL_GRAAL_COMPILE_TIME": "1200000",
+    "TOTAL_DRIVER_COMPILE_TIME": "800000",
+    "head.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.head",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "300000"
+    }
+  }
+}
+{
+  "layer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "2000001",
+    "TOTAL_KERNEL_TIME": "666666",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1001",
+    "COPY_OUT_TIME": "333",
+    "layer_0.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "666666"
+    }
+  }
+}
+{
+  "layer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "2500001",
+    "TOTAL_KERNEL_TIME": "833333",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1001",
+    "COPY_OUT_TIME": "333",
+    "layer_1.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "833333"
+    }
+  }
+}
+{
+  "layer_10": {
+    "TOTAL_TASK_GRAPH_TIME": "3000001",
+    "TOTAL_KERNEL_TIME": "1000000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1001",
+    "COPY_OUT_TIME": "333",
+    "layer_10.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_10",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "1000000"
+    }
+  }
+}
+{
+  "head": {
+    "TOTAL_TASK_GRAPH_TIME": "900001",
+    "TOTAL_KERNEL_TIME": "300000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "head.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.head",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "300000"
+    }
+  }
+}
+{
+  "layer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "2000002",
+    "TOTAL_KERNEL_TIME": "666666",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1002",
+    "COPY_OUT_TIME": "333",
+    "layer_0.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "666666"
+    }
+  }
+}
+{
+  "layer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "2500002",
+    "TOTAL_KERNEL_TIME": "833333",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1002",
+    "COPY_OUT_TIME": "333",
+    "layer_1.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "833333"
+    }
+  }
+}
+{
+  "layer_10": {
+    "TOTAL_TASK_GRAPH_TIME": "3000002",
+    "TOTAL_KERNEL_TIME": "1000000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1002",
+    "COPY_OUT_TIME": "333",
+    "layer_10.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_10",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "1000000"
+    }
+  }
+}
+{
+  "head": {
+    "TOTAL_TASK_GRAPH_TIME": "900002",
+    "TOTAL_KERNEL_TIME": "300000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "head.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.head",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "300000"
+    }
+  }
+}
+{
+  "layer_0": {
+    "TOTAL_TASK_GRAPH_TIME": "2000003",
+    "TOTAL_KERNEL_TIME": "666666",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1003",
+    "COPY_OUT_TIME": "333",
+    "layer_0.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_0",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "666666"
+    }
+  }
+}
+{
+  "layer_1": {
+    "TOTAL_TASK_GRAPH_TIME": "2500003",
+    "TOTAL_KERNEL_TIME": "833333",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1003",
+    "COPY_OUT_TIME": "333",
+    "layer_1.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_1",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "833333"
+    }
+  }
+}
+{
+  "layer_10": {
+    "TOTAL_TASK_GRAPH_TIME": "3000003",
+    "TOTAL_KERNEL_TIME": "1000000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "COPY_IN_TIME": "1003",
+    "COPY_OUT_TIME": "333",
+    "layer_10.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.layer_10",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "1000000"
+    }
+  }
+}
+{
+  "head": {
+    "TOTAL_TASK_GRAPH_TIME": "900003",
+    "TOTAL_KERNEL_TIME": "300000",
+    "TOTAL_DISPATCH_KERNEL_TIME": "150",
+    "head.t0": {
+      "BACKEND": "PTX",
+      "METHOD": "demo.head",
+      "DEVICE_ID": "0:0",
+      "DEVICE": "GPU",
+      "TASK_KERNEL_TIME": "300000"
+    }
+  }
+}

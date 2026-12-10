@@ -86,3 +86,33 @@ jobs:
       - name: Tests
         # A hanging test fails after 5 minutes with a traceback (instead of the job being cancelled).
         run: python -m pytest -q -rs --timeout 300 --timeout-method thread
+
+  javafx:
+    # The Java/JavaFX edition on GitHub's macOS and Windows machines (billed: only with "hosted" or the
+    # label "ci-hosted"; Linux is covered by the javafx stage on thunder): Maven build and tests, its
+    # tornado-perf, the window's --self-test, and the jpackage app image with both launchers.
+    if: (github.event_name == 'workflow_dispatch' && inputs.hosted) || github.event.label.name == 'ci-hosted'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Java edition (tools/ci.py --stages javafx)
+        run: python tools/ci.py --stages javafx --work "${{ runner.temp }}/tornado-ci"
+      - name: Report
+        if: always()
+        shell: bash
+        run: |
+          report="${{ runner.temp }}/tornado-ci/report.md"
+          if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; cat "$report"; fi

@@ -49,6 +49,7 @@ class RunConfig:
     tool_options: dict = field(default_factory=dict)
     repetitions: int = 1  # measured launches of the reference pass (wall time: median of these)
     warmup_runs: int = 0  # extra launches before the measured ones, excluded from statistics
+    max_repetitions: int = 0  # adaptive: launch more (up to this) until the mean is precise (runner.precise)
     project: str = ""  # project id this configuration belongs to
     sweep_value: str = ""  # value of the swept parameter, for runs that belong to a sweep
     jmh_args: list[str] = field(default_factory=list)  # mode "jmh": benchmark regex and JMH options
@@ -187,7 +188,7 @@ class SessionStore:
 
     def create(self, name: str, kind: str = "run", **fields) -> Session:
         stamp = datetime.now(timezone.utc)
-        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, "session")}-{uuid.uuid4().hex[:4]}"
+        session_id = f"{stamp:%Y%m%d-%H%M%S}-{slug(name, 'session')}-{uuid.uuid4().hex[:4]}"
         session = Session(id=session_id, name=name, kind=kind, created=stamp.isoformat(timespec="microseconds"), **fields)
         self.path(session_id).mkdir(parents=True)
         self.save(session)

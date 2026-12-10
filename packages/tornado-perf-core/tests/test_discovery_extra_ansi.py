@@ -45,3 +45,31 @@ def test_tornadovm_cuda_backend_like_ptx():
     assert evaluate("nsight-systems", t, "linux", "amd").status == "supported"
     rog = SimpleNamespace(targets=[t, JAVA_BASELINE], tools={}, hardware=SimpleNamespace(os="linux", cpu_vendor="amd"))
     assert availability("energy", rog)["available"] is True
+
+
+def test_tornadovm_hip_backend():
+    """TornadoVM's HIP backend (rog: Radeon 890M, TornadoVM 8.2.0 HIP from SDKMAN): its own backend, an AMD GPU,
+    rocprofv3 for its kernels; "chip" in a name is not HIP."""
+    from pathlib import Path
+    from tornado_perf_core.compat import evaluate
+    from tornado_perf_core.env.tornado_probe import parse_backend_file
+    from tornado_perf_core.models import normalize_backend
+    text = (Path(__file__).parent / "data" / "devices_hip_rog.txt").read_text(encoding="utf-8")
+    (t,) = parse_devices(text)
+    assert (t.key, t.backend, t.vendor, t.device_type, t.runtime) == ("hip:0:0", "hip", "amd", "gpu", "AMD HIP")
+    assert t.label == "HIP 0:0 · AMD Radeon 890M Graphics"
+    assert parse_backend_file("tornado.backends=hip-backend\n") == ["hip"]
+    assert normalize_backend("HIPDriver") == "hip" and normalize_backend("Chip OpenCL") == "opencl"
+    assert evaluate("rocprofv3", t, "linux", "amd").status == "supported"
+    assert evaluate("tornado-kernels", t, "linux", "amd").status == "supported"
+    assert evaluate("nsight-systems", t, "linux", "amd").status == "unsupported"
+
+
+def test_the_launcher_gets_the_chosen_sdk_even_with_another_tornadovm_home():
+    """The 8.x launcher reads TORNADOVM_HOME: the shell's (another install) must not win over the SDK the toolkit
+    found and reports, or choosing the HIP SDK runs the CUDA one."""
+    from tornado_perf_core.env.tornado_probe import launcher_env
+    shell = {"TORNADOVM_HOME": "/sdk/8.1-cuda", "TORNADO_SDK": "/sdk/8.1-cuda", "PATH": "/usr/bin"}
+    env = launcher_env(shell, "/sdk/8.2-hip")
+    assert env["TORNADOVM_HOME"] == env["TORNADO_SDK"] == "/sdk/8.2-hip"
+    assert launcher_env(shell)["TORNADOVM_HOME"] == "/sdk/8.1-cuda"  # no SDK chosen: the shell's stays

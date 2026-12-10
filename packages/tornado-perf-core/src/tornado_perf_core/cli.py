@@ -25,6 +25,8 @@
     tornado-perf import FILE
     tornado-perf sessions [--project ID]
     tornado-perf validate [--out DIR] [-- APP]
+    tornado-perf mcp [--allow-root DIR] [--policy FILE]      # agent API: MCP server on stdin/stdout
+    tornado-perf agent tools   /   tornado-perf agent call TOOL '{"json": "arguments"}'
 
 ``--json`` (before the command) prints one JSON document on stdout instead of text; this is the
 contract used by TornadoInsight and CI scripts (see docs/CLI_CONTRACT.md).
@@ -48,6 +50,14 @@ from .sessions import RunConfig, SessionStore
 from .settings import Settings
 from .sweeps import SweepSpec, parse_values, sweep_result
 from .validation import DEFAULT_APP, validate, write_report
+
+class CliError(ValueError):
+    """An error for the user, with a stable code for ``--json`` (``error_code``)."""
+
+    def __init__(self, message: str, code: str = "error"):
+        super().__init__(message)
+        self.code = code
+
 
 STATE_ICON = {"ready": "✔", "partial": "◐", "incompatible": "✖", "not_installed": "○"}
 CONTRACT_VERSION = 1
@@ -92,15 +102,25 @@ def _app_config(args, name: str, ctx: Ctx | None = None) -> RunConfig:
         elif rest:
             cfg.main_class, cfg.app_args = rest[0], rest[1:]
         else:
-            raise SystemExit("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID")
+            raise CliError("Give the application after `--` (e.g. -- -cp app.jar demo.Main 1024) or --project ID",
+                           "app-missing")
     if args.task:
         cfg.device_tasks = args.task
     if args.jvm:
         cfg.jvm_options = [*cfg.jvm_options, *args.jvm]
     if args.combine:
         cfg.combine_passes = True
+    if getattr(args, "tool_option", None):
+        from .tool_options import check_tool_options, parse_tool_option
+        options = {k: dict(v) for k, v in (cfg.tool_options or {}).items()}
+        for text in args.tool_option:
+            tool, key, value = parse_tool_option(text)
+            options.setdefault(tool, {})[key] = value
+        cfg.tool_options = check_tool_options(options)
     if args.repeat:
         cfg.repetitions = args.repeat
+    if getattr(args, "max_repeat", None):
+        cfg.max_repetitions = args.max_repeat
     if args.warmup is not None:
         cfg.warmup_runs = args.warmup
     if getattr(args, "launcher", None):
@@ -120,7 +140,7 @@ def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
         plain_java = bool(targets) and all(t.backend == "java" for t in targets)
         return ["tornado-profiler"] if kind == "code" and not plain_java else ["jfr"]
     goal = get_goal(goal_id)
-    if kind == "code" and goal.mode != mode:
+    if kind == "code" and goal.mode != mode and not (mode == "sweep" and goal.mode == "run"):  # a sweep runs it per value
         command = {"run": "run", "compare": "compare", "sweep": "sweep"}[goal.mode]
         raise ValueError(f"The goal '{goal.name}' needs `tornado-perf {command}`.")
     tools = goal_tools(goal_id, kind, env, targets)
@@ -132,7 +152,7 @@ def _tools(args, kind: str, env, targets, mode: str = "run") -> list[str]:
 def _target(env, key):
     target = env.target(key)
     if not target:
-        raise SystemExit(f"Unknown target {key!r}; run `tornado-perf system` to list targets.")
+        raise CliError(f"Unknown target {key!r}; run `tornado-perf system` to list targets.", "unknown-target")
     return target
 
 
@@ -532,7 +552,7 @@ def cmd_diff(ctx: Ctx) -> int:
         candidates = [s for s in ctx.sessions.list() if s.project == before.project and s.kind == "run"
                       and s.target.get("key") == before.target.get("key") and s.id != before.id]
         if not candidates:
-            raise SystemExit("No later run of the same project and device.")
+            raise CliError("No later run of the same project and device.", "nothing-to-compare")
         after = candidates[0]
     result = diff(before, after)
     def cell(v):
@@ -542,7 +562,7 @@ def cmd_diff(ctx: Ctx) -> int:
     for r in result["rows"]:
         change = "" if r["change"] is None else f"{r['change']:+.1%}"
         lines.append(f"{r['metric']:<28} {cell(r['before']):>12} → {cell(r['after']):<12} {r['unit']:<3} {change}")
-    text = "\n".join(lines) + f"\n{result['summary']}"
+    text = "\n".join([*lines, result["summary"]])
     ctx.out({"diff": result}, text)
     if ctx.args.fail_above is not None:
         wall = next((r for r in result["rows"] if r["metric"].startswith("Wall")), None)
@@ -616,6 +636,57 @@ def cmd_validate(ctx: Ctx) -> int:
     return 0
 
 
+def _agent_api(ctx: Ctx, wait_forever: bool = False):
+    from .agent import AgentApi, Policy
+    a = ctx.args
+    policy = Policy.load(a.policy, default_root=str(Path.cwd()), allowed_roots=a.allow_root,
+                         max_run_seconds=a.max_run_seconds, projects_only=a.projects_only or None,
+                         remote_hosts=a.allow_host)
+    return AgentApi(ctx.settings, policy, wait_forever=wait_forever)
+
+
+def cmd_mcp(ctx: Ctx) -> int:
+    """MCP server for AI agents on stdin/stdout (no network port)."""
+    from .agent.mcp import serve_stdio
+    return serve_stdio(_agent_api(ctx))
+
+
+def cmd_agent(ctx: Ctx) -> int:
+    """The agent API's tools from the command line: one call, waits until a started run has finished."""
+    from .agent import AGENT_API_VERSION, AgentError, tool_definitions
+    from .agent.api import trim
+    a = ctx.args
+    if a.action == "tools":
+        tools = tool_definitions()
+        ctx.out({"agent_api": AGENT_API_VERSION, "tools": tools},
+                "\n".join(f"{t['name']:<14} {t['description']}" for t in tools))
+        return 0
+    if not a.tool:
+        raise ValueError("Name the tool: tornado-perf agent call TOOL '{...}' (see `tornado-perf agent tools`).")
+    try:
+        arguments = json.loads(a.arguments) if a.arguments else {}
+    except json.JSONDecodeError as exc:
+        raise ValueError("The arguments are not one JSON object (see `tornado-perf agent tools` for each tool's arguments).") from exc
+    if not isinstance(arguments, dict):
+        raise ValueError("The arguments are not one JSON object (see `tornado-perf agent tools` for each tool's arguments).")
+    api = _agent_api(ctx, wait_forever=True)
+    try:
+        result = api.call(a.tool, arguments)
+    except AgentError as exc:
+        detail = exc.to_dict()
+        if ctx.json:
+            print(json.dumps({"contract": CONTRACT_VERSION, "error": exc.message, "error_code": exc.code,
+                              "error_detail": detail}, indent=2))
+        else:
+            print(f"error [{exc.code}]: {exc.message}" + (f"\n  {exc.hint}" if exc.hint else ""), file=sys.stderr)
+        return 1
+    finally:
+        api.shutdown()
+    result = trim(result, api.policy.max_output_chars) if not a.full else result
+    ctx.out(result, json.dumps(result, indent=2, default=str))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornado-perf", description="TornadoVM Performance Toolkit")
     parser.add_argument("--settings", type=Path, help="settings.json to use (default: per-user settings)")
@@ -640,9 +711,13 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--task", action="append", help="graph.task to place on the target device (repeatable)")
         p.add_argument("--jvm", action="append", help="extra JVM option (repeatable)")
         p.add_argument("--repeat", type=int, help="measured launches (median wall time)")
+        p.add_argument("--max-repeat", type=int, metavar="N", help="keep launching, up to N measured launches, "
+                                                                     "until the mean wall time is known within 1%%")
         p.add_argument("--warmup", type=int, help="warm-up launches before measuring")
         p.add_argument("--positional", action="store_true", help="pass app arguments positionally, not --params")
         p.add_argument("--combine", action="store_true", help="run vendor tools in the same launch")
+        p.add_argument("--tool-option", action="append", metavar="TOOL.KEY=VALUE",
+                       help="a profiling tool's option (repeatable), e.g. jfr.settings=profile")
         p.add_argument("--launcher", choices=["tornado", "java", "plain"],
                        help="tornado: the TornadoVM launcher (default); java: plain java + TornadoVM's JVM flags; "
                             "plain: plain java without TornadoVM (Java profiling, target java)")
@@ -786,18 +861,93 @@ def main(argv: list[str] | None = None) -> int:
     app_args(p)
     p.set_defaults(func=cmd_validate)
 
+    def agent_policy_args(p):
+        p.add_argument("--policy", help="agent policy file (.toml or .json; see docs/AGENT_API.md)")
+        p.add_argument("--allow-root", action="append", metavar="DIR",
+                       help="allow programs given by path under this folder (repeatable); default: the current "
+                            "folder")
+        p.add_argument("--projects-only", action="store_true",
+                       help="run only registered projects and sessions recorded here, no programs given by path")
+        p.add_argument("--allow-host", action="append", metavar="HOST",
+                       help="let the agent run on this ssh destination (repeatable; see `tornado-perf remote`)")
+        p.add_argument("--max-run-seconds", type=float, help="time limit per launch of the program")
+
+    p = sub.add_parser("mcp", help="agent API: Model Context Protocol server on stdin/stdout (for AI agents)")
+    agent_policy_args(p)
+    p.set_defaults(func=cmd_mcp)
+
+    p = sub.add_parser("agent", help="agent API from the command line: list the tools, or call one")
+    p.add_argument("action", choices=["tools", "call"])
+    p.add_argument("tool", nargs="?", help="call: the tool name")
+    p.add_argument("arguments", nargs="?", help="call: the arguments as one JSON object")
+    p.add_argument("--full", action="store_true", help="do not trim long results")
+    agent_policy_args(p)
+    p.set_defaults(func=cmd_agent)
+
     args = parser.parse_args(argv)
     settings = Settings.load(args.settings)
     if args.tornado_sdk:
         settings.tornado_sdk = args.tornado_sdk
+    if args.command != "mcp":  # the MCP server handles its own end
+        _stop_on_signals()
     try:
         return args.func(Ctx(args, settings))
     except (ValueError, FileNotFoundError) as exc:
-        if args.json:
-            print(json.dumps({"contract": CONTRACT_VERSION, "error": str(exc)}))
-        else:
-            print(f"error: {exc}", file=sys.stderr)
-        return 1
+        return _error(args, *_described(exc))
+    except KeyboardInterrupt:
+        from .runner import Runner
+        stopped = Runner.cancel_all()
+        return _error(args, "Interrupted" + (f": stopped {stopped} running session(s) and their programs."
+                                             if stopped else "."), "interrupted")
+
+
+def _error(args, message: str, code: str) -> int:
+    if args.json:
+        print(json.dumps({"contract": CONTRACT_VERSION, "error": message, "error_code": code}))
+    else:
+        print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+def _described(exc: Exception) -> tuple[str, str]:
+    """(message, error_code) for an error, in words rather than errno texts."""
+    from .runner import UntrustedRerun
+    if isinstance(exc, CliError):
+        return str(exc), exc.code
+    if isinstance(exc, UntrustedRerun):
+        return str(exc), "untrusted-session"
+    if isinstance(exc, FileNotFoundError) and exc.filename:
+        path = Path(exc.filename)
+        if path.name == "session.json":
+            return f"No session {path.parent.name!r}; see `tornado-perf sessions`.", "unknown-session"
+        if path.suffix == ".json" and path.parent.name == "projects":
+            return f"No project {path.stem!r}; see `tornado-perf project list`.", "unknown-project"
+        return f"File not found: {exc.filename}", "file-not-found"
+    text = str(exc)
+    if text.startswith("Unknown goal"):
+        return text, "unknown-goal"
+    if "needs `tornado-perf" in text:
+        return text, "goal-needs-command"
+    return text, "error"
+
+
+def _stop_on_signals() -> None:
+    """Terminated (SIGTERM, SIGHUP) like Ctrl-C: the running sessions are cancelled, which stops the
+    programs they started (in their own process groups, so they would otherwise keep running)."""
+    import signal
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        return
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), interrupt)
+            except (ValueError, OSError):
+                pass
 
 
 if __name__ == "__main__":

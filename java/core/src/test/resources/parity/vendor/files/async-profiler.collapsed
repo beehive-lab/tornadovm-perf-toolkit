@@ -1,0 +1,6 @@
+java/lang/Thread.run;Main.main;Main.compute 70
+java/lang/Thread.run;Main.main;Main.compute 30
+Main.main;java/util/HashMap.get 25
+broken line
+Main.main;Main.io x
+[unknown];libc.so 5

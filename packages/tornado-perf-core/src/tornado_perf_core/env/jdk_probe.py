@@ -44,16 +44,22 @@ def parse_java_version(output: str) -> tuple[str, int, str]:
     return version, feature, vendor
 
 
-def jdk_home(folder: str) -> str:
-    """The JDK folder that has bin/java. On macOS a JDK is a bundle (jdk-25.jdk, or SDKMAN's
-    candidates/java/25.0.2-tem) whose home is Contents/Home: accept the bundle folder too."""
-    if folder and not (Path(folder) / "bin").is_dir() and (Path(folder) / "Contents" / "Home" / "bin").is_dir():
-        return str(Path(folder) / "Contents" / "Home")
-    return folder
+def jdk_home(home: str) -> str:
+    """``home`` if it is a JDK folder (with bin/java); the same JDK given as its macOS bundle (".jdk", with
+    Contents/Home inside) or with a "Contents/Home" it does not have; else "" (then the java on PATH)."""
+    if not home:
+        return ""
+    path = Path(home)
+    candidates = [path, path / "Contents" / "Home"]
+    if path.name == "Home" and path.parent.name == "Contents":
+        candidates.append(path.parent.parent)
+    return next((str(c) for c in candidates if (c / "bin" / "java").exists()
+                 or (c / "bin" / "java.exe").exists()), "")
 
 
 def detect_jdk(java_home: str | None = None) -> JDKInfo:
-    home = jdk_home(java_home or os.environ.get("JAVA_HOME") or "")
+    home = java_home or os.environ.get("JAVA_HOME") or ""
+    home = jdk_home(home)
     java = which("java", [Path(home) / "bin"] if home else None)
     if not java:
         return JDKInfo(found=False)

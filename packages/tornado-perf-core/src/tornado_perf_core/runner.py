@@ -18,17 +18,18 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
 from .env.command import stop_tree
-from .env.tornado_probe import strip_ansi
+from .env.tornado_probe import launcher_env, strip_ansi
 from .adapters import ADAPTERS, Artifact, RunContext
 from .compat import evaluate
 from .discovery import Environment
 from .models import Target
-from .sessions import CANCELLED, COMPLETED, FAILED, RUNNING, RunConfig, Session, SessionStore
+from .sessions import CANCELLED, COMPLETED, FAILED, PENDING, RUNNING, RunConfig, Session, SessionStore
 
 IS_WINDOWS = sys.platform.startswith("win")
 
@@ -176,10 +177,30 @@ def usable_tools(env: Environment, tools: list[str], target: Target) -> list[str
 class Runner:
     """Runs sessions in background threads; one handle per running session."""
 
+    _all: "weakref.WeakSet[Runner]" = weakref.WeakSet()
+
     def __init__(self, store: SessionStore, on_update: Callable[[Session], None] | None = None):
         self.store = store
         self.on_update = on_update or (lambda s: None)
         self.handles: dict[str, RunHandle] = {}
+        self._gpu_samplers: dict = {}  # session id -> env.gpu_state.GpuSampler while it runs
+        Runner._all.add(self)
+
+    @classmethod
+    def cancel_all(cls, timeout: float = 15.0) -> int:
+        """Cancel every running session of every runner in this process (the process is ending) and
+        wait for them to be saved as cancelled. Returns the number of sessions cancelled."""
+        runners = list(cls._all)
+        handles = [h for r in runners for h in list(r.handles.values())]
+        for h in handles:
+            h.cancel()
+        # Wait until each session is saved: a runner drops a handle right after saving its session.
+        # (Not Thread.join: before Python 3.12 an interrupted join can leave a running thread marked
+        # as stopped, so a later join returns at once.)
+        deadline = time.time() + timeout
+        while time.time() < deadline and any(h.session_id in r.handles for r in runners for h in handles):
+            time.sleep(0.05)
+        return len({h.session_id for h in handles})
 
     def start(self, env: Environment, config: RunConfig, target: Target, tools: list[str],
               wait: bool = False) -> Session:
@@ -321,8 +342,79 @@ class Runner:
         if handle:
             handle.cancel()
 
+    def acquire_measurement(self, session: Session, handle: RunHandle, devices: list[str] | None = None):
+        """Wait until nobody else measures on this machine (see :mod:`measure_lock`), then take the
+        measurement lock and note the machine's load. Returns the lock, or None if cancelled while
+        waiting (the session is then saved as cancelled)."""
+        from .measure_lock import MeasureLock, machine_load
+        lock = MeasureLock(self.store.root, (session.target or {}).get("key", ""), devices)
+
+        def waiting(holder: dict) -> None:
+            who = holder.get("session") or "another measurement"
+            where = f" (process {holder['pid']})" if holder.get("pid") else ""
+            session.status = PENDING
+            session.message = f"Waiting for {who}{where} to finish: one measurement at a time on this machine."
+            handle.log.append("[tornado-perf] " + session.message)
+            self._save(session)
+
+        if not lock.acquire(session.id, on_wait=waiting, cancelled=lambda: handle.cancelled):
+            session.status, session.message = CANCELLED, "Cancelled while waiting for another measurement."
+            self._save(session)
+            self.handles.pop(session.id, None)
+            return None
+        if session.message.startswith("Waiting for "):
+            session.message = ""
+        load = machine_load()
+        if load:
+            session.environment = {**session.environment, "load": load}
+        if lock.device:
+            session.environment = {**session.environment, "lock": "device"}
+        self.note_concurrent(session, lock)
+        self.note_gpu(session, "before")
+        return lock
+
+    def note_gpu(self, session: Session, when: str) -> None:
+        """NVIDIA targets: the GPU's state (clock, power, temperature, throttle counters) just before
+        and after the launches, and samples in between: how long it was held back while busy
+        (``throttled_s``; see env.gpu_state)."""
+        from .env.gpu_state import is_nvidia, nvidia_state, start_sampler, throttled
+        samplers = self._gpu_samplers
+        if not is_nvidia(session.target or {}) or (when == "after" and "gpu" not in session.environment):
+            return
+        sampler = samplers.pop(session.id, None) if when == "after" else None
+        sampled = sampler.stop() if sampler else None
+        state = nvidia_state()
+        if not state:
+            return
+        gpu = {**session.environment.get("gpu", {}), when: state}
+        if when == "before":
+            sampler = start_sampler()
+            if sampler:
+                samplers[session.id] = sampler
+        else:
+            gpu["counters_s"] = throttled(gpu.get("before", []), state)  # recorded, not used (see env.gpu_state)
+            if sampled is not None:
+                gpu["sampled"] = sampled
+            gpu["throttled_s"] = sampled["held_back_s"] if sampled else {}
+        session.environment = {**session.environment, "gpu": gpu}
+
+    @staticmethod
+    def note_concurrent(session: Session, lock) -> None:
+        """With per-device locks: record the measurements on other devices that overlap this one (at its
+        start and its end), for ``diff`` to say the numbers may be disturbed."""
+        others = lock.others(session.id)
+        if not others:
+            return
+        seen = {(o["device"], o["session"]) for o in session.environment.get("concurrent", [])}
+        merged = list(session.environment.get("concurrent", [])) + [o for o in others
+                                                                   if (o["device"], o["session"]) not in seen]
+        session.environment = {**session.environment, "concurrent": merged}
+
     def _run(self, handle: RunHandle, session: Session, env: Environment, config: RunConfig, target: Target,
              passes: list[Pass]) -> None:
+        lock = self.acquire_measurement(session, handle)
+        if lock is None:
+            return
         session.status = RUNNING
         self._save(session)
         base, alias = _spaceless(self.store.path(session.id))
@@ -349,7 +441,7 @@ class Runner:
                                       "flags instead of the tornado launcher.")
                 if pass_config.launcher != "plain" and (pass_config.launcher == "java" or pass_config.mode == "jmh"):
                     from .launch import java_flags as read_java_flags
-                    java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk)
+                    java_flags = read_java_flags(env.tornado.launcher, env.tornado.sdk, env.jdk.home)
                 command = build_command(pass_config, target, env.tornado.launcher, flags, jvm, env.jdk.java,
                                         java_flags, str(run_dir / "jmh.json"))
                 if run_pass.wrapper:
@@ -362,13 +454,21 @@ class Runner:
                 # The first pass is the reference: warm-up launches, then measured repetitions.
                 warmup = max(0, int(config.warmup_runs)) if index == 1 else 0
                 measured = max(1, int(config.repetitions)) if index == 1 else 1
+                # adaptive: more measured launches, up to max_repetitions, until the mean is precise enough
+                most = max(measured, int(config.max_repetitions or 0)) if index == 1 else measured
+                shown = f"{warmup + measured}" if most == measured else f"{warmup + measured}-{warmup + most}"
                 times = []
                 code = 0
-                for launch in range(warmup + measured):
+                launch = 0
+                stopped = ""
+                while launch < warmup + most:
                     if handle.cancelled:
                         break
-                    if warmup + measured > 1:
-                        handle.log.append(f"--- launch {launch + 1}/{warmup + measured}"
+                    if launch >= warmup + measured and precise(times):
+                        stopped = "precise"
+                        break
+                    if warmup + most > 1:
+                        handle.log.append(f"--- launch {launch + 1}/{shown}"
                                           f"{' (warm-up)' if launch < warmup else ''} ---")
                     if launch:
                         _set_aside(run_dir, launch)
@@ -377,8 +477,12 @@ class Runner:
                         break
                     if launch >= warmup:
                         times.append(wall)
+                    launch += 1
                 record.update(exit_code=code, wall_time_s=times[0] if times else None, wall_times=times,
                               warmup_runs=warmup)
+                if most > measured:
+                    record["adaptive"] = {"max_repetitions": most, "target_sem": TARGET_SEM,
+                                          "stopped": stopped or ("limit" if len(times) >= most else "")}
                 for adapter in adapters:
                     session.artifacts += [a.to_dict() for a in adapter.collect(ctx)]
                 session.artifacts.append(Artifact("app", "log", ctx.rel(run_dir / "stdout.log"),
@@ -396,6 +500,9 @@ class Runner:
         except Exception as exc:  # report, never crash the UI thread
             session.status, session.message = FAILED, str(exc)
         finally:
+            self.note_concurrent(session, lock)
+            self.note_gpu(session, "after")
+            lock.release()
             if alias:
                 try:  # the link and its temporary folder only; the session itself stays
                     (alias / "session").unlink()
@@ -407,11 +514,7 @@ class Runner:
 
     def _launch(self, handle: RunHandle, command: list[str], run_dir: Path, config: RunConfig, env: Environment,
                 extra_env: dict) -> tuple[int, float]:
-        proc_env = dict(os.environ)
-        if env.tornado.sdk:
-            proc_env.setdefault("TORNADO_SDK", env.tornado.sdk)
-        if env.jdk.home:
-            proc_env.setdefault("JAVA_HOME", env.jdk.home)
+        proc_env = launcher_env(os.environ, env.tornado.sdk, env.jdk.home)  # the JDK the session records
         proc_env.update(extra_env)
         kwargs: dict = {"start_new_session": True} if not IS_WINDOWS else {
             "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -446,6 +549,18 @@ class Runner:
         self.on_update(session)
 
 
+TARGET_SEM = 0.01  # adaptive repetitions stop when the mean wall time is known within 1% (standard error)
+
+
+def precise(times: list[float], target: float = TARGET_SEM) -> bool:
+    """Is the mean of these wall times known within ``target`` (standard error / mean)?"""
+    if len(times) < 2:
+        return False
+    mean = sum(times) / len(times)
+    var = sum((t - mean) ** 2 for t in times) / (len(times) - 1)
+    return mean > 0 and (var / len(times)) ** 0.5 / mean <= target
+
+
 def _config_dict(config: RunConfig) -> dict:
     from dataclasses import asdict
     return asdict(config)
@@ -459,6 +574,8 @@ def _snapshot(env: Environment, tools: list[str]) -> dict:
 
 
 _HINTS = (
+    ("error: unrecognized arguments", "The tornado launcher read the program's arguments as its own options: pass "
+     "them with --params (the default; leave out --positional)."),
     ("Could not find or load main class", "Java cannot find the main class: check the classpath (was the code compiled?)."),
     ("ClassNotFoundException", "A class is missing from the classpath."),
     ("NoClassDefFoundError", "A class is missing at run time: check the classpath and the TornadoVM jars."),

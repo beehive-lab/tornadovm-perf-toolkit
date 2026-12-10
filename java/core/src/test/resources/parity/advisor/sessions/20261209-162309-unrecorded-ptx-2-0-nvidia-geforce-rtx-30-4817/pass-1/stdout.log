@@ -1,0 +1,1 @@
+RESULT ok device 2:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162309-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-4817/pass-1/profile.json --jvm=-Dcompute.mxm.device=2:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--naive-kernel

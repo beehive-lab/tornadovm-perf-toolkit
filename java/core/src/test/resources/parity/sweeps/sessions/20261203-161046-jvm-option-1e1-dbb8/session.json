@@ -1,0 +1,64 @@
+{
+  "id": "20261203-161046-jvm-option-1e1-dbb8",
+  "name": "jvm option 1e1",
+  "kind": "run",
+  "created": "2026-12-03T16:10:46.850097+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "ptx",
+    "vendor": "nvidia",
+    "device_type": "gpu",
+    "name": "NVIDIA GeForce RTX 3070",
+    "device_id": "2:0",
+    "runtime": "",
+    "is_default": false,
+    "key": "ptx:2:0",
+    "label": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070"
+  },
+  "tools": [],
+  "config": {
+    "name": "jvm option",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "",
+    "main_class": "",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [],
+    "baseline_args": [],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "project": "",
+    "sweep_value": "1e1",
+    "jmh_args": []
+  },
+  "environment": {},
+  "passes": [
+    {
+      "index": 1,
+      "exit_code": 0,
+      "wall_time_s": 0.2,
+      "wall_times": [
+        0.2
+      ],
+      "dir": "pass-1"
+    }
+  ],
+  "artifacts": [],
+  "summaries": {},
+  "children": [],
+  "parent": "20261203-161046-jvm-option-9ec2",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

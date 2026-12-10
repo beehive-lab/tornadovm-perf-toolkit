@@ -9,3 +9,9 @@ dist/
 htmlcov/
 *.spec.bak
 .ci/
+
+# Java/Maven build output
+java/**/target/
+java/hs_err_pid*.log
+hs_err_pid*.log
+.measure.lock

@@ -22,6 +22,7 @@ THRESHOLDS = {
     "dispatch_share": 0.20,
     "tiny_kernel_ns": 20_000,  # average kernel time per execution considered "tiny"
     "small_problem_kernel_share": 0.10,  # kernel share below which the GPU mostly waits
+    "kernel_bound_share": 0.80,  # kernel share above which the kernel itself is what to speed up
     "first_to_warm": 5.0,
     "compile_executions_ratio": 0.5,  # compilation seen in more than this share of executions
     "gc_share": 0.10,  # GC time share of wall time
@@ -36,6 +37,19 @@ THRESHOLDS = {
 # GPUs with full-rate FP64 (data-centre parts); elsewhere double precision is 1/16-1/64 rate or emulated.
 STRONG_FP64 = re.compile(r"\b(A100|H100|H200|B100|B200|V100|P100|GH200|MI\d{2,3}|Tesla|Max \d{4}|Ponte Vecchio)\b", re.I)
 DEVICE_KERNEL_TOOLS = ("nsight-systems", "vtune", "rocprofv3")
+
+VENDOR_NAMES = {"nsight-systems": "Nsight Systems", "vtune": "VTune", "rocprofv3": "rocprofv3"}
+KERNEL_PROFILER_NOTE = (" A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute "
+                        "on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel "
+                        "trace record only kernel times.")
+
+
+def _explains_kernel(metric: str) -> bool:
+    """A vendor metric that findings 8-10 read: occupancy, idle/stall share, memory bandwidth."""
+    low = metric.lower()
+    return "occupancy" in low or (any(w in low for w in ("idle", "stall", "bandwidth", "memory bound"))
+                                  and "%" in metric)
+
 
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
@@ -236,6 +250,88 @@ def advise(session: Session, store: SessionStore | None = None, siblings: list[S
                 fix="Merge small tasks into fewer kernels, or give each kernel more work.",
                 evidence={"dispatch share": dispatch / tg, "tiny kernels": [k["name"] for k in tiny][:10]},
                 tasks=[t for t in task_refs if t["task"] in {k["name"] for k in tiny}] or task_refs))
+
+        # 7b. The kernel itself takes the time (no vendor kernel profile to say why) ------------------
+        # Vendor metrics that explain a kernel (occupancy, stalls, bandwidth) give their own findings (8-10);
+        # a vendor profile with kernel times only (Nsight Systems, rocprofv3's kernel trace) does not.
+        vendor = any(_explains_kernel(m) for tool in DEVICE_KERNEL_TOOLS
+                     for k in session.summaries.get(tool, {}).get("kernels", []) for m in (k.get("metrics") or {}))
+        timed = next((tool for tool in DEVICE_KERNEL_TOOLS if session.summaries.get(tool, {}).get("kernels")), "")
+        timed_note = (f" {VENDOR_NAMES.get(timed, timed)} recorded the kernel times, not why they are long."
+                      if timed else "")
+        tiled = bool(session.summaries.get("tornado-kernels", {}).get("local_memory"))
+        # Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.
+        recorded = "local_memory" in session.summaries.get("tornado-kernels", {})
+        matrix = bool(session.summaries.get("tornado-kernels", {}).get("matrix_units"))
+        if target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor and tiled:
+            findings.append(Finding(
+                id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
+                impact_share=kernel / tg,
+                explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
+                            f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. The "
+                            "generated kernel already uses local memory (KernelContext)"
+                            + (" and the device's matrix units" if matrix else "") + ", so the next gains come "
+                            "from how much work each thread does with what it loads." + timed_note,
+                fix=("Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with "
+                     "matrix units, more accumulator tiles per thread group) so each value loaded feeds more "
+                     "operations; step through more of the shared dimension per tile so there are fewer barriers; "
+                     "sweep the tile and work-group size." if matrix else
+                     "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so "
+                     "each value loaded feeds more operations; step through more of the shared dimension per tile "
+                     "so there are fewer barriers; use the device's matrix units where TornadoVM exposes them "
+                     "(KernelContext simdgroup operations on Metal); sweep the tile and work-group size.")
+                    + KERNEL_PROFILER_NOTE,
+                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
+                          "local memory": True, "matrix units": matrix,
+                          **({"kernel times from": VENDOR_NAMES.get(timed, timed)} if timed else {})},
+                snippet=("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
+                         "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
+                         "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
+                         "for (int k = 0; k < TILE; k++) {\n"
+                         "    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n"
+                         "    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n"
+                         "    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n"
+                         "}"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
+        elif target.get("device_type") == "gpu" and kernel / tg >= th["kernel_bound_share"] and not vendor:
+            findings.append(Finding(
+                id="kernel-bound", title="The kernel itself takes most of the time", severity="medium",
+                impact_share=kernel / tg,
+                explanation=f"The kernels compute for {kernel / tg:.0%} of the steady-state TornadoVM time "
+                            f"({_ms(kernel)} of {_ms(tg)}); transfers, launches and compilation are small. A faster "
+                            "run now needs a faster kernel: how it uses the device's memory and threads, not how "
+                            "the program calls it."
+                            + ("" if recorded else " The generated kernel was not recorded in this run, so whether it "
+                               "already uses local memory is not known (goal kernels records it).") + timed_note,
+                fix=("Reuse data from local (on-chip) memory instead of reading global memory again: tile the "
+                     "computation with the KernelContext API." if recorded else
+                     "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of "
+                     "reading global memory again: tile the computation with the KernelContext API. If it already "
+                     "does, compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) "
+                     "and step through more of the shared dimension per tile.")
+                    + " Also check that neighbouring threads access neighbouring elements, tune the work-group size, "
+                    "and use float instead of double." + KERNEL_PROFILER_NOTE,
+                evidence={"kernel share": kernel / tg, "kernel time": _ms(kernel), "executions": executions,
+                          **({} if recorded else {"generated kernel": "not recorded"}),
+                          **({"kernel times from": VENDOR_NAMES.get(timed, timed)} if timed else {})},
+                snippet=("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
+                         "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
+                         "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"
+                         "float[] tb = context.allocateFloatLocalArray(TILE * TILE);\n"
+                         "int row = context.globalIdx, col = context.globalIdy;\n"
+                         "int lr = context.localIdx, lc = context.localIdy;\n"
+                         "float sum = 0.0f;\n"
+                         "for (int t = 0; t < n; t += TILE) {\n"
+                         "    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n"
+                         "    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n"
+                         "    context.localBarrier();\n"
+                         "    for (int k = 0; k < TILE; k++) {\n"
+                         "        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n"
+                         "    }\n"
+                         "    context.localBarrier();\n"
+                         "}\n"
+                         "c.set(row * n + col, sum);"),
+                tasks=task_refs, docs=DOCS + "programming.html"))
 
     # 4. Redundant transfers (bytecode log) ---------------------------------------------------------
     repeated = session.summaries.get("tornado-bytecodes", {}).get("repeated_transfers", [])

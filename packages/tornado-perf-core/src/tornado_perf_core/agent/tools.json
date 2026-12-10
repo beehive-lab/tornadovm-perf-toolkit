@@ -1,0 +1,689 @@
+{
+  "agent_api": 1,
+  "tools": [
+    {
+      "name": "environment",
+      "title": "Devices and tools on this machine",
+      "description": "TornadoVM devices (target keys for start_profile), the JDK, which profilers are installed, and the limits of this server (what it may run). Call this first. To run the program as plain Java (the baseline, e.g. a --sequential flag), use start_profile with the target java: do not call the tornado launcher yourself, it takes options it does not know as its own and rejects them. With host: the devices and profilers of that server.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "refresh": {
+            "type": "boolean",
+            "description": "Probe the machine again (after installing a tool or changing the SDK)."
+          },
+          "host": {
+            "type": "string",
+            "description": "A remote GPU server (ssh destination) this server may use; see environment.limits.remote_hosts."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "goals",
+      "title": "What can be found out",
+      "description": "The profiling goals (questions) with the start_profile kind each one needs and whether it can run here. Pick a goal instead of a list of tools.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "code",
+              "app",
+              "jvm"
+            ],
+            "description": "Target kind; this server runs 'code' (Java programs it launches). Default code."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "projects",
+      "title": "Registered applications",
+      "description": "Applications registered with `tornado-perf project create` (main class, classpath, known TornadoVM tasks). start_profile can run these by id. With host: the projects registered on that server.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "A remote GPU server (ssh destination) this server may use; see environment.limits.remote_hosts."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "apps",
+      "title": "Known applications (recipes)",
+      "description": "Applications the toolkit knows how to record (e.g. jitLLM): their depths, settings with the values found on this machine, and problems that stop them from starting.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "record_app",
+      "title": "Record a known application",
+      "description": "Start a known application (see apps) with its recipe and record it: the TornadoVM profiler, and at depth detailed the bytecode log, or JFR at depth java. Returns like start_profile; the result includes the app's own metrics and phases. rerun records it again with the same settings (before/after).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "App id from apps."
+          },
+          "depth": {
+            "type": "string",
+            "description": "overview (default), detailed or java; see apps."
+          },
+          "settings": {
+            "type": "object",
+            "description": "Setting id -> value; folder and file settings take the values found, a listed choice, or a path under the folders this server may run programs from.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "jvms",
+      "title": "Running JVMs",
+      "description": "Java processes of this user that attach can record (pid, main class, whether it looks like a TornadoVM application).",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "attach",
+      "title": "Record a running JVM",
+      "description": "Record a running JVM (see jvms) with JFR for duration_s seconds: hot methods, GC, JIT and threads waiting for the GPU. It loads no code into the JVM; async-profiler (goal java) only where the server allows it. Returns like start_profile.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "goal": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "java"
+            ],
+            "description": "Default quick."
+          },
+          "duration_s": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Seconds to record (default 30, at most the server's time limit)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Default: the duration plus 10 s, at most the server's limit."
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start_profile",
+      "title": "Profile a Java program",
+      "description": "Run a program under the profilers on one device (kind run), several devices (compare) or over input sizes / parameter values (sweep). Give exactly one of project, app or from_session. Returns at once with a session id (status running) unless the run finishes within wait_s; then poll job_status. Use dry_run to see what would run.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "run",
+              "compare",
+              "sweep"
+            ],
+            "description": "Default: what the goal needs, else run for one target and compare for several."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Target keys from environment, e.g. ptx:0:0, opencl:1:0, java. Default with from_session: its targets."
+          },
+          "goal": {
+            "type": "string",
+            "description": "Goal id from goals (quick, breakdown, devices, size, kernels, java, energy)."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Profiler ids; overrides goal. Advanced."
+          },
+          "project": {
+            "type": "string",
+            "description": "Id of a registered project."
+          },
+          "from_session": {
+            "type": "string",
+            "description": "Reuse the application of an earlier session (e.g. to follow a next action)."
+          },
+          "app": {
+            "type": "object",
+            "description": "The program, when it is not a project (only if the server allows ad-hoc programs).",
+            "properties": {
+              "classpath": {
+                "type": "string"
+              },
+              "main_class": {
+                "type": "string"
+              },
+              "jar": {
+                "type": "string"
+              },
+              "java_file": {
+                "type": "string",
+                "description": "A .java or .class file"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory"
+              },
+              "launcher": {
+                "type": "string",
+                "enum": [
+                  "tornado",
+                  "java",
+                  "plain"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Program arguments; replaces those of the project or session. Use a {size} placeholder for a size sweep."
+          },
+          "baseline_args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra arguments for the plain-Java target, e.g. --sequential."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "graph.task names to place on the selected device."
+          },
+          "jvm_options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repeat": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Measured launches (median wall time). Default 3 for run and compare (before/after is then tested statistically), 1 for sweep."
+          },
+          "max_repeat": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Adaptive: after repeat launches, keep launching (up to max_repeat) until the mean wall time is known within 1%."
+          },
+          "warmup": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sweep": {
+            "type": "object",
+            "description": "For kind sweep.",
+            "properties": {
+              "param": {
+                "type": "string",
+                "description": "Placeholder in args, default size. Also compares variants the program selects with an argument (e.g. two kernels): args [\"--kernel={kernel}\"], param kernel, values [\"simd\", \"tiled\"]; one measured run per value, so no hand-made benchmark is needed. With a run goal (e.g. goal kernels), every value is profiled with that goal's tools; each row gives the value's sessions (for findings and diff) and kernel_ms"
+              },
+              "values": {
+                "description": "List, or text like 128..4096x2 or 64,256,1024",
+                "type": [
+                  "array",
+                  "string"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "where": {
+                "type": "string",
+                "enum": [
+                  "arg",
+                  "jvm",
+                  "setting"
+                ]
+              },
+              "template": {
+                "type": "string",
+                "description": "where=jvm: option with {value}; where=setting: warmup_runs or repetitions"
+              }
+            },
+            "required": [
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          "name": {
+            "type": "string"
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Wait up to this many seconds for the result (default 20, at most the server's limit)."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Check everything and show what would run, run nothing."
+          },
+          "build": {
+            "type": "boolean",
+            "description": "Build the project first (Maven/Gradle projects; with project or a from_session of one). A failed build is a build-failed error with the compiler's messages."
+          },
+          "host": {
+            "type": "string",
+            "description": "Run on this remote server (an allowed ssh destination) with a project registered there, or from_session of a session recorded there; the session is copied here when it ends."
+          },
+          "tool_options": {
+            "type": "object",
+            "description": "Options of the profiling tools, as {tool: {key: value}}: nsight-systems.trace (e.g. \"cuda,nvtx,osrt\" to add OS runtime tracing, which makes Nsight much slower), vtune.analysis, uprof.config, jfr.settings, async-profiler.event. Plain values only."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "job_status",
+      "title": "Progress or result of a profile",
+      "description": "Status of a session started by start_profile or rerun. While it runs: progress and recent output. When it has finished: the result (time breakdown, findings, before/after) and next actions.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Wait up to this many seconds for it to finish (default 20)."
+          },
+          "log_lines": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200,
+            "description": "Recent output lines to include while running (default 5)."
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cancel",
+      "title": "Stop a running profile",
+      "description": "Stop a running session and the program it started. Finished sessions are not changed.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "findings",
+      "title": "Findings of a session",
+      "description": "Ranked findings (what limits performance, the fix, the Java methods involved) and next actions. Give finding to get one finding in full: explanation, evidence, code snippet and prompt_context for a code change.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "finding": {
+            "type": "string",
+            "description": "Finding id, e.g. transfers-dominate. The answer then includes code: the lines in the program's Java sources to change (file, line, current, suggested) and where the kernels are."
+          },
+          "min_severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "Default low."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Default 5."
+          },
+          "sources": {
+            "type": "string",
+            "description": "Folder with the program's Java sources (default: the project's folder or the program's working folder)."
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "rerun",
+      "title": "Run again (before/after)",
+      "description": "Run a session again with the same program, devices and profilers, optionally with changes; after a code change (with build: true for a project, or rebuild yourself), this verifies it. The result has a before/after diff with the original session.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "jvm_options": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repeat": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "warmup": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max_repeat": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Adaptive: after repeat launches, keep launching (up to max_repeat) until the mean wall time is known within 1%."
+              },
+              "tool_options": {
+                "type": "object",
+                "description": "Options of the profiling tools, as {tool: {key: value}}: nsight-systems.trace (e.g. \"cuda,nvtx,osrt\" to add OS runtime tracing, which makes Nsight much slower), vtune.analysis, uprof.config, jfr.settings, async-profiler.event. Plain values only."
+              }
+            },
+            "additionalProperties": false
+          },
+          "wait_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "build": {
+            "type": "boolean",
+            "description": "Build the session's project first (Maven/Gradle), so the run measures the changed code."
+          },
+          "compare_with": {
+            "type": "string",
+            "description": "Compare the new run with this session instead of the original (e.g. the reference of an inconclusive before/after)."
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diff",
+      "title": "Before/after of two runs",
+      "description": "Compare two runs: wall time, kernel, transfer, dispatch and compile time, per task, and whether the change is real: Welch's t-test on the measured launches (p-value, 95% interval of the ratio after/before). Without before: the pinned baseline or the previous run of the same program and device.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "after"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sessions",
+      "title": "Recorded sessions",
+      "description": "Recent sessions, newest first, with status and wall time.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "run",
+              "comparison",
+              "sweep",
+              "trace",
+              "attach",
+              "import"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Default 10."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "baseline",
+      "title": "Pin or show the reference run",
+      "description": "Pin a good run as the baseline of its program and device: later runs and diffs compare with it.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "set",
+              "clear",
+              "show"
+            ],
+            "description": "Default show."
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_output",
+      "title": "Program output of a run",
+      "description": "Lines of the program's output (stdout and stderr) of one pass of a run, from the end; optionally only lines matching a regular expression.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "pass": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Default 1."
+          },
+          "tail": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Default 40."
+          },
+          "grep": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

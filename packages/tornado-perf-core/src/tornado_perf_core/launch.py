@@ -41,11 +41,10 @@ def flags_to_properties(flags: list[str]) -> list[str]:
 @lru_cache(maxsize=8)
 def _printed_command(launcher: tuple[str, ...], sdk: str, java_home: str) -> tuple[str, ...]:
     """The java command line ``tornado --printJavaFlags`` prints (java executable first, when it
-    prints one). ``java_home`` is part of the cache key: the launcher starts $JAVA_HOME/bin/java."""
-    env = dict(os.environ)
-    if sdk:
-        env.setdefault("TORNADO_SDK", sdk)
-    res = run([*launcher, "--printJavaFlags"], timeout=60, env=env)
+    prints one), asked with the JDK the toolkit reports (``java_home``), as every launch is: the
+    launcher starts $JAVA_HOME/bin/java. ``java_home`` is part of the cache key."""
+    from .env.tornado_probe import launcher_env
+    res = run([*launcher, "--printJavaFlags"], timeout=60, env=launcher_env(os.environ, sdk, java_home))
     from .env.tornado_probe import strip_ansi
     lines = [ln.strip() for ln in strip_ansi(res.output).splitlines() if ln.strip()]
     line = next((ln for ln in reversed(lines) if " -" in ln or ln.startswith("-")), "")
@@ -56,8 +55,8 @@ def _is_java(token: str) -> bool:
     return os.path.basename(token).lower() in ("java", "java.exe")
 
 
-def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
-    tokens = _printed_command(launcher, sdk, os.environ.get("JAVA_HOME", ""))
+def _java_flags(launcher: tuple[str, ...], sdk: str, java_home: str = "") -> tuple[str, ...]:
+    tokens = _printed_command(launcher, sdk, java_home or os.environ.get("JAVA_HOME", ""))
     if tokens and _is_java(tokens[0]):
         tokens = tokens[1:]
     if not tokens:
@@ -65,10 +64,11 @@ def _java_flags(launcher: tuple[str, ...], sdk: str) -> tuple[str, ...]:
     return tuple(tokens)
 
 
-def java_flags(launcher: list[str], sdk: str = "") -> list[str]:
+def java_flags(launcher: list[str], sdk: str = "", java_home: str = "") -> list[str]:
+    """TornadoVM's JVM flags; ``java_home``: the JDK the toolkit reports (else the shell's JAVA_HOME)."""
     if not launcher:
         raise ValueError("TornadoVM launcher not found (needed to read TornadoVM's JVM flags).")
-    return list(_java_flags(tuple(launcher), sdk))
+    return list(_java_flags(tuple(launcher), sdk, java_home))
 
 
 def build_java_command(config, java: str, tornado_java_flags: list[str], jvm: list[str], flags: list[str],
@@ -199,7 +199,8 @@ def runtime_java(config, env) -> str:
     'java + TornadoVM flags', the one the tornado launcher starts otherwise."""
     if config.launcher in ("plain", "java") or env is None or not env.tornado.launcher:
         return getattr(env.jdk, "java", "") if env is not None else ""
-    java_home = os.environ.get("JAVA_HOME", "")
+    # the JDK the toolkit reports: every launch gets it as JAVA_HOME (env.tornado_probe.launcher_env)
+    java_home = getattr(env.jdk, "home", "") or os.environ.get("JAVA_HOME", "")
     tokens = _printed_command(tuple(env.tornado.launcher), env.tornado.sdk or "", java_home)
     printed = tokens[0] if tokens and _is_java(tokens[0]) else ""
     # The launcher may print a bare "java" (or no java at all): it starts $JAVA_HOME/bin/java,

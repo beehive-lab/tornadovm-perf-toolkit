@@ -1,0 +1,7 @@
+# Overhead  Symbol
+#
+    45.20%  [.] Interpreter
+    30.00%  [k] do_syscall_64
+     4.80%  [.] LMain;::compute
+# comment 9.0% [.] no
+

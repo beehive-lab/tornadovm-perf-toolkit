@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>uk.ac.manchester.tornado.perf</groupId><artifactId>tornado-perf-parent</artifactId><version>0.1.0</version></parent>
+  <artifactId>tornado-perf-app</artifactId>
+  <name>TornadoVM Performance Toolkit app (JavaFX)</name>
+  <dependencies>
+    <dependency><groupId>uk.ac.manchester.tornado.perf</groupId><artifactId>tornado-perf-core</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>org.openjfx</groupId><artifactId>javafx-web</artifactId></dependency>
+    <dependency><groupId>org.webjars.npm</groupId><artifactId>plotly.js-dist-min</artifactId></dependency>
+  </dependencies>
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- The UI (HTML/CSS/JS) and the examples are shared with the Python edition. -->
+      <resource>
+        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/web</directory>
+        <targetPath>tornado-perf/web</targetPath>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/examples</directory>
+        <targetPath>tornado-perf/examples</targetPath>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive><manifest><mainClass>uk.ac.manchester.tornado.perf.app.Launcher</mainClass></manifest></archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <!-- target/lib: every runtime jar, for `java -cp` and for jpackage -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>copy-libs</id>
+            <phase>package</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/lib</outputDirectory>
+              <includeScope>runtime</includeScope>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
