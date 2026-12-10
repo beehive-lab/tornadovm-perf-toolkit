@@ -47,6 +47,7 @@ import uk.ac.manchester.tornado.perf.core.Shell;
 import uk.ac.manchester.tornado.perf.core.Sweeps;
 import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Trace;
+import uk.ac.manchester.tornado.perf.core.HwCheck;
 import uk.ac.manchester.tornado.perf.core.Validation;
 import uk.ac.manchester.tornado.perf.app.ArgParse.Exit;
 import uk.ac.manchester.tornado.perf.app.ArgParse.UsageError;
@@ -665,5 +666,23 @@ final class CliCommands {
         o.set("files", Json.toArray(List.of(files[1].toString(), files[0].toString())));
         cli.emit(o, "Report written to " + files[1] + " and " + files[0]);
         return 0;
+    }
+
+    /** Exit code 1 when a check failed. */
+    int hwcheck() throws IOException {
+        Environment env = cli.discover();
+        RunConfig config = cli.given("app") || cli.given("project") ? cli.appConfig("hwcheck") : Validation.defaultApp();
+        Consumer<String> progress = cli.json ? s -> { } : cli::print;
+        ObjectNode report = HwCheck.run(env, cli.sessions,
+                new HwCheck.Options(cli.strs("check"), cli.strs("expect"), config, cli.flag("include_unsupported")), progress);
+        Path[] files = HwCheck.writeReport(report, Path.of(cli.str("out")));
+        ObjectNode o = Json.object();
+        o.set("report", report);
+        o.set("files", Json.toArray(List.of(files[1].toString(), files[0].toString())));
+        JsonNode counts = report.get("counts");
+        cli.emit(o, (report.get("passed").asBoolean() ? "Passed" : "Failed") + ": " + counts.get("pass") + " passed, " + counts.get("fail")
+                + " failed, " + counts.get("skip") + " skipped, " + counts.get("manual") + " manual. Report written to " + files[1]
+                + " and " + files[0]);
+        return report.get("passed").asBoolean() ? 0 : 1;
     }
 }
