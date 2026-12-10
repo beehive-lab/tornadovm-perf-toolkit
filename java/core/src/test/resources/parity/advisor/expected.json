@@ -1,34 +1,34 @@
 {
  "ids": {
-  "plain": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
-  "heavy": "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2",
-  "recompile": "20261209-162308-recompile-opencl-1-0-nvidia-geforce-rtx-195a",
-  "fp64": "20261209-162308-fp64-opencl-1-2-gfx1100-f49e",
-  "bailout": "20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62",
-  "naive": "20261209-162309-naive-ptx-2-0-nvidia-geforce-rtx-3070-82dd",
-  "unrecorded": "20261209-162309-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-4817",
-  "tiled": "20261209-162309-tiled-ptx-2-0-nvidia-geforce-rtx-3070-0d03",
-  "simd": "20261209-162309-simd-ptx-2-0-nvidia-geforce-rtx-3070-12fe",
-  "comparison": "20261209-162310-cmp-comparison-3676",
-  "vendor": "20261209-162311-vendor-fea5",
-  "java": "20261209-162311-java-ba82",
-  "timed": "20261209-162311-timed-0d2a",
-  "slower": "20261209-162311-slower-37d9",
-  "slightly": "20261209-162311-slightly-aea9",
-  "steady": "20261209-162311-steady-7159",
-  "nudged": "20261209-162311-nudged-e49f",
-  "cool": "20261209-162311-cool-ac40",
-  "hot": "20261209-162311-hot-5464",
-  "broken": "20261209-162311-broken-6d82",
-  "nsys": "20261209-162311-nsys-258c",
-  "attach": "20261209-162311-attach-4950"
+  "plain": "plain",
+  "heavy": "heavy",
+  "recompile": "recompile",
+  "fp64": "fp64",
+  "bailout": "bailout",
+  "naive": "naive",
+  "unrecorded": "unrecorded",
+  "tiled": "tiled",
+  "simd": "simd",
+  "comparison": "comparison",
+  "vendor": "vendor",
+  "java": "java",
+  "timed": "timed",
+  "slower": "slower",
+  "slightly": "slightly",
+  "steady": "steady",
+  "nudged": "nudged",
+  "cool": "cool",
+  "hot": "hot",
+  "broken": "broken",
+  "nsys": "nsys",
+  "attach": "attach"
  },
  "advice": {
   "plain": {
-   "session": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
+   "session": "plain",
    "runs": [
     {
-     "session": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
+     "session": "plain",
      "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
      "findings": [
       {
@@ -109,10 +109,10 @@
    ]
   },
   "heavy": {
-   "session": "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2",
+   "session": "heavy",
    "runs": [
     {
-     "session": "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2",
+     "session": "heavy",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -203,10 +203,10 @@
    ]
   },
   "recompile": {
-   "session": "20261209-162308-recompile-opencl-1-0-nvidia-geforce-rtx-195a",
+   "session": "recompile",
    "runs": [
     {
-     "session": "20261209-162308-recompile-opencl-1-0-nvidia-geforce-rtx-195a",
+     "session": "recompile",
      "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -315,10 +315,10 @@
    ]
   },
   "fp64": {
-   "session": "20261209-162308-fp64-opencl-1-2-gfx1100-f49e",
+   "session": "fp64",
    "runs": [
     {
-     "session": "20261209-162308-fp64-opencl-1-2-gfx1100-f49e",
+     "session": "fp64",
      "target": "OPENCL 1:2 \u00b7 gfx1100",
      "findings": [
       {
@@ -430,10 +430,10 @@
    ]
   },
   "bailout": {
-   "session": "20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62",
+   "session": "bailout",
    "runs": [
     {
-     "session": "20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62",
+     "session": "bailout",
      "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
      "findings": [
       {
@@ -446,7 +446,7 @@
        "evidence": {
         "messages": [
          "[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.",
-         "RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--bailout"
+         "RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/bailout/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--bailout"
         ]
        },
        "snippet": "",
@@ -463,7 +463,7 @@
         "goal": "breakdown",
         "label": "See what TornadoVM executed"
        },
-       "prompt_context": "Performance finding: Code is not running on the accelerator.\nTornadoVM could not compile one or more tasks for the device and executed them as plain Java, or the profiler recorded no kernel at all. Every other number is then meaningless.\nEvidence: messages = ['[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.', 'RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--bailout'].\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Check the reported reason. Common causes: unsupported Java constructs in the task (objects, exceptions, recursion, unsupported library calls), or a missing @Parallel annotation. TornadoInsight's static checks point to the line.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
+       "prompt_context": "Performance finding: Code is not running on the accelerator.\nTornadoVM could not compile one or more tasks for the device and executed them as plain Java, or the profiler recorded no kernel at all. Every other number is then meaningless.\nEvidence: messages = ['[TornadoVM] Warning: Bailout from compilation of task compute.mxm. Running the sequential implementation.', 'RESULT ok device 0:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/bailout/pass-1/profile.json --jvm=-Dcompute.mxm.device=0:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--bailout'].\nAffected Java methods: demo.MatMul.matrixMultiplication.\nSuggested change: Check the reported reason. Common causes: unsupported Java constructs in the task (objects, exceptions, recursion, unsupported library calls), or a missing @Parallel annotation. TornadoInsight's static checks point to the line.\nKeep the program's results unchanged; the change will be verified by re-running and comparing before/after."
       },
       {
        "id": "first-run-cost",
@@ -514,10 +514,10 @@
    ]
   },
   "naive": {
-   "session": "20261209-162309-naive-ptx-2-0-nvidia-geforce-rtx-3070-82dd",
+   "session": "naive",
    "runs": [
     {
-     "session": "20261209-162309-naive-ptx-2-0-nvidia-geforce-rtx-3070-82dd",
+     "session": "naive",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -626,10 +626,10 @@
    ]
   },
   "unrecorded": {
-   "session": "20261209-162309-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-4817",
+   "session": "unrecorded",
    "runs": [
     {
-     "session": "20261209-162309-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-4817",
+     "session": "unrecorded",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -710,10 +710,10 @@
    ]
   },
   "tiled": {
-   "session": "20261209-162309-tiled-ptx-2-0-nvidia-geforce-rtx-3070-0d03",
+   "session": "tiled",
    "runs": [
     {
-     "session": "20261209-162309-tiled-ptx-2-0-nvidia-geforce-rtx-3070-0d03",
+     "session": "tiled",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -824,10 +824,10 @@
    ]
   },
   "simd": {
-   "session": "20261209-162309-simd-ptx-2-0-nvidia-geforce-rtx-3070-12fe",
+   "session": "simd",
    "runs": [
     {
-     "session": "20261209-162309-simd-ptx-2-0-nvidia-geforce-rtx-3070-12fe",
+     "session": "simd",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -938,10 +938,10 @@
    ]
   },
   "comparison": {
-   "session": "20261209-162310-cmp-comparison-3676",
+   "session": "comparison",
    "runs": [
     {
-     "session": "20261209-162310-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-733d",
+     "session": "cmp-spirv-0-0-intel-r-arc-tm-a770-graphi",
      "target": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
      "findings": [
       {
@@ -1063,7 +1063,7 @@
      ]
     },
     {
-     "session": "20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0",
+     "session": "cmp-opencl-1-0-nvidia-geforce-rtx-3070",
      "target": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1113,7 +1113,7 @@
      ]
     },
     {
-     "session": "20261209-162310-cmp-opencl-1-1-11th-gen-intel-r-core-tm-8ef7",
+     "session": "cmp-opencl-1-1-11th-gen-intel-r-core-tm",
      "target": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
      "findings": [
       {
@@ -1163,7 +1163,7 @@
      ]
     },
     {
-     "session": "20261209-162311-cmp-plain-java-baseline-7a7c",
+     "session": "cmp-plain-java-baseline",
      "target": "Plain Java (baseline)",
      "findings": [
       {
@@ -1189,10 +1189,10 @@
    ]
   },
   "vendor": {
-   "session": "20261209-162311-vendor-fea5",
+   "session": "vendor",
    "runs": [
     {
-     "session": "20261209-162311-vendor-fea5",
+     "session": "vendor",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1293,10 +1293,10 @@
    ]
   },
   "java": {
-   "session": "20261209-162311-java-ba82",
+   "session": "java",
    "runs": [
     {
-     "session": "20261209-162311-java-ba82",
+     "session": "java",
      "target": "Plain Java (baseline)",
      "findings": [
       {
@@ -1384,90 +1384,90 @@
    ]
   },
   "timed": {
-   "session": "20261209-162311-timed-0d2a",
+   "session": "timed",
    "runs": [
     {
-     "session": "20261209-162311-timed-0d2a",
+     "session": "timed",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "slower": {
-   "session": "20261209-162311-slower-37d9",
+   "session": "slower",
    "runs": [
     {
-     "session": "20261209-162311-slower-37d9",
+     "session": "slower",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "slightly": {
-   "session": "20261209-162311-slightly-aea9",
+   "session": "slightly",
    "runs": [
     {
-     "session": "20261209-162311-slightly-aea9",
+     "session": "slightly",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "steady": {
-   "session": "20261209-162311-steady-7159",
+   "session": "steady",
    "runs": [
     {
-     "session": "20261209-162311-steady-7159",
+     "session": "steady",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "nudged": {
-   "session": "20261209-162311-nudged-e49f",
+   "session": "nudged",
    "runs": [
     {
-     "session": "20261209-162311-nudged-e49f",
+     "session": "nudged",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "cool": {
-   "session": "20261209-162311-cool-ac40",
+   "session": "cool",
    "runs": [
     {
-     "session": "20261209-162311-cool-ac40",
+     "session": "cool",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "hot": {
-   "session": "20261209-162311-hot-5464",
+   "session": "hot",
    "runs": [
     {
-     "session": "20261209-162311-hot-5464",
+     "session": "hot",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "broken": {
-   "session": "20261209-162311-broken-6d82",
+   "session": "broken",
    "runs": [
     {
-     "session": "20261209-162311-broken-6d82",
+     "session": "broken",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": []
     }
    ]
   },
   "nsys": {
-   "session": "20261209-162311-nsys-258c",
+   "session": "nsys",
    "runs": [
     {
-     "session": "20261209-162311-nsys-258c",
+     "session": "nsys",
      "target": "PTX 2:0 \u00b7 NVIDIA GeForce RTX 3070",
      "findings": [
       {
@@ -1577,10 +1577,10 @@
    ]
   },
   "attach": {
-   "session": "20261209-162311-attach-4950",
+   "session": "attach",
    "runs": [
     {
-     "session": "20261209-162311-attach-4950",
+     "session": "attach",
      "target": "",
      "findings": [
       {
@@ -1629,7 +1629,7 @@
  "comparison": {
   "rows": [
    {
-    "session": "20261209-162310-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-733d",
+    "session": "cmp-spirv-0-0-intel-r-arc-tm-a770-graphi",
     "label": "SPIRV 0:0 \u00b7 Intel(R) Arc(TM) A770 Graphics",
     "backend": "spirv",
     "vendor": "intel",
@@ -1653,7 +1653,7 @@
     "speedup": 0.20280359055550468
    },
    {
-    "session": "20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0",
+    "session": "cmp-opencl-1-0-nvidia-geforce-rtx-3070",
     "label": "OPENCL 1:0 \u00b7 NVIDIA GeForce RTX 3070",
     "backend": "opencl",
     "vendor": "nvidia",
@@ -1677,7 +1677,7 @@
     "speedup": 0.3608667819984522
    },
    {
-    "session": "20261209-162310-cmp-opencl-1-1-11th-gen-intel-r-core-tm-8ef7",
+    "session": "cmp-opencl-1-1-11th-gen-intel-r-core-tm",
     "label": "OPENCL 1:1 \u00b7 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
     "backend": "opencl",
     "vendor": "intel",
@@ -1701,7 +1701,7 @@
     "speedup": 0.07124124019168841
    },
    {
-    "session": "20261209-162311-cmp-plain-java-baseline-7a7c",
+    "session": "cmp-plain-java-baseline",
     "label": "Plain Java (baseline)",
     "backend": "java",
     "vendor": "other",
@@ -1725,7 +1725,7 @@
     "speedup": 1.0
    }
   ],
-  "baseline": "20261209-162311-cmp-plain-java-baseline-7a7c",
+  "baseline": "cmp-plain-java-baseline",
   "hints": [
    {
     "level": "info",
@@ -1781,8 +1781,8 @@
  },
  "diffs": {
   "plain->heavy": {
-   "before": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
-   "after": "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2",
+   "before": "plain",
+   "after": "heavy",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -1861,8 +1861,8 @@
    }
   },
   "plain->recompile": {
-   "before": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
-   "after": "20261209-162308-recompile-opencl-1-0-nvidia-geforce-rtx-195a",
+   "before": "plain",
+   "after": "recompile",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -1941,8 +1941,8 @@
    }
   },
   "heavy->plain": {
-   "before": "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2",
-   "after": "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d",
+   "before": "heavy",
+   "after": "plain",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2021,8 +2021,8 @@
    }
   },
   "vendor->java": {
-   "before": "20261209-162311-vendor-fea5",
-   "after": "20261209-162311-java-ba82",
+   "before": "vendor",
+   "after": "java",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2067,8 +2067,8 @@
    }
   },
   "timed->slower": {
-   "before": "20261209-162311-timed-0d2a",
-   "after": "20261209-162311-slower-37d9",
+   "before": "timed",
+   "after": "slower",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2097,8 +2097,8 @@
    }
   },
   "timed->slightly": {
-   "before": "20261209-162311-timed-0d2a",
-   "after": "20261209-162311-slightly-aea9",
+   "before": "timed",
+   "after": "slightly",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2127,8 +2127,8 @@
    }
   },
   "steady->nudged": {
-   "before": "20261209-162311-steady-7159",
-   "after": "20261209-162311-nudged-e49f",
+   "before": "steady",
+   "after": "nudged",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2157,8 +2157,8 @@
    }
   },
   "cool->hot": {
-   "before": "20261209-162311-cool-ac40",
-   "after": "20261209-162311-hot-5464",
+   "before": "cool",
+   "after": "hot",
    "rows": [
     {
      "metric": "Wall time (median)",
@@ -2202,11 +2202,11 @@
    }
   },
   "timed->broken": {
-   "before": "20261209-162311-timed-0d2a",
-   "after": "20261209-162311-broken-6d82",
+   "before": "timed",
+   "after": "broken",
    "rows": [],
    "tasks": [],
-   "summary": "The after session 20261209-162311-broken-6d82 failed: Pass 1 exited with code 1. Error: Could not find or load main class MatMul Nothing to compare: run it again.",
+   "summary": "The after session broken failed: Pass 1 exited with code 1. Error: Could not find or load main class MatMul Nothing to compare: run it again.",
    "test": {
     "n": [
      3,

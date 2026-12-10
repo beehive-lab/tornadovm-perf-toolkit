@@ -1,0 +1,1 @@
+RESULT ok device 2:0 args --enableProfiler silent --dumpProfiler /home/user/tornadovm-perf-toolkit/java/core/src/test/resources/parity/advisor/sessions/unrecorded/pass-1/profile.json --jvm=-Dcompute.mxm.device=2:0 -cp /tmp/tmpcat7bgtv demo.Main --params=--naive-kernel
