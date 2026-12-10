@@ -6,7 +6,7 @@ name: CI
 #
 # The main job runs on our own Linux x86 machine (self-hosted runner "thunder"), which costs no
 # Actions minutes: it runs tools/ci.py, the same local CI anyone can run by hand (see docs/CI.md).
-# The jobs on GitHub's machines (macOS, Windows, a second Python) are billed, so they run only
+# The jobs on GitHub's machines (macOS, Windows; the Python packages on several Pythons) are billed, so they run only
 # with "hosted" ticked on "Run workflow", or with the label "ci-hosted".
 on:
   workflow_dispatch:
@@ -37,8 +37,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       # A fresh Python 3.12 venv for this run (uv fetches it into the runner's tool cache, no sudo),
-      # whatever the machine's own Python is. The Linux bundle stage uses the system Python
-      # (3.10 or later), because it needs the distribution's GTK bindings.
+      # whatever the machine's own Python is: tools/ci.py and the Python packages' tests use it.
       - uses: astral-sh/setup-uv@v6
       - name: Python venv (3.12)
         run: |
@@ -73,16 +72,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install packages
+      - name: Install the Python packages (TornadoPulse, TornadoViz)
         run: |
           python -m pip install --upgrade pip
-          pip install -e packages/tornadovm-pulse -e packages/tornadoviz -e packages/tornado-perf-core -e ./app
+          pip install -e packages/tornadovm-pulse -e packages/tornadoviz
           pip install pytest pytest-timeout
-      - name: Browser for the UI tests (Linux only)
-        if: runner.os == 'Linux'
-        run: |
-          pip install playwright
-          python -m playwright install --with-deps chromium
       - name: Tests
         # A hanging test fails after 5 minutes with a traceback (instead of the job being cancelled).
         run: python -m pytest -q -rs --timeout 300 --timeout-method thread

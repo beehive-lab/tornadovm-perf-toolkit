@@ -4,7 +4,7 @@
 TornadoVM of the tests (no GPU, no TornadoVM needed).
 
     python examples/agent/mcp_loop.py            # prints the transcript
-    python examples/agent/mcp_loop.py --server "java/tornado-perf"   # another edition's server
+    python examples/agent/mcp_loop.py --server "/usr/bin/tornado-perf"   # an installed toolkit
 
 It starts ``tornado-perf mcp`` as a subprocess and speaks MCP (JSON-RPC over stdin/stdout) with
 the standard library only. The "program" is the stand-in launcher; its "source code" is the file
@@ -28,7 +28,7 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "packages" / "tornado-perf-core" / "tests" / "data"
+DATA = ROOT / "java" / "testdata"
 
 
 class McpClient:
@@ -99,12 +99,10 @@ def stand_in(work: Path) -> tuple[Path, Path, Path]:
 
 def run_loop(work: Path, log=print, server: list[str] | None = None) -> dict:
     """Drive the loop; returns what each step produced (for the tests). ``server``: the command that
-    starts ``tornado-perf`` (default: this checkout's Python edition)."""
+    starts ``tornado-perf`` (default: this checkout's, java/tornado-perf, built on first use)."""
     sdk, settings, app = stand_in(work)
     env = {k: v for k, v in os.environ.items() if k not in ("TORNADO_SDK", "TORNADOVM_HOME")}
-    env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "packages" / "tornado-perf-core" / "src"),
-                                         env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
-    server = server or [sys.executable, "-m", "tornado_perf_core.cli"]
+    server = server or [str(ROOT / "java" / ("tornado-perf.cmd" if os.name == "nt" else "tornado-perf"))]
     client = McpClient([*server, "--settings", str(settings), "--tornado-sdk", str(sdk), "mcp",
                         "--allow-root", str(work)], env=env)
     out: dict = {}
