@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** What to launch and how (the same fields and JSON as the Python edition's RunConfig). */
+/** What to launch and how. */
 public final class RunConfig {
     public String name = "run";
     public String mode = "classpath";  // classpath | file | jar | module | command | jmh

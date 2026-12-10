@@ -19,7 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The TornadoPulse page: pulse_view and pulse_csv, as in the Python edition. */
+/** The TornadoPulse page: pulse_view and pulse_csv. */
 final class Pulse {
     private Pulse() {}
 

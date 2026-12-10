@@ -12,7 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-/** Session summaries of the tools ported so far (the same JSON as the Python adapters). */
+/** Session summaries of the tools ported so far. */
 public final class Summaries {
     private Summaries() {}
 

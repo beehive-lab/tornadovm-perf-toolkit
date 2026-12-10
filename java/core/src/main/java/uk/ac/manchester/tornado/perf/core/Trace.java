@@ -35,7 +35,7 @@ import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 
 /**
- * Trace: profile any command that starts a TornadoVM JVM, however it is started (a port of trace.py).
+ * Trace: profile any command that starts a TornadoVM JVM, however it is started.
  *
  * <p>The toolkit does not build the command line. It runs the user's own command with TornadoVM's
  * profiler settings injected through {@code JAVA_TOOL_OPTIONS}, which every JVM reads at start-up.
@@ -55,7 +55,7 @@ public final class Trace {
     static final String PICKED_UP = "Picked up JAVA_TOOL_OPTIONS";
     static final String OUTPUT_PREFIX = "tornado-perf-trace-";
 
-    /** The trace settings, kept as the JSON the Python edition stores (session.json "config"). */
+    /** The trace settings, kept as JSON (session.json "config"). */
     public static final class Config {
         final ObjectNode data;
 

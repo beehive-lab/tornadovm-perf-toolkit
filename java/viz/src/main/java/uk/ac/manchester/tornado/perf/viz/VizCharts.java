@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/** TornadoViz's charts as Plotly JSON (the same figures as the Python edition). */
+/** TornadoViz's charts as Plotly JSON. */
 public final class VizCharts {
     private VizCharts() {}
 
@@ -164,7 +164,7 @@ public final class VizCharts {
             pos.put(ids.get(0), new double[]{0, 0});
             return pos;
         }
-        if (n >= 500) {  // circular, as the Python edition above 500 nodes
+        if (n >= 500) {  // circular above 500 nodes, as TornadoViz draws it
             for (int i = 0; i < n; i++) pos.put(ids.get(i), new double[]{Math.cos(2 * Math.PI * i / n), Math.sin(2 * Math.PI * i / n)});
             return pos;
         }
@@ -464,7 +464,7 @@ public final class VizCharts {
                 sorted.stream().map(Map.Entry::getValue).toList(), false, 0);
     }
 
-    /** All of TornadoViz's figures, keyed as in the Python edition. */
+    /** All of TornadoViz's figures, keyed. */
     public static Map<String, ObjectNode> all(TornadoViz v) {
         Map<String, ObjectNode> out = new LinkedHashMap<>();
         out.put("dependencies", dependencies(v));

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Python's number formats and repr(), so texts read the same as in the Python edition. */
+/** Python's number formats and repr(), so texts read the same. */
 public final class PyFormat {
     private PyFormat() {}
 

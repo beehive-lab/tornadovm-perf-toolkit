@@ -24,13 +24,13 @@ import java.util.stream.Stream;
 
 /**
  * Vendor profilers that launch the application (Nsight Systems, VTune, uProf, perf, rocprofv3), the guided capture
- * of the Radeon GPU Profiler, async-profiler and JMH results. Port of adapters/vendor.py and adapters/jvm.py: the
+ * of the Radeon GPU Profiler, async-profiler and JMH results. The
  * command lines follow the vendors' documented CLIs; exports try the current report names first, then older ones.
  */
 public final class VendorAdapters {
     private VendorAdapters() {}
 
-    // -- helpers (adapters/base.py) ----------------------------------------------------------------------------------
+    // -- helpers ---------------------------------------------------------------------------------------------------
 
     /** One CSV row: the header's columns in order (null for missing cells); extra cells are dropped, as csv.DictReader keys them under None. */
     public static List<Map<String, String>> readCsvRows(String text) {
@@ -504,7 +504,7 @@ public final class VendorAdapters {
         return notes(captures + " RGP capture(s); open them in Radeon GPU Profiler for analysis.");
     }
 
-    // -- JVM tools (adapters/jvm.py) ---------------------------------------------------------------------------------
+    // -- JVM tools ---------------------------------------------------------------------------------------------------
 
     /** async-profiler collapsed stacks ("frame;frame;leaf count"): leaf (self) time per method. */
     public static ObjectNode summarizeCollapsed(String text, int top) {

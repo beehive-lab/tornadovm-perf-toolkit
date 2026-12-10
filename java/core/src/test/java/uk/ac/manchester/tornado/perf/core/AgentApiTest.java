@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** The agent API of the Java edition (as tests/test_agent_api.py), against the stand-in TornadoVM launcher. */
+/** The agent API, against the stand-in TornadoVM launcher. */
 class AgentApiTest {
     @TempDir
     Path tmp;

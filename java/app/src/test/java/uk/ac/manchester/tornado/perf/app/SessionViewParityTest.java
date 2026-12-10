@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The session view: the per-task correlation and the async-profiler flame graph, compared with frozen expected results
- * (written by the retired Python edition; see core/src/test/resources/parity/README.md).
+ * (see core/src/test/resources/parity/README.md).
  */
 class SessionViewParityTest {
     static final Path CORE = Path.of(System.getProperty("user.dir")).resolve("../core/src/test/resources/parity").normalize();

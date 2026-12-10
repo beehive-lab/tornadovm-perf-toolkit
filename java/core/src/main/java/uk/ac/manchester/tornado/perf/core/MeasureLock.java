@@ -28,13 +28,13 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * One measurement at a time (a port of measure_lock.py): runs on the same machine disturb each other's numbers.
+ * One measurement at a time: runs on the same machine disturb each other's numbers.
  * Every process that records into a session folder (the desktop app, the command line, agent servers, either
  * edition) takes this lock for the duration of a run.
  *
  * <p>An operating-system file lock on {@code <sessions>/.measure.lock}, released when the process ends, even by a
- * crash. {@link FileChannel#lock} takes POSIX record locks on Linux and macOS, the kind the Python edition takes
- * with {@code fcntl.lockf}, so both editions exclude each other. {@code .measure.lock.json} says who holds it.
+ * crash. {@link FileChannel#lock} takes POSIX record locks on Linux and macOS (as {@code fcntl.lockf} does), so
+ * other tools that lock the file the same way exclude it too. {@code .measure.lock.json} says who holds it.
  *
  * <p>A second lock is machine-wide, for processes with different session folders (other users, other settings
  * files): {@code /tmp/tornado-perf-measure.lock} ({@code %ProgramData%\tornado-perf\measure.lock} on Windows),

@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 
 /**
  * Phase 0 validation kit: run every (tool, target) combination the matrix allows on this machine with a small
- * TornadoVM application and record what actually works. Port of validation.py.
+ * TornadoVM application and record what actually works.
  */
 public final class Validation {
     static final Set<String> DEVICE_LEVEL = Set.of("nsight-systems", "vtune", "rocprofv3");

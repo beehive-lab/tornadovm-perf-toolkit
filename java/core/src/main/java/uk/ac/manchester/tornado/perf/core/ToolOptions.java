@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * Options of the profiling tools (RunConfig.toolOptions: {tool: {key: value}}), as the command line (--tool-option
- * TOOL.KEY=VALUE) and the agent API (tool_options) set them; a port of tool_options.py. Each value goes into a tool's command
+ * TOOL.KEY=VALUE) and the agent API (tool_options) set them. Each value goes into a tool's command
  * line or a JVM option string (settings=..., event=...), so only known keys and plain values are accepted.
  */
 public final class ToolOptions {

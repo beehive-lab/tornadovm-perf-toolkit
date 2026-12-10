@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Device comparison (the same application on several targets), its hints, and before/after (a port of comparison.py). */
+/** Device comparison (the same application on several targets), its hints, and before/after. */
 public final class Comparison {
     private Comparison() {}
 

@@ -13,7 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The menu bar: structure and what the actions do, with a stand-in page (as the Python edition's test_menus.py). */
+/** The menu bar: structure and what the actions do, with a stand-in page. */
 class MenusTest {
     @TempDir
     Path tmp;

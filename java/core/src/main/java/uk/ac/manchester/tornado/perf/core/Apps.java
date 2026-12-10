@@ -27,11 +27,11 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
- * App recipes: how to profile a specific TornadoVM application (jitLLM, ...). Port of apps.py.
+ * App recipes: how to profile a specific TornadoVM application (jitLLM, ...).
  *
  * <p>A recipe says how the app starts, how it switches TornadoVM's profiler and bytecode log on, where it writes its
  * own metrics and how to name the steps of its run. Recording an app is a trace of that command. Recipes are TOML
- * files: the shipped ones (shared with the Python edition) and the user's own in {@code <data folder>/recipes}
+ * files: the shipped ones and the user's own in {@code <data folder>/recipes}
  * (a file with the same id replaces the shipped one).
  */
 public final class Apps {

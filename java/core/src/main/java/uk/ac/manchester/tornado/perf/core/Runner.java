@@ -25,7 +25,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Runs sessions in background threads, one handle per running session (a port of runner.py).
+ * Runs sessions in background threads, one handle per running session.
  * A run is split into passes (launches): pass 1 has the TornadoVM sources and JVM agents; each
  * vendor profiler that launches the application gets its own pass.
  */
@@ -248,7 +248,7 @@ public final class Runner {
         for (String tool : tools) {
             Adapters.Adapter a = Adapters.ALL.get(tool);
             if (a == null) {
-                problems.add(Tools.names().getOrDefault(tool, tool) + " is not in the Java edition yet.");
+                problems.add(Tools.names().getOrDefault(tool, tool) + " is not a tool the toolkit can run.");
                 continue;
             }
             Tools.Status s = env.tools.get(tool);

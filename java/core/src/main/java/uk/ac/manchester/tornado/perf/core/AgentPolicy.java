@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * What an agent may run through the agent API (a port of agent/policy.py). The agent chooses what to measure, not
+ * What an agent may run through the agent API. The agent chooses what to measure, not
  * what to execute: registered projects, sessions recorded on this machine, Java programs from the folder the server
  * was started in (or the --allow-root folders), app recipes, and remote hosts the person allowed. Every launch has a
  * time limit and a profile has a launch budget.

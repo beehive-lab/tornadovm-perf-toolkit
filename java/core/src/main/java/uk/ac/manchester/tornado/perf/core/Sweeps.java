@@ -16,7 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sweeps: the same application over a list of parameter values (and devices); a port of sweeps.py.
+ * Sweeps: the same application over a list of parameter values (and devices).
  *
  * <ul>
  * <li><b>Input-size sweep</b>: the app arguments contain {@code {size}}; each size runs on every selected

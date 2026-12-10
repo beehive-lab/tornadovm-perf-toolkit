@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** My apps: recipes, steps and the app's own metrics as in the Python edition (tools/make_apps_parity.py). */
+/** My apps: recipes, steps and the app's own metrics, against the expected results. */
 class AppsParityTest {
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/apps");
     static final Path FAKE = Path.of(System.getProperty("user.dir")).resolve("../testdata/fake_jitllm.py").normalize();
