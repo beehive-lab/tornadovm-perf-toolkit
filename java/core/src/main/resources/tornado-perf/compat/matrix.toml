@@ -4,12 +4,14 @@
 #
 # Rules are evaluated top to bottom; the FIRST rule whose filters all match wins.
 # Filters (omit a filter or use "*" to match anything):
-#   tool          tool id (see tool_probe.py / BUILTIN)
+#   tool          tool id (Tools.java: BUILTIN and SPECS)
 #   os            linux | windows | macos
 #   backends      opencl | ptx | cuda | hip | spirv | metal | java (java = plain-JVM baseline)
 #   vendors       device vendor: nvidia | intel | amd | apple | arm | other
 #   device_types  gpu | cpu | fpga | accelerator | jvm
 #   host_vendors  vendor of the host CPU (for host-side profiling of GPU or baseline runs)
+# The allowed names are in Backends.java; a rule with any other name fails to load.
+# docs/COMPATIBILITY.md is made from this file: after a change, run mvn test -Dtornado.perf.updateFixtures=true.
 # Result:
 #   status        supported | partial | unsupported
 #   captures      what the tool records for this target (shown in the UI)
@@ -118,6 +120,13 @@ verified = false
 # --- Intel VTune Profiler --------------------------------------------------------------------
 [[rule]]
 tool = "vtune"
+os = ["macos"]
+status = "unsupported"
+reason = "VTune Profiler runs on Linux and Windows only."
+verified = true  # no macOS version of the tool
+
+[[rule]]
+tool = "vtune"
 backends = ["spirv", "opencl"]
 vendors = ["intel"]
 device_types = ["gpu"]
@@ -215,6 +224,13 @@ verified = true
 # --- AMD uProf -------------------------------------------------------------------------------
 [[rule]]
 tool = "uprof"
+os = ["macos"]
+status = "unsupported"
+reason = "AMD uProf runs on Linux and Windows only."
+verified = true  # no macOS version of the tool
+
+[[rule]]
+tool = "uprof"
 vendors = ["amd"]
 device_types = ["cpu"]
 status = "supported"
@@ -246,6 +262,13 @@ reason = "uProf has no device-level data for this device."
 verified = false
 
 # --- Linux perf -------------------------------------------------------------------------------
+[[rule]]
+tool = "perf"
+os = ["windows", "macos"]
+status = "unsupported"
+reason = "perf is part of Linux."
+verified = true
+
 [[rule]]
 tool = "perf"
 device_types = ["cpu", "jvm"]

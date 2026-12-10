@@ -19,9 +19,10 @@ class GoldenTest {
         Path java = Path.of(System.getProperty("user.dir")).getParent();
         List<Path> files;
         try (Stream<Path> w = Files.walk(java)) {
-            files = w.filter(p -> p.getFileName().toString().equals("expected.json") && p.toString().contains("src/test/resources")).toList();
+            files = w.filter(p -> List.of("expected.json", "compat.json").contains(p.getFileName().toString())
+                    && p.toString().contains("src/test/resources")).toList();
         }
-        assertTrue(files.size() >= 6, files.toString());
+        assertTrue(files.size() >= 7, files.toString());
         for (Path f : files) {
             String text = Files.readString(f, StandardCharsets.UTF_8);
             assertEquals(text, Golden.format(Json.parse(text), text.endsWith("\n")), f.toString());
