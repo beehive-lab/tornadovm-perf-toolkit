@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The tornado-perf command line for a profile set up in the app ("Copy as command"); a port of commands.py. */
+/** The tornado-perf command line for a profile set up in the app ("Copy as command"). */
 public final class Commands {
     private Commands() {}
 

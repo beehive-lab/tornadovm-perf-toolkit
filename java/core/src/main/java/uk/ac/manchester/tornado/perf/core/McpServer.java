@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A Model Context Protocol server over stdio for the agent API (a port of agent/mcp.py): {@code tornado-perf mcp}.
+ * A Model Context Protocol server over stdio for the agent API: {@code tornado-perf mcp}.
  * JSON-RPC 2.0, one message per line on stdin/stdout, no network port. initialize, ping, tools/list, tools/call,
  * resources/list, resources/templates/list, resources/read; notifications/progress while a call waits for a run;
  * notifications/cancelled stops waiting for that call (the run goes on; the cancel tool stops it). Calls run on

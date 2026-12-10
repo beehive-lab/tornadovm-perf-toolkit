@@ -19,7 +19,7 @@ import java.util.TreeMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The Java TornadoViz gives the same results as the Python one on its example logs (viz.json). */
+/** The Java TornadoViz gives the same results as the TornadoViz Python package on its example logs (viz.json). */
 class VizParityTest {
     static final ObjectMapper M = new ObjectMapper();
     static final Path LOGS = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornadoviz/tornadovm_bytecode_examples").normalize();

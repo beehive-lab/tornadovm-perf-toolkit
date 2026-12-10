@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// TornadoVM Performance Toolkit UI. Talks to Python only through window.pywebview.api.
+// TornadoVM Performance Toolkit UI. Talks to Java only through window.pywebview.api (the shim in Bridge.java).
 // All untrusted text (logs, file contents, tool output) is inserted with textContent.
 "use strict";
 
@@ -26,7 +26,7 @@ function setTheme(choice) {
   if (choice === "auto") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = choice;
   document.querySelectorAll("#theme-switch button").forEach((b) => b.classList.toggle("active", b.dataset.theme === choice));
-  go(state.view, state.viewArg);  // charts are themed on the Python side: redraw
+  go(state.view, state.viewArg);  // charts are themed on the Java side: redraw
 }
 const main = () => document.getElementById("main");
 
@@ -45,7 +45,7 @@ function binIcon() {
 }
 
 // The app's own confirmation dialog. The browser's confirm() is drawn by the operating system with
-// the icon of the program running the page (Python's when started from source), outside the theme.
+// the icon of the program running the page (java's when started from source), outside the theme.
 // Resolves true (OK) or false (Cancel, Escape, a click outside). Cancel has the focus for a
 // destructive action, so Enter does not delete by accident.
 function askConfirm(message, { ok = "OK", danger = false } = {}) {

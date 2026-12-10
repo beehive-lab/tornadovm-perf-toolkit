@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Remote capture: run {@code tornado-perf} on a headless GPU server over SSH, analyze locally. Port of remote.py.
+ * Remote capture: run {@code tornado-perf} on a headless GPU server over SSH, analyze locally.
  *
  * <p>Uses the system {@code ssh} client with the user's own configuration and keys (no passwords or keys are handled
  * here). The toolkit's command line must be installed on the server. Sessions are copied back as a tar stream, so

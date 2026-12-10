@@ -16,7 +16,7 @@ import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
- * Build a registered Maven or Gradle project before a run (a port of agent/build.py). The command comes from the
+ * Build a registered Maven or Gradle project before a run. The command comes from the
  * project (its wrapper, else mvn/gradle on PATH), never from the agent; a failed build is an error with the
  * compiler's messages.
  */

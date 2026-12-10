@@ -25,7 +25,7 @@ public final class Session {
         for (String f : List.of("kind", "created", "status", "parent", "message", "project", "origin")) {
             if (!data.path(f).isTextual()) data.put(f, f.equals("kind") ? "run" : f.equals("status") ? PENDING : "");
         }
-        // the Python edition's field order, so session.json and --json documents read the same; other keys follow
+        // a fixed field order, so session.json and --json documents always read the same; other keys follow
         ObjectNode ordered = Json.object();
         for (String f : FIELDS) if (data.has(f)) ordered.set(f, data.get(f));
         data.fields().forEachRemaining(e -> { if (!ordered.has(e.getKey())) ordered.set(e.getKey(), e.getValue()); });

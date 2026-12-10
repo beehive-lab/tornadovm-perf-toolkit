@@ -17,7 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The TornadoViz page: viz_view, as in the Python edition. */
+/** The TornadoViz page: viz_view. */
 final class Viz {
     private Viz() {}
 
