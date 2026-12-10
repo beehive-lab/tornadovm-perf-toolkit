@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class CliTest {
     static final Path ROOT = Path.of(System.getProperty("user.dir")).resolve("../..").normalize();
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/cli");
-    static final Path DATA = ROOT.resolve("packages/tornado-perf-core/tests/data");
+    static final Path DATA = ROOT.resolve("java/testdata");
 
     @TempDir
     Path tmp;

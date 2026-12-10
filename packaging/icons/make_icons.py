@@ -31,7 +31,7 @@ def main() -> None:
     render(HERE / "icon.svg", master, 1024)
     img = Image.open(master).convert("RGBA")
     img.resize((256, 256), Image.LANCZOS).save(HERE / "icon-256.png")
-    img.resize((256, 256), Image.LANCZOS).save(ROOT / "app/src/tornadovm_perf_toolkit/web/logo.png")
+    img.resize((256, 256), Image.LANCZOS).save(ROOT / "java/app/src/main/resources/tornado-perf/web/logo.png")
     img.save(ROOT / "packaging/windows/icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64),
                                                          (128, 128), (256, 256)])
     img.save(ROOT / "packaging/macos/icon.icns")

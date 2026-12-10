@@ -14,15 +14,6 @@
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
-      <!-- The UI (HTML/CSS/JS) and the examples are shared with the Python edition. -->
-      <resource>
-        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/web</directory>
-        <targetPath>tornado-perf/web</targetPath>
-      </resource>
-      <resource>
-        <directory>${project.basedir}/../../app/src/tornadovm_perf_toolkit/examples</directory>
-        <targetPath>tornado-perf/examples</targetPath>
-      </resource>
     </resources>
     <plugins>
       <plugin>

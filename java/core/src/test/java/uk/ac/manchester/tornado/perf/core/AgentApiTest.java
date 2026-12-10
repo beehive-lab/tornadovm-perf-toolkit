@@ -426,57 +426,6 @@ class AgentApiTest {
     }
 
     @Test
-    @DisabledOnOs(OS.WINDOWS)
-    void runOnAnAllowedRemoteHost() throws Exception {
-        assumeTrue(Command.which("bash").isPresent() && Command.which("tar").isPresent(), "the stand-in ssh uses bash and tar");
-        String python = Command.which("python3").or(() -> Command.which("python")).orElseThrow().toString();
-        Path src = MeasureLockTest.PY_SRC;
-        Command.Result probe = Command.run(List.of("env", "PYTHONPATH=" + src, python, "-c", "import tornado_perf_core.cli"));
-        assumeTrue(probe.ok(), "the server side runs the Python edition: " + probe.output());
-        Path fakeSsh = tmp.resolve("ssh");
-        Files.writeString(fakeSsh, "#!/bin/sh\nexec " + Shell.quote(python) + " " + Shell.quote(RunnerTest.DATA.resolve("fake_ssh.py").toString()) + " \"$@\"\n");
-        assertTrue(fakeSsh.toFile().setExecutable(true));
-        String before = Remote.ssh;
-        Remote.ssh = fakeSsh.toString();
-        try {
-            Path server = tmp.resolve("server.json");
-            Files.writeString(server, "{\"sessions_dir\": " + Json.compact(tmp.resolve("server-sessions").toString()) + "}");
-            api.settings.remoteCommand = Shell.join(List.of("env", "PYTHONPATH=" + src, python, "-m", "tornado_perf_core.cli", "--settings",
-                    server.toString(), "--tornado-sdk", api.settings.tornadoSdk));
-            assertEquals("policy-denied", error("environment", AgentApi.args("host", "me@gpu")).get("code").asText());
-            api.policy.remoteHosts.add("me@gpu");
-            List<String> keys = new ArrayList<>();
-            call("environment", AgentApi.args("host", "me@gpu")).get("targets").forEach(t -> keys.add(t.get("key").asText()));
-            assertTrue(keys.contains("ptx:2:0"), keys.toString());
-            assertEquals("policy-denied", error("start_profile", AgentApi.args("host", "me@gpu", "app", AgentApi.args("classpath", "/x", "main_class", "M"),
-                    "targets", List.of("ptx:2:0"))).get("code").asText());
-            ObjectNode project = Json.object();
-            project.put("id", "mm").put("name", "mm").put("source", "manual").put("folder", "").put("created", "");
-            project.putObject("config").put("main_class", "demo.Main").put("classpath", "a")
-                    .set("app_args", Json.toArray(List.of("--heavy-transfers")));
-            ((ObjectNode) project.get("config")).set("device_tasks", Json.toArray(List.of("compute.mxm")));
-            new Projects(tmp.resolve("projects")).save(project);
-            assertEquals("mm", call("projects", AgentApi.args("host", "me@gpu")).at("/projects/0/id").asText());
-            ObjectNode started = call("start_profile", AgentApi.args("host", "me@gpu", "project", "mm", "targets", List.of("ptx:2:0"), "wait_s", 0));
-            assertTrue(started.get("session").asText().startsWith("remote-"));
-            ObjectNode done = call("job_status", AgentApi.args("session", started.get("session").asText(), "wait_s", 60));
-            assertEquals("completed", done.get("status").asText(), done.toString());
-            assertEquals("me@gpu", done.at("/remote/host").asText());
-            assertEquals(3, done.get("repetitions").asInt());
-            assertEquals("transfers-dominate", done.at("/findings/0/id").asText());
-            boolean onHost = false;
-            for (JsonNode a : done.get("next_actions")) if (a.get("tool").asText().equals("start_profile") && a.at("/arguments/host").asText().equals("me@gpu")) onHost = true;
-            assertTrue(onHost, done.get("next_actions").toString());
-            ObjectNode again = call("rerun", AgentApi.args("session", done.get("session").asText(), "wait_s", 60));
-            assertEquals("completed", again.get("status").asText());
-            ObjectNode e = error("start_profile", AgentApi.args("host", "me@gpu", "project", "nope", "targets", List.of("ptx:2:0"), "wait_s", 60));
-            assertEquals("unknown-project", e.at("/details/remote_error_code").asText(), e.toString());
-        } finally {
-            Remote.ssh = before;
-        }
-    }
-
-    @Test
     void anInconclusiveBeforeAfterSuggestsMoreLaunches() {
         ObjectNode first = call("start_profile", program("targets", List.of("ptx:2:0"), "repeat", 1, "wait_s", 30));
         ObjectNode after = call("rerun", AgentApi.args("session", first.get("session").asText(), "wait_s", 30));

@@ -21,11 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** GPU servers over a stand-in ssh; the server runs the Python edition's tornado-perf (as test_p2_remote_gate.py). */
+/** GPU servers over ssh: argument quoting and the safe archive reader (a whole round trip is in the app module's RemoteServerTest). */
 class RemoteTest {
     static final Path ROOT = Path.of(System.getProperty("user.dir")).resolve("../..").normalize();
-    static final Path DATA = ROOT.resolve("packages/tornado-perf-core/tests/data");
-    static final Path VENV_PYTHON = ROOT.resolve(".venv/bin/python");
+    static final Path DATA = ROOT.resolve("java/testdata");
 
     @TempDir
     Path tmp;
@@ -74,52 +73,5 @@ class RemoteTest {
         assertFalse(Files.exists(tmp.resolve("evil.txt")) || Files.exists(root.resolve("evil.txt")));
         assertFalse(Files.exists(root.resolve("other")));
         assertFalse(Files.exists(root.resolve("s1/link"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
-    }
-
-    @Test
-    @DisabledOnOs(OS.WINDOWS)
-    void runOnTheServerThenListAndFetch() throws Exception {
-        assumeTrue(Files.isExecutable(VENV_PYTHON), "the server side runs the Python edition from .venv");
-        assumeTrue(Command.which("bash").isPresent() && Command.which("tar").isPresent(), "the stand-in ssh uses bash and tar");
-        Path sdk = Files.createDirectories(tmp.resolve("sdk/bin"));
-        for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(DATA.resolve(f), sdk.resolve(f));
-        Files.copy(DATA.resolve("fake_tornado.py"), sdk.resolve("tornado.py"));
-        Path server = tmp.resolve("server.json");
-        Files.writeString(server, "{\"sessions_dir\": " + Json.compact(tmp.resolve("server-sessions").toString()) + "}");
-        Path fakeSsh = tmp.resolve("ssh");
-        Files.writeString(fakeSsh, "#!/bin/sh\nexec " + Shell.quote(VENV_PYTHON.toString()) + " " + Shell.quote(DATA.resolve("fake_ssh.py").toString()) + " \"$@\"\n");
-        fakeSsh.toFile().setExecutable(true);
-        Remote.ssh = fakeSsh.toString();
-        String remoteCmd = Shell.join(List.of(VENV_PYTHON.toString(), "-m", "tornado_perf_core.cli", "--settings", server.toString(),
-                "--tornado-sdk", tmp.resolve("sdk").toString()));
-        SessionStore store = new SessionStore(tmp.resolve("local-sessions"));
-
-        Object[] r = Remote.remoteSession("me@gpu-box", List.of("compare", "--target", "ptx:2:0", "--target", "java", "--task", "compute.mxm",
-                "--", "-cp", "a.jar", "M"), store, remoteCmd);
-        Session s = (Session) r[0];
-        assertEquals("me@gpu-box", s.json().get("environment").get("remote_host").asText());
-        assertEquals("remote:me@gpu-box", s.origin());
-        assertEquals(2, s.children().size());  // child sessions were copied too
-        for (String c : s.children()) {
-            assertTrue(Files.isRegularFile(store.path(c).resolve("session.json")));
-            assertEquals("remote:me@gpu-box", store.get(c).origin());
-        }
-        List<Session> children = new ArrayList<>();
-        for (String c : s.children()) children.add(store.get(c));
-        assertEquals(2, Comparison.compare(children).get("rows").size());
-
-        JsonNode listed = Remote.listRemote("me@gpu-box", remoteCmd);
-        List<String> ids = new ArrayList<>();
-        listed.forEach(x -> ids.add(x.get("id").asText()));
-        assertTrue(ids.contains(s.id()), ids.toString());
-
-        SessionStore.deleteTree(store.path(s.id()));
-        assertEquals(s.id(), Remote.fetchById("me@gpu-box", s.id(), store, remoteCmd).id());
-        assertTrue(Files.isRegularFile(store.path(s.id()).resolve("session.json")));
-
-        Exception e = assertThrows(IllegalArgumentException.class, () -> Remote.fetchById("me@gpu-box", "no-such-session", store, remoteCmd));
-        assertTrue(e.getMessage().startsWith("Copying no-such-session from me@gpu-box failed"), e.getMessage());
-        e = assertThrows(IllegalArgumentException.class, () -> Remote.listRemote("me@gpu-box", "/nonexistent/tornado-perf"));
-        assertTrue(e.getMessage().startsWith("Remote command failed on me@gpu-box"), e.getMessage());
     }
 }

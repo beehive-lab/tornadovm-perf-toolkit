@@ -120,7 +120,7 @@ class VendorParityTest {
     @EnabledOnOs(OS.LINUX)
     void aRunWrappedByPerf() throws Exception {
         assumeTrue(Command.which("python3").isPresent(), "the fake launcher needs Python");
-        Path data = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+        Path data = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
         Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
         for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(data.resolve(f), bin.resolve(f));
         Files.copy(data.resolve("fake_tornado.py"), bin.resolve("tornado.py"));
