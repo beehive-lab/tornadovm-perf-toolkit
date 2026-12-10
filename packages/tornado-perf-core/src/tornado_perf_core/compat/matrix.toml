@@ -191,7 +191,9 @@ device_types = ["gpu"]
 os = ["linux"]
 status = "supported"
 captures = "Kernel dispatch trace and per-kernel statistics of TornadoVM's HIP kernels (HIP is ROCm's own runtime)."
-verified = false
+# verified on the rog (Radeon 890M, gfx1150, TornadoVM 8.2.0 HIP, rocprofv3 1.0.0 from ROCm 7.1): kernel time
+# 116.0 ms over 20 calls, TornadoVM's profiler 116.9 ms (see docs/VALIDATION.md)
+verified = true
 
 [[rule]]
 tool = "rocprofv3"

@@ -12,7 +12,7 @@ to check them and how to report the results.
 | B | Windows | NVIDIA GPU | PTX, OpenCL | Nsight Systems, JFR |
 | C | Linux | Intel GPU (Arc / integrated) + Intel CPU | SPIR-V (Level Zero), OpenCL (GPU and CPU) | VTune (gpu-hotspots, hotspots), JFR |
 | D | Windows | Intel GPU | SPIR-V, OpenCL | VTune, JFR |
-| E | Linux | AMD GPU (RDNA) + AMD CPU | OpenCL (GPU), OpenCL (CPU, PoCL) | RGP (guided), rocprofv3, uProf, perf |
+| E | Linux | AMD GPU (RDNA) + AMD CPU | HIP, OpenCL (GPU), OpenCL (CPU, PoCL) | RGP (guided), rocprofv3, uProf, perf |
 | F | Windows | AMD GPU | OpenCL | RGP (guided), uProf |
 | G | macOS (Apple silicon) | Apple GPU / CPU | whatever TornadoVM supports | JFR, async-profiler; confirm vendor tools are reported as unsupported |
 
@@ -61,6 +61,30 @@ These cannot be automated and need a person at the machine:
   `--jvm` and `--params` behave as expected with the installed TornadoVM version.
 - **Device selection:** confirm `-D<graph>.<task>.device=<driver:device>` moves the task to the
   selected device (visible in the profiler output `DEVICE` field).
+
+## Checked so far: rocprofv3 with TornadoVM's HIP backend
+
+On the rog (Ryzen AI 9 HX 370 with a Radeon 890M, gfx1150, Ubuntu 26.04), with TornadoVM 8.2.0 HIP
+and rocprofv3 1.0.0 from ROCm 7.1. Ubuntu packages the HIP runtime but not rocprofv3
+(`rocprofiler-sdk`), so it ran from AMD's image `rocm/dev-ubuntu-24.04:7.1-complete`, with `libdw1`
+added (rocprofv3 needs it and the image lacks it):
+
+```bash
+docker run --rm --device /dev/kfd --device /dev/dri --group-add video --group-add render \
+  --user "$(id -u):$(id -g)" -e XDG_DATA_HOME="$HOME/.local/share" \
+  -v "$HOME/.local/share/tornadovm-perf-toolkit:$HOME/.local/share/tornadovm-perf-toolkit" \
+  -v <the toolkit, TornadoVM, the JDK and the program, at the same paths> \
+  <image> tornado-perf --tornado-sdk <TornadoVM HIP> run --target hip:0:0 --goal kernels ...
+```
+
+`XDG_DATA_HOME` matters: inside the image the user id belongs to its own `ubuntu` user, and Java takes
+the home folder from there, so without it the session is written inside the container and lost.
+
+Result (MatMul 1024, 20 iterations): `system` lists rocprofv3 with full support for `hip:0:0`; the
+`rocprofv3` pass records `MatMul_matrixMultiplication` 20 calls, 116.0 ms in total (5.8 ms each, 98% of
+GPU time), next to 1,025 short `__amd_rocclr_copyBuffer` copies; TornadoVM's own profiler measured
+116.9 ms for the task. `kernel-bound` still fires, as it should: rocprofv3's kernel trace gives
+kernel times, not why a kernel is slow.
 
 ## 5. Report and update the matrix
 
