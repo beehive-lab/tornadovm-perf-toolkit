@@ -60,7 +60,7 @@ final class Menus {
             this.page = page;
         }
 
-        static String js(String s) { return Cli.pyJson(TextNode.valueOf(s), -1); }
+        static String js(String s) { return PyJson.pyJson(TextNode.valueOf(s), -1); }
 
         JsonNode call(String method, Object... args) {
             return api.invoke(method, Json.MAPPER.valueToTree(List.of(args)));
