@@ -15,3 +15,10 @@ def _hide_host_tornadovm(monkeypatch):
     keep = [d for d in os.environ.get("PATH", "").split(os.pathsep)
             if d and not any((Path(d) / name).exists() for name in ("tornado", "tornado.py", "tornado.cmd"))]
     monkeypatch.setenv("PATH", os.pathsep.join(keep))
+
+
+@pytest.fixture(autouse=True)
+def _own_machine_lock(tmp_path, monkeypatch):
+    """Each test has its own machine-wide measurement lock (not the real one in /tmp): tests running at
+    the same time on one machine do not wait for each other, nor for a real measurement."""
+    monkeypatch.setenv("TORNADO_PERF_MACHINE_LOCK", str(tmp_path / "machine-measure.lock"))

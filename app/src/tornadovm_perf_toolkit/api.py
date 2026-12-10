@@ -26,6 +26,7 @@ from tornado_perf_core.projects import Project, ProjectStore, detect
 from tornado_perf_core.report import PALETTE
 from tornado_perf_core.correlation import correlate
 from tornado_perf_core.discovery import Environment, availability, discover
+from tornado_perf_core.env.jdk_probe import jdk_home
 from tornado_perf_core.env.tool_probe import TOOLS
 from tornado_perf_core.env.tornado_probe import strip_ansi
 from tornado_perf_core.runner import Runner
@@ -77,10 +78,25 @@ def safe(method):
         try:
             return method(self, *args, **kwargs)
         except Exception as exc:  # shown in the UI
-            traceback.print_exc()
+            if not isinstance(exc, ValueError):  # a refused input is expected: only its message
+                traceback.print_exc()
             return {"error": str(exc) or exc.__class__.__name__}
     return wrapper
 
+
+def _checked_java_home(data: dict, saved: str = "") -> dict:
+    """The JDK home of the settings, as the JDK folder (with bin/java); a folder that is no JDK is refused,
+    since TornadoVM would then pick a Java of its own. Empty: use JAVA_HOME / the java on PATH. Only a
+    changed value is checked: a saved one that stopped being a JDK must not block saving other settings
+    (the system view says the JDK is missing)."""
+    if not str(data.get("java_home") or "").strip() or str(data["java_home"]).strip() == (saved or "").strip():
+        return {}
+    given = os.path.expanduser(str(data["java_home"]).strip())
+    home = jdk_home(given)
+    if not home:
+        raise ValueError(f"JDK home: {given} is not a JDK (it has no bin/java). Choose the JDK folder, the one "
+                         "with bin/ inside, or leave it empty to use JAVA_HOME.")
+    return {"java_home": home}
 
 class Api:
     def __init__(self, settings_file: Path | None = None):
@@ -124,6 +140,7 @@ class Api:
     def save_settings(self, data: dict) -> dict:
         old_root, old_dir = self._settings.sessions_path, self._settings.sessions_dir
         running = list(self._runner.handles)
+        data = {**data, **_checked_java_home(data, self._settings.java_home)}
         self._settings.update(data)
         if self._settings.sessions_path != old_root and running:
             self._settings.update({"sessions_dir": old_dir})

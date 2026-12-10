@@ -1,0 +1,57 @@
+{
+  "id": "20261203-161046-empty-137c",
+  "name": "empty",
+  "kind": "sweep",
+  "created": "2026-12-03T16:10:46.851062+00:00",
+  "status": "completed",
+  "target": {},
+  "tools": [],
+  "config": {
+    "name": "empty",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "",
+    "main_class": "",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [
+      "{size}"
+    ],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [],
+    "baseline_args": [],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "project": "",
+    "sweep_value": "",
+    "jmh_args": [],
+    "sweep": {
+      "parameter": "size",
+      "values": [
+        "128",
+        "256",
+        "1024",
+        "4096"
+      ],
+      "where": "arg",
+      "template": ""
+    }
+  },
+  "environment": {},
+  "passes": [],
+  "artifacts": [],
+  "summaries": {},
+  "children": [],
+  "parent": "",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

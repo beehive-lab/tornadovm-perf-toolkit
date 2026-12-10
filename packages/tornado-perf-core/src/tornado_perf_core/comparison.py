@@ -166,12 +166,84 @@ def diff(before: Session, after: Session) -> dict:
              for t in dict.fromkeys([*tasks_b, *tasks_a])]
     wall = next((r for r in rows if r["metric"].startswith("Wall")), None)
     noise = max(before.wall_time_cv or 0, after.wall_time_cv or 0)
+    from .agent.stats import compare_times  # standard library only; imported here to avoid a cycle
+    test = compare_times(before.wall_times, after.wall_times)
     summary = "Not enough data to compare."
     if wall and wall["change"] is not None:
         pct = abs(wall["change"]) * 100
-        if noise and pct / 100 < 2 * noise:
+        direction = "improved" if wall["change"] < 0 else "regressed"
+        if test["significant"] is not None:  # 2 or more launches on each side: Welch's t-test
+            p = test["p_value"]
+            pv = "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+            lo, hi = test["ci95"]
+            if test["significant"]:
+                summary = (f"Wall time {direction} by {pct:.1f}%, a real change ({pv}; after/before "
+                           f"{test['ratio']:.3f}, 95% interval {lo:.3f} to {hi:.3f}).")
+            elif p < 0.05:
+                summary = f"Wall time changed by {pct:.1f}%: real ({pv}) but under 3%."
+            else:
+                summary = (f"Wall time changed by {pct:.1f}%, not distinguishable from noise ({pv}; 95% interval "
+                           f"of after/before {lo:.3f} to {hi:.3f}); repeat with more repetitions.")
+        elif noise and pct / 100 < 2 * noise:
             summary = (f"Wall time changed by {pct:.1f}%, within measurement noise "
                        f"(variation {noise:.0%}); repeat with more repetitions.")
         else:
-            summary = f"Wall time {'improved' if wall['change'] < 0 else 'regressed'} by {pct:.1f}%."
-    return {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary}
+            summary = f"Wall time {direction} by {pct:.1f}%."
+    result = {"before": before.id, "after": after.id, "rows": rows, "tasks": tasks, "summary": summary, "test": test}
+    # a failed or cancelled side: say so, rather than explain differences that are not measurements
+    unfinished = {side: {"status": s.status, "message": s.message or ""} for side, s in (("before", before), ("after", after))
+                  if s.status in ("failed", "cancelled")}
+    if unfinished:
+        for side in unfinished.values():  # the cause, not the program's output
+            side["message"] = side["message"].split(" Last output:")[0].strip()
+        result.update(unfinished=unfinished, rows=[], tasks=[])
+        result["summary"] = " ".join(f"The {side} session {s.id} {s.status}"
+                                     + (f": {unfinished[side]['message']}" if unfinished[side]["message"] else ".")
+                                     for side, s in (("before", before), ("after", after)) if side in unfinished) \
+            + " Nothing to compare: run it again."
+        return result
+    # Different tools: each profiler adds its own overhead (Nsight's tracing, the bytecode log, JFR), so
+    # a change can come from the tools rather than the program.
+    tools_before, tools_after = sorted(before.tools or []), sorted(after.tools or [])
+    if tools_before != tools_after:
+        result["tools"] = {"before": tools_before, "after": tools_after}
+        summary = (f"{summary} The runs used different tools (before: {', '.join(tools_before) or 'none'}; after: "
+                   f"{', '.join(tools_after) or 'none'}): profilers add their own overhead, so compare runs made with "
+                   "the same goal.")
+        result["summary"] = summary
+    # Different tool options (--tool-option): they change what a profiler records and its overhead
+    # (Nsight's osrt trace took a run from 17 s to 34 s), so a change can come from them
+    def options(s: Session) -> list[str]:
+        opts = (s.config or {}).get("tool_options") or {}
+        return [f"{tool}.{key}={value}" for tool in sorted(opts) for key, value in sorted((opts[tool] or {}).items())]
+
+    options_before, options_after = options(before), options(after)
+    if options_before != options_after:
+        result["tool_options"] = {"before": options_before, "after": options_after}
+        summary = (f"{summary} The runs used different tool options (before: {', '.join(options_before) or 'none'}; "
+                   f"after: {', '.join(options_after) or 'none'}): they change what the profilers record and their "
+                   "overhead, so compare runs made with the same options.")
+        result["summary"] = summary
+    # NVIDIA GPUs (env.gpu_state): kernel times follow the GPU's power and thermal state, so diff says so
+    # when the two runs worked in different states. A laptop GPU at its power limit in both is the same state.
+    from .env.gpu_state import condition, describe, states_differ
+    cond_b, cond_a = condition(before.environment), condition(after.environment)
+    if cond_b and cond_a and states_differ(cond_b, cond_a):
+        held = {side: c["held"] for side, c in (("before", cond_b), ("after", cond_a)) if c["held"]}
+        if held:
+            result["gpu_throttled_s"] = held
+        result["gpu_state"] = {"before": cond_b, "after": cond_a}
+        summary = (f"{summary} The GPU worked in a different state in the two runs (before: {describe(cond_b)}; "
+                   f"after: {describe(cond_a)}): its clock follows its power and temperature limits, so compare "
+                   "runs made in the same state (on mains power, cool).")
+        result["summary"] = summary
+    # per-device locks (TORNADO_PERF_LOCK_SCOPE=device): measurements on other devices overlapped a side
+    concurrent = {side: s.environment.get("concurrent") for side, s in (("before", before), ("after", after))
+                  if (s.environment or {}).get("concurrent")}
+    if concurrent:
+        result["concurrent"] = concurrent
+        sides = "; ".join(f"{side}: {', '.join(sorted({o.get('device', '?') for o in runs}))}"
+                          for side, runs in concurrent.items())
+        result["summary"] = (summary + f" Measured while other devices were measuring ({sides}): they share the "
+                             "CPU, memory and PCIe, so the numbers may be disturbed.")
+    return result

@@ -99,10 +99,54 @@ def repeated_transfers(viz, top: int = 10) -> list[dict]:
     return sorted(repeated, key=lambda e: (-e["bytes"], -e["transfers"]))[:top]
 
 
-# OpenCL C, PTX, SPIR-V, and CUDA C (TornadoVM's CUDA backend: extern "C" __global__ void ...)
-_KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+void|\.entry\s+\w+|OpEntryPoint|#pragma OPENCL", re.I)
+# OpenCL C, PTX, SPIR-V, CUDA and HIP C (extern "C" __global__ [__launch_bounds__(...)] void ...) and
+# Metal Shading Language (kernel void ..., not the OpenCL __kernel)
+_KERNEL_MARKERS = re.compile(r"__kernel\s+void|__global__\s+(__launch_bounds__\s*\([^)]*\)\s+)?void|\.entry\s+\w+|"
+                             r"OpEntryPoint|#pragma OPENCL|(?<!\w)kernel\s+void", re.I)
 # Double-precision types/instructions. Not the cl_khr_fp64 pragma: it is often enabled in float-only kernels.
 _FP64 = re.compile(r"\bdouble\d*\b|\.f64\b|OpTypeFloat 64")
+# TornadoVM's own helper functions, which it puts before kernels whatever they compute: one-line
+# definitions (static __device__ ... tc_isnan(double x) { ... } in its HIP and CUDA C), and the
+# #ifndef TC_... guard around them. They mention double for every kernel, so fp64 skips them.
+_HELPER_DEFINITION = re.compile(r"^\s*static\b[^;{(]*\btc_\w+\s*\(")
+_HELPER_GUARD = re.compile(r"^\s*#\s*ifndef\s+TC_\w+")
+
+
+def kernel_code_lines(text: str) -> list[str]:
+    """The lines of generated code that are the program's, without TornadoVM's helper definitions."""
+    out, depth = [], 0
+    for line in text.splitlines():
+        if depth:  # inside a TornadoVM helper guard: nested #if ... #endif kept in step
+            if re.match(r"^\s*#\s*if", line):
+                depth += 1
+            elif re.match(r"^\s*#\s*endif", line):
+                depth -= 1
+            continue
+        if _HELPER_GUARD.match(line):
+            depth = 1
+            continue
+        if not _HELPER_DEFINITION.match(line):
+            out.append(line)
+    return out
+# Local (on-chip) memory arrays, as KernelContext's allocate*LocalArray generates them, for TornadoVM's
+# backends: OpenCL C (__local float v0[256];), CUDA and HIP C (__shared__ float v0[256];), PTX
+# (.shared .align 4 .b8 v0[1024];) and Metal (threadgroup float v0[256];). Array declarations only:
+# every TornadoVM kernel carries a local-memory region (_local_region) in its signature or as a shared
+# buffer, and Metal helpers take threadgroup pointers.
+_LOCAL_MEMORY = re.compile(r"\b(__local|threadgroup|__shared__)\s+(volatile\s+)?\w+\s+(?!_local_region\b)\w+\s*\[|"
+                           r"\.shared\s+(\.align\s+\d+\s+)?\.\w+\s+(?!_local_region\b)[\w$%]+\s*\[")
+# The device's matrix units: Metal simdgroup matrices (and TornadoVM's tc_simdgroup_* helpers), CUDA
+# wmma / mma (C and PTX), HIP MFMA / WMMA (AMD).
+_MATRIX_UNITS = re.compile(r"\bsimdgroup_(float|half|bfloat)\d+x\d+\b|\bsimdgroup_multiply(_accumulate)?\b|"
+                           r"\btc_simdgroup_\w+\s*\(|\bwmma[.:]|\bmma\.sync\b|\bmma_sync\b|"
+                           r"\b__builtin_amdgcn_(mfma|wmma)\w*|\brocwmma::")
+
+
+def uses_matrix_units(text: str) -> bool:
+    """Matrix operations in a kernel's body: searched from the first kernel declaration on, since
+    TornadoVM may put helper functions that use them before every kernel."""
+    first = next((m for m in _KERNEL_MARKERS.finditer(text) if not m.group().lower().startswith("#pragma")), None)
+    return bool(_MATRIX_UNITS.search(text[first.start():] if first else text))
 
 
 class TornadoKernelsAdapter(ProfilerAdapter):
@@ -128,10 +172,10 @@ class TornadoKernelsAdapter(ProfilerAdapter):
         if not art:
             return {"notes": ["No generated kernel code found in the output (--printKernel)."]}
         text = (session_dir / art.path).read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        fp64 = [ln.strip() for ln in lines if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
+        fp64 = [ln.strip() for ln in kernel_code_lines(text) if _FP64.search(ln) and not ln.lstrip().startswith("#pragma")]
         return {"metrics": {"kernels": len(_KERNEL_MARKERS.findall(text)), "fp64_lines": len(fp64)},
-                "fp64": bool(fp64), "fp64_examples": fp64[:5]}
+                "fp64": bool(fp64), "fp64_examples": fp64[:5], "local_memory": bool(_LOCAL_MEMORY.search(text)),
+                "matrix_units": uses_matrix_units(text)}
 
 
 _BYTECODE_HEADER = re.compile(r"running\s+bytecodes\s+for", re.IGNORECASE)

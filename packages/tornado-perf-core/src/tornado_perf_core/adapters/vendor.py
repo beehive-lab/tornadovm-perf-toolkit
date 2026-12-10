@@ -40,8 +40,13 @@ class NsightSystemsAdapter(ProfilerAdapter):
     gui = "nsys-ui"
 
     def wrap(self, ctx: RunContext, command: list[str]) -> list[str]:
-        trace = "cuda,nvtx,osrt" if ctx.target.backend in ("ptx", "cuda") else "osrt"
-        return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "-t",
+        # CUDA kernels and copies are what the toolkit reads (cuda_gpu_kern_sum, cuda_gpu_mem_time_sum). OS
+        # runtime tracing (osrt) records every call of every JVM thread: on an RTX 5080 it made nsys take
+        # 44 s instead of 7 s for one launch, and minutes more to export. Ask for it with the trace option.
+        trace = "cuda,nvtx" if ctx.target.backend in ("ptx", "cuda") else "osrt"
+        # --wait=primary: stop when the JVM exits. The default (all) also waits for every process it
+        # started; a helper the JVM or the GPU runtime leaves behind then keeps nsys waiting forever.
+        return [ctx.tool_path(self.id) or "nsys", "profile", "--force-overwrite=true", "--wait=primary", "-t",
                 ctx.opt(self.id, "trace", trace), "-o", str(ctx.run_dir / "nsys"), *command]
 
     def collect(self, ctx: RunContext) -> list[Artifact]:
@@ -51,15 +56,21 @@ class NsightSystemsAdapter(ProfilerAdapter):
         rep = reps[0]
         artifacts = [Artifact(self.id, "report", ctx.rel(rep), "Nsight Systems report")]
         nsys = ctx.tool_path(self.id) or "nsys"
-        for new, old in (("cuda_gpu_kern_sum", "gpukernsum"), ("cuda_gpu_mem_time_sum", "gpumemtimesum")):
-            for report in (new, old):
-                prefix = ctx.run_dir / "nsys-stats"
-                run_export([nsys, "stats", "--force-export=true", "--report", report, "--format", "csv",
-                            "--output", str(prefix), str(rep)])
-                found = sorted(ctx.run_dir.glob(f"nsys-stats*{report}*.csv"))
+        prefix = ctx.run_dir / "nsys-stats"
+        names = (("cuda_gpu_kern_sum", "gpukernsum"), ("cuda_gpu_mem_time_sum", "gpumemtimesum"))
+        # One call for both reports: converting the report to SQLite is the slow part (minutes for a long
+        # run), so it is done once; older Nsight versions name the reports differently: a second call
+        # with those names reuses the SQLite file.
+        for force, column in (("true", 0), ("false", 1)):
+            missing = [pair for pair in names if not any(a.label == pair[0] for a in artifacts)]
+            if not missing:
+                break
+            run_export([nsys, "stats", f"--force-export={force}", *[x for pair in missing for x in ("--report", pair[column])],
+                        "--format", "csv", "--output", str(prefix), str(rep)])
+            for pair in missing:
+                found = sorted(ctx.run_dir.glob(f"nsys-stats*{pair[column]}*.csv"))
                 if found:
-                    artifacts.append(Artifact(self.id, "export", ctx.rel(found[0]), new))
-                    break
+                    artifacts.append(Artifact(self.id, "export", ctx.rel(found[0]), pair[0]))
         return artifacts
 
     def summarize(self, session_dir: Path, artifacts: list[Artifact]) -> dict:

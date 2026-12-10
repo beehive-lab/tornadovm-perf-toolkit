@@ -1,0 +1,3 @@
+"Name","Calls","TotalDurationNs","AverageNs","Percentage"
+"mxm",10,500000,50000.0,83.3
+"reduce(int, int)",5,100000,20000.0,16.7

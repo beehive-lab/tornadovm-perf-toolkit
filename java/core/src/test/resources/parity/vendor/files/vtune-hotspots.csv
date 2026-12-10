@@ -1,0 +1,4 @@
+Function,CPU Time,Module,Source File
+uk.ac.manchester.Main.compute,2.500000,libjvm.so,Main.java
+"java.util.HashMap.get(Object)",0.500000,libjvm.so,
+[Outside any known module],0.0,,

@@ -107,15 +107,34 @@ def test_nsight_wrapping_and_correlation(env, store):
                                   wait=True)
     assert session.status == COMPLETED, session.message
     assert len(session.passes) == 2 and session.passes[1]["command"][1] == "profile"
+    assert "--wait=primary" in session.passes[1]["command"]  # stop with the JVM, not with every child it left
+    command = session.passes[1]["command"]
+    assert command[command.index("-t") + 1] == "cuda,nvtx"  # no OS runtime tracing by default: minutes on a JVM
     kernels = session.summaries["nsight-systems"]["kernels"]
     assert {k: kernels[0][k] for k in ("name", "time_ns", "calls")} == \
         {"name": "matrixMultiplication", "time_ns": 2_400_000.0, "calls": 5}
     assert kernels[0]["metrics"]["Time (%)"] == 90.0
+    assert session.summaries["nsight-systems"]["metrics"]["[CUDA memcpy Host-to-Device] (ns)"] == 800_000.0
+    calls = (store.path(session.id) / "pass-2" / "nsys-stats-calls.log").read_text(encoding="utf-8").splitlines()
+    assert calls == ["--force-export=true cuda_gpu_kern_sum cuda_gpu_mem_time_sum"]  # one export of the report
     corr = correlate(session)
     row = corr["rows"][0]
     assert row["task"] == "compute.mxm" and row["device_kernel_ns"] == 2_400_000.0
     assert [k["name"] for k in corr["unmatched_device_kernels"]] == ["lookUpBufferAddress"]
 
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="fake nsys is a POSIX script")
+def test_an_older_nsight_systems_reuses_the_exported_report(env, store, monkeypatch):
+    monkeypatch.setenv("FAKE_NSYS_OLD", "1")
+    env.hardware.os = "linux"
+    env.tools["nsight-systems"].installed = True
+    env.tools["nsight-systems"].path = str(DATA / "fake_nsys.py")
+    cfg = RunConfig(main_class="demo.Main", device_tasks=["compute.mxm"])
+    session = Runner(store).start(env, cfg, env.target("ptx:2:0"), ["tornado-profiler", "nsight-systems"], wait=True)
+    assert session.summaries["nsight-systems"]["kernels"][0]["name"] == "matrixMultiplication"
+    calls = (store.path(session.id) / "pass-2" / "nsys-stats-calls.log").read_text(encoding="utf-8").splitlines()
+    assert calls == ["--force-export=true cuda_gpu_kern_sum cuda_gpu_mem_time_sum",
+                     "--force-export=false gpukernsum gpumemtimesum"]
 
 def test_comparison_and_hints(env, store):
     cfg = RunConfig(name="cmp", main_class="demo.Main", device_tasks=["compute.mxm"])

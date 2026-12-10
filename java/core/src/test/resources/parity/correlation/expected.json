@@ -1,0 +1,1015 @@
+{
+ "sessions": {
+  "20261209-162307-plain-spirv-0-0-intel-r-arc-tm-a770-grap-879d": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 0:0",
+     "tornado_kernel_ns": 3000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162308-fp64-opencl-1-2-gfx1100-f49e": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 1:2",
+     "tornado_kernel_ns": 2400000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162308-heavy-ptx-2-0-nvidia-geforce-rtx-3070-45b2": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 1200000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162308-recompile-opencl-1-0-nvidia-geforce-rtx-195a": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 1:0",
+     "tornado_kernel_ns": 1500000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162309-bailout-spirv-0-0-intel-r-arc-tm-a770-gr-9e62": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 0:0",
+     "tornado_kernel_ns": 3000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162309-naive-ptx-2-0-nvidia-geforce-rtx-3070-82dd": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162309-simd-ptx-2-0-nvidia-geforce-rtx-3070-12fe": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162309-tiled-ptx-2-0-nvidia-geforce-rtx-3070-0d03": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162309-unrecorded-ptx-2-0-nvidia-geforce-rtx-30-4817": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162310-cmp-comparison-3676": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162310-cmp-opencl-1-0-nvidia-geforce-rtx-3070-e7a0": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 1:0",
+     "tornado_kernel_ns": 1500000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162310-cmp-opencl-1-1-11th-gen-intel-r-core-tm-8ef7": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 1:1",
+     "tornado_kernel_ns": 9000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162310-cmp-spirv-0-0-intel-r-arc-tm-a770-graphi-733d": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 0:0",
+     "tornado_kernel_ns": 3000000.0,
+     "in_bytecode_log": null,
+     "device_kernels": [],
+     "device_kernel_ns": null,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": true
+  },
+  "20261209-162311-attach-4950": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-broken-6d82": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-cmp-plain-java-baseline-7a7c": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-cool-ac40": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-hot-5464": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-java-ba82": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [
+    {
+     "method": "demo.Main.loop",
+     "samples": 300,
+     "share": 0.75,
+     "tool": "jfr"
+    }
+   ],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-nsys-258c": {
+   "rows": [
+    {
+     "task": "compute.mxm",
+     "method": "demo.MatMul.matrixMultiplication",
+     "device": "Fake Device 2:0",
+     "tornado_kernel_ns": 12000000.0,
+     "in_bytecode_log": false,
+     "device_kernels": [
+      {
+       "name": "matrixMultiplication",
+       "time_ns": 900000000.0,
+       "calls": 100,
+       "metrics": {
+        "Avg (ns)": 9000000.0
+       },
+       "tool": "nsight-systems"
+      }
+     ],
+     "device_kernel_ns": 900000000.0,
+     "host_samples_share": null
+    }
+   ],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": true,
+   "has_tornado_data": true
+  },
+  "20261209-162311-nudged-e49f": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-slightly-aea9": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-slower-37d9": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-steady-7159": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-timed-0d2a": {
+   "rows": [],
+   "unmatched_device_kernels": [],
+   "host_hot_methods": [],
+   "has_device_data": false,
+   "has_tornado_data": false
+  },
+  "20261209-162311-vendor-fea5": {
+   "rows": [],
+   "unmatched_device_kernels": [
+    {
+     "name": "mxm",
+     "time_ns": 9000000.0,
+     "metrics": {
+      "Achieved Occupancy": 31.5
+     },
+     "tool": "nsight-systems"
+    },
+    {
+     "name": "reduce",
+     "time_ns": 3000000.0,
+     "metrics": {
+      "Stall %": 55.0
+     },
+     "tool": "nsight-systems"
+    },
+    {
+     "name": "copy",
+     "time_ns": 2000000.0,
+     "metrics": {
+      "DRAM Bandwidth %": 82.0
+     },
+     "tool": "nsight-systems"
+    }
+   ],
+   "host_hot_methods": [],
+   "has_device_data": true,
+   "has_tornado_data": false
+  }
+ },
+ "hand_made": [
+  {
+   "summaries": {
+    "tornado-profiler": {
+     "kernels": [
+      {
+       "name": "s0.mxm",
+       "method": "demo.MatMul.matrixMultiplication(float[],float[])",
+       "device": "PTX 0:0",
+       "time_ns": 2400000
+      },
+      {
+       "name": "s0.t1",
+       "method": "demo.Kernels::reduce",
+       "device": "PTX 0:0",
+       "time_ns": 12.5
+      },
+      {
+       "name": "graph.add",
+       "device": "PTX 0:0"
+      },
+      {
+       "name": "s1.ab",
+       "method": "x.ab",
+       "time_ns": 0
+      }
+     ]
+    },
+    "tornado-bytecodes": {
+     "tasks": [
+      "s0.mxm",
+      "graph.add"
+     ]
+    },
+    "nsight-systems": {
+     "kernels": [
+      {
+       "name": "matrixMultiplication",
+       "time_ns": 2000000.0,
+       "calls": 5
+      },
+      {
+       "name": "lookUpBufferAddress",
+       "time_ns": 100.0
+      },
+      {
+       "name": "Reduce_kernel",
+       "time_ns": 50
+      }
+     ]
+    },
+    "rocprofv3": {
+     "kernels": [
+      {
+       "name": "add(int)",
+       "time_ns": 7
+      },
+      {
+       "name": "addition",
+       "time_ns": 9
+      }
+     ]
+    },
+    "vtune": {
+     "kernels": [
+      {
+       "name": "mxm",
+       "time_ns": 3
+      }
+     ],
+     "hot_methods": [
+      {
+       "method": "demo.MatMul.matrixMultiplication",
+       "share": 0.25
+      }
+     ]
+    },
+    "jfr": {
+     "hot_methods": [
+      {
+       "method": "demo.MatMul::matrixMultiplication(float[])",
+       "share": 0.5,
+       "samples": 10
+      },
+      {
+       "method": "demo.Kernels.reduce",
+       "samples": 3
+      }
+     ]
+    },
+    "async-profiler": {
+     "hot_methods": [
+      {
+       "method": "m0",
+       "share": 0.01
+      },
+      {
+       "method": "m1",
+       "share": 0.01
+      },
+      {
+       "method": "m2",
+       "share": 0.01
+      },
+      {
+       "method": "m3",
+       "share": 0.01
+      },
+      {
+       "method": "m4",
+       "share": 0.01
+      },
+      {
+       "method": "m5",
+       "share": 0.01
+      },
+      {
+       "method": "m6",
+       "share": 0.01
+      },
+      {
+       "method": "m7",
+       "share": 0.01
+      },
+      {
+       "method": "m8",
+       "share": 0.01
+      },
+      {
+       "method": "m9",
+       "share": 0.01
+      },
+      {
+       "method": "m10",
+       "share": 0.01
+      },
+      {
+       "method": "m11",
+       "share": 0.01
+      },
+      {
+       "method": "m12",
+       "share": 0.01
+      },
+      {
+       "method": "m13",
+       "share": 0.01
+      },
+      {
+       "method": "m14",
+       "share": 0.01
+      },
+      {
+       "method": "m15",
+       "share": 0.01
+      },
+      {
+       "method": "m16",
+       "share": 0.01
+      },
+      {
+       "method": "m17",
+       "share": 0.01
+      },
+      {
+       "method": "m18",
+       "share": 0.01
+      },
+      {
+       "method": "m19",
+       "share": 0.01
+      },
+      {
+       "method": "m20",
+       "share": 0.01
+      },
+      {
+       "method": "m21",
+       "share": 0.01
+      },
+      {
+       "method": "m22",
+       "share": 0.01
+      },
+      {
+       "method": "m23",
+       "share": 0.01
+      },
+      {
+       "method": "m24",
+       "share": 0.01
+      },
+      {
+       "method": "m25",
+       "share": 0.01
+      },
+      {
+       "method": "m26",
+       "share": 0.01
+      },
+      {
+       "method": "m27",
+       "share": 0.01
+      },
+      {
+       "method": "m28",
+       "share": 0.01
+      },
+      {
+       "method": "m29",
+       "share": 0.01
+      },
+      {
+       "method": "m30",
+       "share": 0.01
+      },
+      {
+       "method": "m31",
+       "share": 0.01
+      },
+      {
+       "method": "m32",
+       "share": 0.01
+      },
+      {
+       "method": "m33",
+       "share": 0.01
+      },
+      {
+       "method": "m34",
+       "share": 0.01
+      }
+     ]
+    }
+   },
+   "correlation": {
+    "rows": [
+     {
+      "task": "s0.mxm",
+      "method": "demo.MatMul.matrixMultiplication(float[],float[])",
+      "device": "PTX 0:0",
+      "tornado_kernel_ns": 2400000,
+      "in_bytecode_log": true,
+      "device_kernels": [
+       {
+        "name": "matrixMultiplication",
+        "time_ns": 2000000.0,
+        "calls": 5,
+        "tool": "nsight-systems"
+       },
+       {
+        "name": "mxm",
+        "time_ns": 3,
+        "tool": "vtune"
+       }
+      ],
+      "device_kernel_ns": 2000003.0,
+      "host_samples_share": 0.75
+     },
+     {
+      "task": "s0.t1",
+      "method": "demo.Kernels::reduce",
+      "device": "PTX 0:0",
+      "tornado_kernel_ns": 12.5,
+      "in_bytecode_log": false,
+      "device_kernels": [
+       {
+        "name": "Reduce_kernel",
+        "time_ns": 50,
+        "tool": "nsight-systems"
+       }
+      ],
+      "device_kernel_ns": 50,
+      "host_samples_share": null
+     },
+     {
+      "task": "graph.add",
+      "method": "",
+      "device": "PTX 0:0",
+      "tornado_kernel_ns": 0.0,
+      "in_bytecode_log": true,
+      "device_kernels": [
+       {
+        "name": "add(int)",
+        "time_ns": 7,
+        "tool": "rocprofv3"
+       }
+      ],
+      "device_kernel_ns": 7,
+      "host_samples_share": null
+     },
+     {
+      "task": "s1.ab",
+      "method": "x.ab",
+      "device": "",
+      "tornado_kernel_ns": 0,
+      "in_bytecode_log": false,
+      "device_kernels": [],
+      "device_kernel_ns": null,
+      "host_samples_share": null
+     }
+    ],
+    "unmatched_device_kernels": [
+     {
+      "name": "lookUpBufferAddress",
+      "time_ns": 100.0,
+      "tool": "nsight-systems"
+     },
+     {
+      "name": "addition",
+      "time_ns": 9,
+      "tool": "rocprofv3"
+     }
+    ],
+    "host_hot_methods": [
+     {
+      "method": "demo.MatMul::matrixMultiplication(float[])",
+      "share": 0.5,
+      "samples": 10,
+      "tool": "jfr"
+     },
+     {
+      "method": "demo.Kernels.reduce",
+      "samples": 3,
+      "tool": "jfr"
+     },
+     {
+      "method": "m0",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m1",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m2",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m3",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m4",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m5",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m6",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m7",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m8",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m9",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m10",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m11",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m12",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m13",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m14",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m15",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m16",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m17",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m18",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m19",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m20",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m21",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m22",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m23",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m24",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m25",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m26",
+      "share": 0.01,
+      "tool": "async-profiler"
+     },
+     {
+      "method": "m27",
+      "share": 0.01,
+      "tool": "async-profiler"
+     }
+    ],
+    "has_device_data": true,
+    "has_tornado_data": true
+   }
+  },
+  {
+   "summaries": {},
+   "correlation": {
+    "rows": [],
+    "unmatched_device_kernels": [],
+    "host_hot_methods": [],
+    "has_device_data": false,
+    "has_tornado_data": false
+   }
+  },
+  {
+   "summaries": {
+    "tornado-profiler": {
+     "kernels": []
+    },
+    "perf": {
+     "hot_methods": [
+      {
+       "method": "a.b.",
+       "share": 0.0
+      }
+     ]
+    }
+   },
+   "correlation": {
+    "rows": [],
+    "unmatched_device_kernels": [],
+    "host_hot_methods": [
+     {
+      "method": "a.b.",
+      "share": 0.0,
+      "tool": "perf"
+     }
+    ],
+    "has_device_data": false,
+    "has_tornado_data": false
+   }
+  }
+ ],
+ "simple_names": {
+  "pkg.Class.method": "method",
+  "Class::method(args)": "method",
+  "Outer$Inner.run()": "run",
+  "a.b.": "",
+  "": "",
+  "(x)": "",
+  "plain": "plain",
+  "a::b::c(int, int)": "c"
+ },
+ "icicle": [
+  {
+   "collapsed": "java/lang/Thread.run;Main.main;Main.compute 70\njava/lang/Thread.run;Main.main;Main.compute 30\nMain.main;java/util/HashMap.get 25\nbroken line\nMain.main;Main.io x\n[unknown];libc.so 5\n",
+   "max_nodes": 3000,
+   "trace": {
+    "ids": [
+     "java/lang/Thread.run",
+     "java/lang/Thread.run;Main.main",
+     "java/lang/Thread.run;Main.main;Main.compute",
+     "Main.main",
+     "Main.main;java/util/HashMap.get",
+     "[unknown]",
+     "[unknown];libc.so"
+    ],
+    "labels": [
+     "java/lang/Thread.run",
+     "Main.main",
+     "Main.compute",
+     "Main.main",
+     "java/util/HashMap.get",
+     "[unknown]",
+     "libc.so"
+    ],
+    "parents": [
+     "",
+     "java/lang/Thread.run",
+     "java/lang/Thread.run;Main.main",
+     "",
+     "Main.main",
+     "",
+     "[unknown]"
+    ],
+    "values": [
+     100,
+     100,
+     100,
+     25,
+     25,
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "collapsed": "java/lang/Thread.run;Main.main;Main.compute 70\njava/lang/Thread.run;Main.main;Main.compute 30\nMain.main;java/util/HashMap.get 25\nbroken line\nMain.main;Main.io x\n[unknown];libc.so 5\n",
+   "max_nodes": 7,
+   "trace": {
+    "ids": [
+     "java/lang/Thread.run",
+     "java/lang/Thread.run;Main.main",
+     "java/lang/Thread.run;Main.main;Main.compute",
+     "Main.main",
+     "Main.main;java/util/HashMap.get",
+     "[unknown]",
+     "[unknown];libc.so"
+    ],
+    "labels": [
+     "java/lang/Thread.run",
+     "Main.main",
+     "Main.compute",
+     "Main.main",
+     "java/util/HashMap.get",
+     "[unknown]",
+     "libc.so"
+    ],
+    "parents": [
+     "",
+     "java/lang/Thread.run",
+     "java/lang/Thread.run;Main.main",
+     "",
+     "Main.main",
+     "",
+     "[unknown]"
+    ],
+    "values": [
+     100,
+     100,
+     100,
+     25,
+     25,
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "collapsed": "a;b;c 5\na;b 3\na;d 5\ne 1\nbad line\nx;y notanumber\n;lead 2\nf;g;h 4\n",
+   "max_nodes": 6,
+   "trace": {
+    "ids": [
+     "a",
+     "a;b",
+     "a;b;c",
+     "a;d",
+     "f",
+     "f;g"
+    ],
+    "labels": [
+     "a",
+     "b",
+     "c",
+     "d",
+     "f",
+     "g"
+    ],
+    "parents": [
+     "",
+     "a",
+     "a;b",
+     "a",
+     "",
+     "f"
+    ],
+    "values": [
+     13,
+     8,
+     5,
+     5,
+     4,
+     4
+    ]
+   }
+  }
+ ]
+}

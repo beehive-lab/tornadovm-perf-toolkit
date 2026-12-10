@@ -5,8 +5,15 @@ TornadoInsight, CI scripts and other tools drive the toolkit through `tornado-pe
 stdout. Progress and errors go to stderr.
 
 Every document has `"contract": 1`. Fields may be added in later versions; existing fields keep
-their meaning until the contract number changes. Errors are `{"contract": 1, "error": "..."}` with
-exit code 1.
+their meaning until the contract number changes. Errors are `{"contract": 1, "error": "...",
+"error_code": "..."}` with exit code 1. `error` is for people; `error_code` is stable, for programs:
+`unknown-target`, `unknown-session`, `unknown-project`, `unknown-goal`, `goal-needs-command`,
+`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, or `error`
+(anything else). Usage errors (unknown options, missing values) are reported by the argument parser
+on stderr with exit code 2, before any JSON.
+
+When `tornado-perf` is interrupted (Ctrl-C, SIGTERM, SIGHUP) while a run is going, it stops the
+program it started, saves the session as `cancelled` and reports `interrupted`.
 
 | Command | Output fields |
 |---|---|
@@ -32,15 +39,20 @@ exit code 1.
 | `remote HOST run\|compare\|sweep\|attach ...` | as the remote command, plus `remote` (host, remote session id); the session is copied to the local store |
 | `remote HOST list` / `remote HOST fetch SESSION` | `sessions` / `session`, `folder` |
 | `advise SESSION` | `advice` |
-| `diff BEFORE AFTER\|latest [--fail-above F]` | `diff`; exit code 2 when wall time grew by more than `F` (a fraction) |
+| `diff BEFORE AFTER\|latest [--fail-above F]` | `diff` (before, after, rows, tasks, summary, `test`); exit code 2 when wall time grew by more than `F` (a fraction). `test` (added, contract 1) is Welch's t-test on the log wall times: `n`, `method`, `ratio` (after/before), `ci95`, `p_value`, `significant` (p < 0.05 and a change of at least 3%; `null` with fewer than 2 launches a side). The `summary` states the verdict. `unfinished` (added, contract 1; only when a side failed or was cancelled): `before`/`after` `{status, message}` (the cause, without the program's output); `rows` and `tasks` are then empty and the summary says so. `gpu_state` (added, contract 1; only when the two runs' NVIDIA GPU worked in different states: different throttle reasons while busy, busy SM clocks more than 5% apart, or different power limits): `before`/`after` `{held, busy_s, busy_sm_clock_mhz, sm_clock_max_mhz, power_limit_w}`, also described in the summary; a laptop GPU at its power limit in both runs is the same state. `gpu_throttled_s` (added, contract 1; with `gpu_state`, for the sides held back for 0.5 s or more while busy, from samples taken during the run, not the driver's counters): `before`/`after` seconds per reason (`sw_power_cap`, `sw_thermal`, `hw_thermal`, `hw_power_brake`), also named in the summary. `tools` (added, contract 1; only when the two runs used different tools): `before`/`after` sorted lists, also named in the summary, since profilers add their own overhead. `tool_options` (added, contract 1; only when the two runs used different `--tool-option`s): `before`/`after` sorted `tool.key=value` lists, also named in the summary. `concurrent` (added, contract 1; only with `TORNADO_PERF_LOCK_SCOPE=device`): `before`/`after` lists of `{device, session}` measured at the same time on other devices, also named in the summary |
 | `import FILE [--tool T]` | `session`, `advice` |
 | `sessions [--project ID]` | `folder`, `sessions` |
 | `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |
 | `validate [--out DIR]` | `report`, `files` |
+| `agent tools` | `agent_api`, `tools` (name, description, inputSchema): the agent API's tools ([AGENT_API.md](AGENT_API.md)) |
+| `agent call TOOL [JSON] [--allow-root DIR]... [--projects-only] [--allow-host HOST]... [--policy FILE]` | `agent_api` and the tool's result; errors add `error_detail` (code, message, hint, valid, fix, retryable, details) |
 
 `--goal` and `--tool`/`--source` are alternatives: tools win when both are given. A goal that needs
 several devices (`devices`, `energy`) or a sweep (`size`) is an error for `run`; use `compare` or
 `sweep`.
+
+`tornado-perf mcp` serves the same tools as a Model Context Protocol server on stdin/stdout for AI
+agents; it prints no `--json` document (see [AGENT_API.md](AGENT_API.md)).
 
 Exit codes: `0` success, `1` error or failed run, `2` regression detected by `diff --fail-above`.
 
@@ -105,10 +117,17 @@ can be repeated from the IDE.
 ## Finding ids
 
 `not-accelerated`, `problem-too-small`, `transfers-dominate`, `repeated-transfers`,
-`first-run-cost`, `plan-rebuilt`, `dispatch-overhead`, `wrong-default-device`, `java-faster`,
+`first-run-cost`, `plan-rebuilt`, `dispatch-overhead`, `kernel-bound`, `wrong-default-device`, `java-faster`,
 `gc-pressure`, `noisy`, `single-run`, `fp64-on-gpu`, `low-occupancy`, `device-idle`, `memory-bound`,
 `energy`.
 
 Run options shared by `run`, `compare`, `sweep`, `gate` and `validate`: `--project`, `--goal`, `--tool`, `--task`,
-`--jvm`, `--repeat`, `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
+`--jvm`, `--repeat`, `--max-repeat` (adaptive: up to N launches until the mean is within 1%; the pass records
+`adaptive`), `--warmup`, `--positional`, `--combine`, `--launcher tornado|java`,
 `--baseline-arg`, `--jmh JAR` (JMH options after `--`).
+
+`--tool-option TOOL.KEY=VALUE` (repeatable) sets a profiling tool's option; the session records them in
+`config.tool_options` (`{"nsight-systems": {"trace": "cuda,nvtx,osrt"}}`). Known options, each with a checked
+value: `nsight-systems.trace` (the `-t` trace list; default `cuda,nvtx`, add `osrt` for OS runtime calls at the
+cost of slower post-processing), `vtune.analysis`, `uprof.config`, `jfr.settings` and `async-profiler.event`.
+An unknown option or a value outside its pattern is a usage error.

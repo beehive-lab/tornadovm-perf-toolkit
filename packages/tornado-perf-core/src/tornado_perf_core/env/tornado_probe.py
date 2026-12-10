@@ -24,7 +24,7 @@ class TornadoInstall:
     sdk: str = ""
     launcher: list[str] = field(default_factory=list)  # command prefix to start TornadoVM
     version: str = ""
-    backends: list[str] = field(default_factory=list)  # normalized: opencl, ptx, spirv, metal
+    backends: list[str] = field(default_factory=list)  # normalized: opencl, ptx, cuda, hip, spirv, metal
     targets: list[Target] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     raw_devices: str = ""
@@ -162,21 +162,41 @@ def parse_backend_file(text: str) -> list[str]:
     return []
 
 
+def _tail(text: str, n: int = 500) -> str:
+    """The last ``n`` characters of a command's output, on one line."""
+    text = " | ".join(x.strip() for x in text.strip().splitlines() if x.strip())
+    return text if len(text) <= n else "…" + text[-n:]
+
+
 def parse_version(output: str) -> str:
     match = re.search(r"version\s*[=:]?\s*v?(\d+\.\d+(?:\.\d+)?[\w.-]*)", output, re.I) or \
         re.search(r"(\d+\.\d+\.\d+[\w.-]*)", output)
     return match.group(1) if match else ""
 
 
-def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInstall:
+def launcher_env(base: dict, sdk: str = "", java_home: str = "") -> dict:
+    """The environment for the ``tornado`` launcher: the SDK, and the JDK the toolkit uses (it reports
+    that one), first on PATH and as JAVA_HOME. Otherwise the launcher starts the shell's Java, which may
+    be another version (e.g. a project folder that switches to JDK 21 for a JDK 22+ TornadoVM).
+    The SDK goes in TORNADO_SDK and TORNADOVM_HOME (the 8.x launcher reads the latter), replacing the
+    shell's: with TORNADOVM_HOME pointing at another install, choosing a HIP SDK ran the CUDA one."""
+    env = dict(base)
+    if sdk:
+        env["TORNADO_SDK"] = env["TORNADOVM_HOME"] = sdk
+    if java_home and (Path(java_home) / "bin").is_dir():
+        env["JAVA_HOME"] = java_home
+        env["PATH"] = os.pathsep.join([str(Path(java_home) / "bin"), *[p for p in [env.get("PATH", "")] if p]])
+    return env
+
+
+def detect_tornado(sdk: str | None = None, timeout: float = 60.0, java_home: str = "") -> TornadoInstall:
     sdk_dir, launcher = find_launcher(sdk)
     if not launcher:
         return TornadoInstall(found=False, errors=["TornadoVM launcher not found: set TORNADO_SDK or add "
                                                    "$TORNADO_SDK/bin to PATH, or choose the SDK folder in Settings."])
     install = TornadoInstall(found=True, sdk=sdk_dir, launcher=launcher)
-    env = dict(os.environ)
+    env = launcher_env(os.environ, sdk_dir, java_home)
     if sdk_dir:
-        env.setdefault("TORNADO_SDK", sdk_dir)
         backend_file = Path(sdk_dir) / "etc" / "tornado.backend"
         if backend_file.is_file():
             install.backends = parse_backend_file(backend_file.read_text(encoding="utf-8", errors="replace"))
@@ -186,7 +206,13 @@ def detect_tornado(sdk: str | None = None, timeout: float = 60.0) -> TornadoInst
     install.raw_devices = strip_ansi(devices.output)
     if devices.ok or "Tornado device" in devices.output:
         install.targets = parse_devices(devices.output)
+        if not install.targets:  # it ran, but printed no device: say what it printed instead
+            install.errors.append("`tornado --devices` listed no devices. It printed: "
+                                  + (_tail(install.raw_devices) or "nothing"))
     else:
         install.errors.append(f"`tornado --devices` failed: {devices.output.strip()[:500]}")
+    if not install.version:
+        install.errors.append("`tornado --version` printed no version. It printed: "
+                              + (_tail(strip_ansi(version.output)) or "nothing"))
     install.backends = sorted(set(install.backends) | {t.backend for t in install.targets})
     return install

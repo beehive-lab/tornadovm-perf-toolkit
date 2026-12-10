@@ -150,3 +150,23 @@ def test_the_two_matmul_examples_are_the_same():
     root = Path(__file__).parents[2]
     assert (root / "examples/matmul/MatMul.java").read_bytes() == \
         (root / "app/src/tornadovm_perf_toolkit/examples/MatMul.java").read_bytes()
+
+
+def test_settings_refuse_a_jdk_home_that_is_no_jdk(store, tmp_path):
+    from tornadovm_perf_toolkit.api import Api
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"sessions_dir": str(store.root)}))
+    api = Api(settings)
+    jdk = tmp_path / "25.0.2-tem"
+    (jdk / "bin").mkdir(parents=True)
+    (jdk / "bin" / "java").write_text("", encoding="utf-8")
+    r = api.save_settings({"java_home": str(tmp_path / "nowhere")})
+    assert "is not a JDK (it has no bin/java)" in r["error"] and api._settings.java_home == ""
+    assert "error" not in api.save_settings({"java_home": str(jdk / "Contents" / "Home")})
+    assert api._settings.java_home == str(jdk)  # saved as the JDK folder
+    assert "error" not in api.save_settings({"java_home": ""}) and api._settings.java_home == ""
+    assert "error" not in api.save_settings({"java_home": str(jdk)})
+    (jdk / "bin" / "java").unlink()  # the saved JDK goes away: other settings can still be saved
+    assert "error" not in api.save_settings({"java_home": str(jdk), "remote_hosts": ["me@gpu"]})
+    assert api._settings.remote_hosts == ["me@gpu"]
+    assert "is not a JDK" in api.save_settings({"java_home": str(tmp_path / "elsewhere")})["error"]  # a new one is checked
