@@ -80,7 +80,7 @@ final class AgentCli {
                 ObjectNode o = Json.object();
                 o.put("contract", Cli.CONTRACT_VERSION).put("error", e.getMessage()).put("error_code", e.code);
                 o.set("error_detail", e.toJson());
-                cli.out.println(Cli.pyJson(o, 2));
+                cli.out.println(PyJson.pyJson(o, 2));
             } else {
                 cli.err.println("error [" + e.code + "]: " + e.getMessage() + (e.hint.isEmpty() ? "" : "\n  " + e.hint));
             }
@@ -89,7 +89,7 @@ final class AgentCli {
             api.shutdown(15_000);
         }
         if (!Boolean.TRUE.equals(cli.a.get("full"))) result = AgentApi.trim(result, api.policy.maxOutputChars);
-        cli.emit(result, Cli.pyJson(result, 2));
+        cli.emit(result, PyJson.pyJson(result, 2));
         return 0;
     }
 }
