@@ -160,8 +160,8 @@ final class Menus {
                 // macOS: the pages go in "Go" (as in Finder)
                 Item.menu(isMac(os) ? "Go" : "View", views),
                 Item.menu("Help", List.of(
-                        Item.action("Tutorial and options", () -> a.page.openUrl(DOCS + "TUTORIAL.md")),
-                        Item.action("Getting started", () -> a.page.openUrl(DOCS + "GETTING_STARTED.md")),
+                        Item.action("User guide", () -> a.page.openUrl(DOCS + "USER_GUIDE.md")),
+                        Item.action("Getting started", () -> a.page.openUrl(DOCS + "USER_GUIDE.md#getting-started")),
                         Item.action("Command line – tornado-perf", () -> a.page.openUrl(DOCS + "CLI_CONTRACT.md")),
                         Item.SEPARATOR,
                         Item.action("Report an issue", () -> a.page.openUrl(ISSUES)),

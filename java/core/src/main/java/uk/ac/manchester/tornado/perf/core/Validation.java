@@ -74,7 +74,7 @@ public final class Validation {
                 check.put("tool", tool).put("target", target.label()).put("expected", support.status())
                         .put("verified_in_matrix", support.verified()).put("observed", "not-run").put("session", "").put("detail", "");
                 if (adapter.manualCapture()) {
-                    check.put("observed", "manual").put("detail", "Guided capture: validate by hand (docs/VALIDATION.md).");
+                    check.put("observed", "manual").put("detail", "Guided capture: validate by hand (docs/DEVELOPING.md).");
                     continue;
                 }
                 if (support.status().equals("unsupported") && !includeUnsupported) {

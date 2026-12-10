@@ -6,7 +6,8 @@ sweeps (`sweeps`), the session view's correlation (`correlation`), the command l
 and JSON (`app/.../cli`), and the parsers of vendor tools and apps (`vendor`, `apps`). The recorded
 sessions are named after what they show (`advisor/sessions/heavy`, `sweeps/sessions/crossover-128-…`).
 
-They were first written by the retired Python edition (before `868faff`); nothing regenerates them.
+They were first written by the retired Python edition (before `868faff`); since then the tests
+update them on request (below).
 
 ## When behaviour changes on purpose
 

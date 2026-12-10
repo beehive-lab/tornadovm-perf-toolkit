@@ -35,7 +35,7 @@ profilers, and brings the results together in one place.
   sweep any other parameter (work-group size, a JVM option, warm-up) to find the best value.
 - **Beyond the launcher:** attach to a running JVM (JFR, async-profiler), run JMH benchmarks, start with
   plain `java`, capture on a remote GPU server over SSH, and gate CI on performance regressions
-  ([docs/CI.md](docs/CI.md)).
+  ([user guide: in CI and on GPU servers](docs/USER_GUIDE.md#in-ci-and-on-gpu-servers)).
 - **Optimization advisor:** ranked findings (fallback to Java, transfers dominating, problem too small
   for the GPU, kernels recompiled in a loop, wrong default device, GC pressure, ...). Each finding
   includes its evidence, a concrete fix and a **Run next** goal, and can be handed to TornadoInsight's
@@ -43,7 +43,7 @@ profilers, and brings the results together in one place.
 
 ![Tour of the toolkit](docs/images/toolkit-tour.gif)
 
-*Tour with simulated devices. All pages and options are described in [docs/TUTORIAL.md](docs/TUTORIAL.md).*
+*Tour with simulated devices. All pages and options are described in the [user guide](docs/USER_GUIDE.md#reference-concepts-pages-and-options).*
 
 The app is a native window. It runs locally, opens no network port and starts no web server.
 TornadoInsight (the IDE plugin) remains a separate project and can hand results to the app
@@ -59,7 +59,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `packaging` | The app's icons |
 | `examples` | [MatMul](examples/matmul) to start with, and an [agent API loop](examples/agent) |
 | `tools` | Local CI (`tools/ci.py`) and the license check of the Python packages |
-| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [agent API](docs/AGENT_API.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md), [building the apps](docs/BUILDING.md) |
+| `docs` | [User guide](docs/USER_GUIDE.md) (getting started, pages and options, CI and GPU servers), [developing](docs/DEVELOPING.md) (build, test, package, validate on hardware), [agent API](docs/AGENT_API.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [history](docs/history/BUNDLE_PLAN.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history. Until December 2026 the
 toolkit also had a Python edition (`app`, `packages/tornado-perf-core`); it was retired after
@@ -84,7 +84,7 @@ java/package.sh installer   # your own .deb or .dmg (see java/README.md)
 
 TornadoPulse and TornadoViz on their own: `pip install ./packages/tornadovm-pulse ./packages/tornadoviz`.
 
-New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Home** page in the app (also File → Open recording… for files you already have).
+New here? Start with the [user guide](docs/USER_GUIDE.md#getting-started), or the **Home** page in the app (also File → Open recording… for files you already have).
 
 ## Command line
 
@@ -137,7 +137,7 @@ Pushing starts nothing.
 
 The compatibility matrix (`java/core/src/main/resources/tornado-perf/compat/matrix.toml`)
 is a first draft: rules marked `verified = false` still have to be confirmed on real hardware
-(Phase 0, see [docs/VALIDATION.md](docs/VALIDATION.md)).
+(Phase 0, see [validating on real hardware](docs/DEVELOPING.md#validating-on-real-hardware)).
 
 ## License
 
