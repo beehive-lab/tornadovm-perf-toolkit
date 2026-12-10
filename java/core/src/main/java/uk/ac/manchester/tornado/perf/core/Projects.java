@@ -24,7 +24,7 @@ import java.util.stream.Stream;
 /**
  * Projects: a saved application setup (how to launch it) plus its run history, created from what
  * Java developers have: a Maven or Gradle project, a runnable JAR, or a classes folder. Stored as
- * <projects>/<id>.json, the same files as the Python edition.
+ * <projects>/<id>.json.
  */
 public final class Projects {
     private final Path root;

@@ -19,7 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The menu bar: File, View (Go on macOS), Help, as the Python edition's menus.py. On macOS the menus
+ * The menu bar: File, View (Go on macOS), Help. On macOS the menus
  * are in the system menu bar, on Windows and Linux in the window. The actions reuse the bridge API
  * and steer the page through its own functions (go, toast, setTheme).
  */
@@ -157,11 +157,11 @@ final class Menus {
                         Item.action("Open sessions folder", a::openSessionsFolder),
                         Item.SEPARATOR,
                         Item.action("Quit", a::quit))),
-                // macOS: the pages go in "Go" (as in Finder), as in the Python edition
+                // macOS: the pages go in "Go" (as in Finder)
                 Item.menu(isMac(os) ? "Go" : "View", views),
                 Item.menu("Help", List.of(
-                        Item.action("Tutorial and options", () -> a.page.openUrl(DOCS + "TUTORIAL.md")),
-                        Item.action("Getting started", () -> a.page.openUrl(DOCS + "GETTING_STARTED.md")),
+                        Item.action("User guide", () -> a.page.openUrl(DOCS + "USER_GUIDE.md")),
+                        Item.action("Getting started", () -> a.page.openUrl(DOCS + "USER_GUIDE.md#getting-started")),
                         Item.action("Command line – tornado-perf", () -> a.page.openUrl(DOCS + "CLI_CONTRACT.md")),
                         Item.SEPARATOR,
                         Item.action("Report an issue", () -> a.page.openUrl(ISSUES)),

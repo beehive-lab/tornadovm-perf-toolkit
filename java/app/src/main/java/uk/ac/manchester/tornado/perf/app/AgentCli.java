@@ -18,7 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 
-/** {@code tornado-perf mcp} and {@code tornado-perf agent tools|call} (as cmd_mcp and cmd_agent of cli.py). */
+/** {@code tornado-perf mcp} and {@code tornado-perf agent tools|call}. */
 final class AgentCli {
     private AgentCli() {}
 

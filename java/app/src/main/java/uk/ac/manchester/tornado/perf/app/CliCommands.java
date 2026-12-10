@@ -647,7 +647,7 @@ final class CliCommands {
         return 0;
     }
 
-    /** The plan as the Python edition's Plan.to_dict (the app adds a readable size; the command line does not). */
+    /** The cleanup plan as the command line prints it (the app adds a readable size; the command line does not). */
     static ObjectNode plan(Cleanup.Plan todo) {
         ObjectNode o = todo.toJson();
         o.remove("size");

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** The bridge API answers like the Python edition's api.py (no window needed). */
+/** The bridge API, without a window. */
 class ApiTest {
     @TempDir
     Path tmp;

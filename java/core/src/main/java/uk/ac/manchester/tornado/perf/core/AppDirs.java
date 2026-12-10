@@ -4,8 +4,8 @@ package uk.ac.manchester.tornado.perf.core;
 import java.nio.file.Path;
 
 /**
- * Per-user folders, the same ones the Python app uses (platformdirs), so both editions share
- * settings and sessions: Linux ~/.local/share and ~/.config (XDG), macOS ~/Library/Application
+ * Per-user folders for settings and sessions (the platformdirs layout, so earlier installations' folders stay in
+ * use): Linux ~/.local/share and ~/.config (XDG), macOS ~/Library/Application
  * Support, Windows %LOCALAPPDATA%\tornadovm-perf-toolkit\tornadovm-perf-toolkit.
  */
 public final class AppDirs {

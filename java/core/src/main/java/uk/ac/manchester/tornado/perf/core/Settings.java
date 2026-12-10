@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** User settings, stored as JSON in the per-user config folder (same file as the Python app). */
+/** User settings, stored as JSON in the per-user config folder. */
 public final class Settings {
     public String tornadoSdk = "";
     public String javaHome = "";

@@ -1,7 +1,7 @@
-# Agent API (exploration)
+# Agent API
 
 How an AI agent can run the profiling itself and decide what to do next: which goal or tool to run,
-which device or input size to try, and what to change in the code. Status: implemented in both editions
+which device or input size to try, and what to change in the code. Status: implemented
 (`tornado-perf mcp`, `tornado-perf agent`); see §8.
 
 ## 1. What an agent can do today, and where it gets stuck
@@ -28,14 +28,14 @@ are:
 | What | `tornado-perf mcp`: the host (Claude Code, an IDE, other MCP clients) starts it and calls typed tools | `tornado-perf agent call TOOL '{json}'` (or `--json` extended) | `import tornado_perf_core.agent` / a Java class |
 | Discovery | Tools with JSON Schemas, server `instructions`, resources | `agent tools` prints the same definitions | Docstrings |
 | Long runs | One process lives across calls: start, poll, progress notifications, cancel | One process per call: it has to block until done | In-process |
-| Who can use it | Any MCP host, any language | Any agent with a shell | Python (or Java) code only |
+| Who can use it | Any MCP host, any language | Any agent with a shell | Java code only |
 | Cost | A small JSON-RPC loop (no network port, no new dependency) | Little; but still blocking | None, but no agent uses it directly |
 
 These are layers rather than rivals: C holds the logic, A and B are transports. MCP over stdio
 fits the owner's rules (no listening port: the host starts the process and talks on its
 stdin/stdout) and is the only one where a long profile does not block the agent.
 
-**Recommendation:** one agent layer in each edition's core (C), served mainly as an **MCP server
+**Recommendation:** one agent layer in the core (C), served mainly as an **MCP server
 over stdio** (A), with the same tools also available from the command line (B) for agents that only
 have a shell and for scripting. The `--json` contract stays as it is for TornadoInsight and CI; the
 agent layer is a separate, versioned surface (`"agent_api": 1`) built on the same core.
@@ -43,7 +43,7 @@ agent layer is a separate, versioned surface (`"agent_api": 1`) built on the sam
 ## 3. What the agent sees
 
 Tool definitions are data: [`agent/tools.json`](../java/core/src/main/resources/tornado-perf/agent/tools.json)
-(names, descriptions, JSON Schemas, MCP annotations), so both editions serve the same tools.
+(names, descriptions, JSON Schemas, MCP annotations), so the MCP server and `agent tools` serve the same definitions.
 
 | Tool | Input (main fields) | Output |
 |---|---|---|
@@ -207,8 +207,7 @@ flags file next to it):
   from the locks held at a run's start and end, and from `.measure-overlaps.jsonl` in the sessions
   folder, where each per-device measurement writes its start and end: a run that starts and ends
   inside another counts too. On the rog, CUDA on the RTX 5080 took 5.0-5.6 s per launch while HIP ran
-  on the Radeon 890M, against 2.7 s alone (+83%), and before the log only the HIP run knew. Both
-  editions use the same file names and log, so they exclude and see each other per device too.
+  on the Radeon 890M, against 2.7 s alone (+83%), and before the log only the HIP run knew.
 - **Adaptive repetitions.** `max_repeat` (CLI `--max-repeat N`): after `repeat` measured launches,
   the run keeps launching, up to `max_repeat`, until the mean wall time is known within 1% (standard
   error / mean); the pass records `adaptive` (`stopped`: `precise` or `limit`). The launch budget
@@ -235,22 +234,17 @@ flags file next to it):
     (`max_launches`, 60: (warm-up + repeat) × devices × values);
   - `dry_run` shows the program, the launches and the equivalent command without running anything.
 
-## 6. Both editions
+## 6. How it is built
 
-Both editions serve the same tools with the same arguments, results and error codes.
-
-| | Python edition | Java edition |
-|---|---|---|
-| Logic | `tornado_perf_core/agent/` (`api.py`, `policy.py`, `errors.py`, `stats.py`, `hints.py`, `build.py`, `remote.py`) over `Runner`, `advisor`, `comparison`, `sweeps`, `baselines` | `core/…/AgentApi.java`, `AgentPolicy`, `AgentError`, `AgentStats`, `AgentHints`, `AgentBuild`, `AgentRemote` over the existing `Runner`, `Advisor`, `Comparison`, `Sweeps`, `Baselines` |
-| Tools | `agent/tools.json` | the same file, packaged as a resource by `core/pom.xml` (like the TOML files: one source of truth) |
-| MCP | `agent/mcp.py`, standard library only | `McpServer.java`, JSON-RPC with Jackson (already a dependency); no MCP library |
-| CLI | `tornado-perf mcp`, `tornado-perf agent tools\|call` | the same commands (`AgentCli.java`), the same help texts and error documents (`tools/make_cli_parity.py`) |
-| Measurement lock | `measure_lock.py` (`fcntl.lockf`, `msvcrt` on Windows) | `MeasureLock.java` (`FileChannel.lock`): the same file and the same kind of lock, so the two editions wait for each other (`MeasureLockTest`) |
-| Sessions | same folders and format | same folders and format: an agent's sessions show in either app |
-| Tests | `tests/test_agent_api.py`, `tests/test_cli_errors.py` | `AgentApiTest`, `MeasureLockTest`, `CliTest` (parity); and `test_end_to_end_loop_over_stdio[java]` drives the Java server through the loop of `examples/agent/mcp_loop.py` when it is built |
-
-The `--json` contract (TornadoInsight, CI) keeps its documents: `mcp` and `agent` are new commands,
-errors gained `error_code`, and `agent call` errors add `error_detail`.
+| Part | Where |
+|---|---|
+| Logic | `core/…/AgentApi.java` (the tools), with `AgentResults`, `AgentGuard`, `AgentRemoteTools`, `AgentConfigs` and `AgentJson`; `AgentPolicy`, `AgentError`, `AgentStats`, `AgentHints`, `AgentBuild` and `AgentRemote`, over the existing `Runner`, `Advisor`, `Comparison`, `Sweeps` and `Baselines` |
+| Tools | `agent/tools.json`, packaged as a resource by `core/pom.xml` (like the TOML files: one source of truth) |
+| MCP | `McpServer.java`, JSON-RPC with Jackson (already a dependency); no MCP library |
+| CLI | `tornado-perf mcp`, `tornado-perf agent tools\|call` (`AgentCli.java`) |
+| Measurement lock | `MeasureLock.java` (`FileChannel.lock` on `.measure.lock` in the session folder), plus `.measure-overlaps.jsonl` for per-device overlaps (`MeasureLockTest`) |
+| Sessions | the usual session folders and format: an agent's sessions show in the app |
+| Tests | `AgentApiTest`, `MeasureLockTest`, `CliTest`; `examples/agent/mcp_loop.py` drives the server through a whole loop over stdio |
 
 ## 7. Using it
 
@@ -268,10 +262,10 @@ Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- torn
 
 ## 8. Status
 
-Both editions: implemented and tested. Python: `tests/test_agent_api.py` and `tests/test_cli_errors.py`
-on Python 3.10 and 3.13, including the official MCP Python client. Java: `AgentApiTest`,
-`MeasureLockTest` and the command-line parity test. The loop in `examples/agent/` runs against
-either edition's server. Not yet: Windows (not run; the lock uses `msvcrt` / `LockFileEx` there),
+Implemented and tested: `AgentApiTest`, `MeasureLockTest` and `CliTest`; the loop in
+`examples/agent/` runs against the server. (Until December 2026 a Python edition served the same
+tools; it was retired, and the results below name the edition they were measured with.) Not yet:
+Windows (not run; the lock uses `LockFileEx` there),
 and more sessions with a real agent host (one so far, below).
 
 On real hardware (December 2026), with the command line and the example in `examples/matmul`
@@ -294,7 +288,7 @@ the breakdown (kernel 91.5% of the run), rewrote the kernel with `KernelContext`
 memory, copied the inputs once and compiled before the timed loop: 3.75 s → 2.21 s (−41%, "a real
 change"). Asked to go on, it used Metal's simdgroup matrix operations: 1.30 s (kernel 3078 → 733 ms,
 about 0.56 → 2.3 TFLOP/s). It checked the results (checksums, and element by element against the
-previous kernel) and said what it could not check. Two gaps it showed, now closed in both editions:
+previous kernel) and said what it could not check. Two gaps it showed, now closed:
 the advisor had no finding for a run where the kernel itself takes the time (the agent got there on
 its own; now `kernel-bound`, with a code hint at the kernel), and the agent ran the `tornado`
 launcher by hand for the plain-Java check, which rejected `--sequential` (the `environment` tool now
@@ -318,7 +312,7 @@ outputs per thread; copying C back only when needed). Its correctness check was 
 one checksum element, not the whole matrix, which it said.
 
 A second CUDA session ran the kernels goal (Nsight Systems) and compared the tiled and the naive kernel.
-It showed four gaps, closed since in both editions: with Nsight Systems' kernel times the advisor said
+It showed four gaps, closed since: with Nsight Systems' kernel times the advisor said
 nothing about the kernel (now `kernel-bound`, noting that Nsight Systems records times, not causes);
 each profile waited minutes for `nsys stats` (the report is now converted once, not for every report);
 `diff` compared a run under Nsight with one without it without saying so (it now names different
@@ -334,13 +328,13 @@ Decided (December 2026), as recommended in the review of the open questions:
 
 | Question | Decision |
 |---|---|
-| CLI errors | `--json` errors are always the error document, with a stable `error_code` (additive to contract 1); an interrupted CLI stops its program and saves the session as `cancelled`. Both editions. |
+| CLI errors | `--json` errors are always the error document, with a stable `error_code` (additive to contract 1); an interrupted CLI stops its program and saves the session as `cancelled`. |
 | Traces, attach, remote | App recipes (`record_app`) and remote hosts from an allowlist; no arbitrary traces, no attach. |
 | Building | `build: true` builds registered Maven/Gradle projects with a derived command; `build-failed` with the compiler's messages. |
 | Default policy | The server's working folder is allowed; `--projects-only` for locked-down setups. |
 | MCP tasks | Later: the session/job model maps onto them when the main hosts support them. |
 | Noise | 3 launches by default; Welch's t-test on log wall times (p-value, 95% interval). |
-| Hardware sharing | A measurement lock in the session folder, taken by every process and both editions; machine load recorded. |
+| Hardware sharing | A measurement lock in the session folder, taken by every process; machine load recorded. |
 | Code changes | Structured hints (file, line, current, suggested) for the findings that map onto API calls; the agent makes the edit. |
 
 Decided next (December 2026), as conservative defaults that are easy to change:

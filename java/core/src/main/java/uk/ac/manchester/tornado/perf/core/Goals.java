@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Goals: what the user wants to find out; a goal decides what is recorded (as in the Python edition). */
+/** Goals: what the user wants to find out; a goal decides what is recorded. */
 public final class Goals {
     private Goals() {}
 

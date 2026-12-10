@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * Joins TornadoVM tasks (Pulse), bytecode tasks (Viz), device kernels (vendor tools) and Java host
- * methods (JFR, async-profiler) into one view per task, as correlation.py.
+ * methods (JFR, async-profiler) into one view per task.
  */
 public final class Correlation {
     public static final List<String> DEVICE_KERNEL_TOOLS = List.of("nsight-systems", "vtune", "rocprofv3");

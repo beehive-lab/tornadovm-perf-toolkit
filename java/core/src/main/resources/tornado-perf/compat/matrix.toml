@@ -14,7 +14,7 @@
 #   status        supported | partial | unsupported
 #   captures      what the tool records for this target (shown in the UI)
 #   reason        why it is partial/unsupported (shown in the UI)
-#   verified      false until confirmed on real hardware (Phase 0, see docs/VALIDATION.md)
+#   verified      false until confirmed on real hardware (Phase 0, see docs/DEVELOPING.md)
 
 # --- Built-in TornadoVM data sources -------------------------------------------------------
 [[rule]]
@@ -192,7 +192,7 @@ os = ["linux"]
 status = "supported"
 captures = "Kernel dispatch trace and per-kernel statistics of TornadoVM's HIP kernels (HIP is ROCm's own runtime)."
 # verified on the rog (Radeon 890M, gfx1150, TornadoVM 8.2.0 HIP, rocprofv3 1.0.0 from ROCm 7.1): kernel time
-# 116.0 ms over 20 calls, TornadoVM's profiler 116.9 ms (see docs/VALIDATION.md)
+# 116.0 ms over 20 calls, TornadoVM's profiler 116.9 ms (see docs/DEVELOPING.md)
 verified = true
 
 [[rule]]

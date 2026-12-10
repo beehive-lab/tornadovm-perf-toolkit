@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The state of NVIDIA GPUs around a measurement (a port of env/gpu_state.py): performance state, SM clock, power,
+ * The state of NVIDIA GPUs around a measurement: performance state, SM clock, power,
  * temperature and the throttle counters, from {@code nvidia-smi -q}. Laptop GPUs in particular run at a fraction of their
  * clock on battery, in a quiet power mode, or hot; kernel times then change by tens of percent with nothing changed in the
  * program. A session records the state just before and after its launches, and samples the GPU while they run

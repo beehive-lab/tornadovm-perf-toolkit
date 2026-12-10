@@ -29,8 +29,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
 /**
- * The desktop window: a JavaFX WebView showing the toolkit's UI (the same HTML/CSS/JS as the
- * Python edition) from local files, talking to Java through {@link Bridge}. No server, no network.
+ * The desktop window: a JavaFX WebView showing the toolkit's UI (HTML/CSS/JS in the resources tornado-perf/web)
+ * from local files, talking to Java through {@link Bridge}. No server, no network.
  *
  * Options: --settings FILE, --self-test (load the page, call the bridge, print the result, exit),
  * --screenshot FILE [--view VIEW | --eval JS] [--theme light|dark] (save a picture of the window and exit).

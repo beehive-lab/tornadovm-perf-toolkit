@@ -12,7 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Device parsing and the compatibility matrix give the same answers as the Python edition. */
+/** Device parsing and the compatibility matrix give the expected answers (src/test/resources/parity). */
 class CoreParityTest {
     static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
 

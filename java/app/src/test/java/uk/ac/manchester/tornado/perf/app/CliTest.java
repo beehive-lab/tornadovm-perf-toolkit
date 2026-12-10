@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** The tornado-perf command line answers as the Python edition's cli.py (tools/make_cli_parity.py). */
+/** The tornado-perf command line: help, usage errors, --json documents and exit codes, against the expected results. */
 class CliTest {
     static final Path ROOT = Path.of(System.getProperty("user.dir")).resolve("../..").normalize();
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/cli");
@@ -176,7 +176,7 @@ class CliTest {
         assertTrue(diff.stdout.contains(" → "), diff.stdout);
         assertEquals(2, cli(settings, root, "diff", first, second, "--fail-above", "-1").code);
 
-        // a run without a project: named after the application and the device (as in Python)
+        // a run without a project: named after the application and the device
         assertEquals(first + " is now the baseline for cli · PTX 2:0 · NVIDIA GeForce RTX 3070 on PTX 2:0 · NVIDIA GeForce RTX 3070\n",
                 cli(settings, root, "baseline", "set", first).stdout);
         assertEquals(first, cli(settings, root, "--json", "baseline", "show", second).json().get("baseline").asText());

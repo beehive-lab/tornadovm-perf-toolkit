@@ -22,8 +22,8 @@ import java.util.stream.Stream;
 
 /**
  * The optimization advisor: the measurements of a session as ranked, explained findings, each with
- * its evidence, the share of time at stake, a fix and a Java snippet (a port of advisor.py; the
- * same rules, thresholds and texts, so TornadoInsight gets the same JSON from either edition).
+ * its evidence, the share of time at stake, a fix and a Java snippet (the JSON TornadoInsight reads; see
+ * docs/CLI_CONTRACT.md).
  */
 public final class Advisor {
     private Advisor() {}

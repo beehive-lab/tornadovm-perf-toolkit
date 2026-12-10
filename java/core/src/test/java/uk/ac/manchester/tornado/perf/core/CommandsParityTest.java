@@ -9,7 +9,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** "Copy as command" builds the same tornado-perf command lines as the Python edition (commands.json). */
+/** "Copy as command" builds the expected tornado-perf command lines (commands.json). */
 class CommandsParityTest {
     @Test
     void sameCommandsAsPython() throws Exception {
