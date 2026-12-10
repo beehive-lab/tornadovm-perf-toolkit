@@ -14,7 +14,7 @@ retired after `868faff`, and this is now the only one.
 - **The data.** The compatibility matrix, install help, app recipes and the agent's `tools.json` are
   resources in `core/src/main/resources/tornado-perf`.
 - **The numbers.** Tests compare the results with frozen expected results on the same inputs
-  (written by the retired Python edition; `core/src/test/resources/parity/README.md`): TornadoPulse
+  (`core/src/test/resources/parity/README.md`; `docs/DEVELOPING.md#expected-results-of-the-tests`): TornadoPulse
   statistics and analyses on two profiler logs, device parsing on four `tornado --devices` outputs, the
   compatibility-matrix answers, advisor findings on recorded sessions, the Compare table and hints,
   before/after, "Copy as command" (POSIX and Windows quoting), TornadoViz (metrics, tables and every
