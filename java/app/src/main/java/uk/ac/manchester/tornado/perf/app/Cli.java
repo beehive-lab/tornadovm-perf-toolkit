@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package uk.ac.manchester.tornado.perf.app;
 
+import uk.ac.manchester.tornado.perf.core.PyJson;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -54,7 +56,7 @@ import uk.ac.manchester.tornado.perf.app.ArgParse.Pos;
 import uk.ac.manchester.tornado.perf.app.ArgParse.Parser;
 import uk.ac.manchester.tornado.perf.app.ArgParse.UsageError;
 
-import static uk.ac.manchester.tornado.perf.app.PyJson.pyJson;
+import static uk.ac.manchester.tornado.perf.core.PyJson.pyJson;
 
 /**
  * {@code tornado-perf}: command-line access to discovery, projects, runs, comparison, advice and validation. Its texts,
