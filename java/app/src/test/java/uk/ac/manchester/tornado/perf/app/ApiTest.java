@@ -173,12 +173,19 @@ class ApiTest {
     }
 
     @Test
-    void everyPythonBridgeMethodIsPorted() throws Exception {
-        Path py = Path.of(System.getProperty("user.dir")).resolve("../../app/src/tornadovm_perf_toolkit/api.py").normalize();
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^    def ([a-z]\\w*)\\(self").matcher(Files.readString(py).substring(Files.readString(py).indexOf("\nclass Api")));
-        List<String> missing = new ArrayList<>();
+    void everyBridgeMethodThePageCallsExists() throws Exception {
+        // the page reaches Java only through call("name", ...): every name it passes, in either branch of a condition
+        String js = Files.readString(Path.of(System.getProperty("user.dir")).resolve("src/main/resources/tornado-perf/web/app.js"));
+        java.util.regex.Matcher call = java.util.regex.Pattern.compile("\\bcall\\(([^,)]*)").matcher(js);
+        java.util.TreeSet<String> used = new java.util.TreeSet<>();
+        while (call.find()) {
+            java.util.regex.Matcher name = java.util.regex.Pattern.compile("[\"']([a-z][a-z0-9_]*)[\"']").matcher(call.group(1));
+            while (name.find()) used.add(name.group(1));
+        }
+        assertTrue(used.size() > 40 && used.contains("set_baseline") && used.contains("clear_baseline"), used.toString());
         Api api = api();
-        while (m.find()) if (!api.ported().contains(m.group(1))) missing.add(m.group(1));
+        List<String> missing = new ArrayList<>();
+        for (String m : used) if (!api.ported().contains(m)) missing.add(m);
         assertEquals(List.of(), missing);
         assertEquals("Unknown bridge method 'nope'.", api.invoke("nope", Json.array()).get("error").asText());
     }
@@ -196,7 +203,7 @@ class ApiTest {
     void traceAProgramThroughTheBridge() throws Exception {
         String python = Command.which("python3").or(() -> Command.which("python")).map(Path::toString).orElse(null);
         assumeTrue(python != null, "the stand-in application needs Python");
-        Path app = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data/fake_app.py").normalize();
+        Path app = Path.of(System.getProperty("user.dir")).resolve("../testdata/fake_app.py").normalize();
         Api api = api();
         String command = Command.IS_WINDOWS ? "\"" + python + "\" \"" + app + "\" program 3"
                 : uk.ac.manchester.tornado.perf.core.Shell.join(List.of(python, app.toString(), "program", "3"));

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** Device parsing and the compatibility matrix give the same answers as the Python edition. */
 class CoreParityTest {
-    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
 
     static JsonNode expected(String name) throws Exception {
         try (InputStream in = CoreParityTest.class.getResourceAsStream("/parity/" + name)) {

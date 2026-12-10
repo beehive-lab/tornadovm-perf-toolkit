@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Runs against the stand-in TornadoVM launcher of the Python tests (tests/data/fake_tornado.py). */
 class RunnerTest {
-    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
 
     @TempDir
     Path tmp;

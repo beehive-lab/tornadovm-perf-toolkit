@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Java advisor gives the same findings as the Python one: sessions recorded by the Python
- * edition and its findings (java/tools/make_advisor_parity.py) are compared field by field.
+ * The advisor's findings on recorded sessions, compared field by field with frozen expected results (written by the
+ * retired Python edition; see src/test/resources/parity/README.md).
  */
 class AdvisorParityTest {
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/advisor");
