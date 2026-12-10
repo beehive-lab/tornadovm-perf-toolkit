@@ -39,12 +39,12 @@ class CliTest {
 
     @BeforeEach
     void columns() {
-        Cli.Parser.columns = 80;
+        ArgParse.Parser.columns = 80;
     }
 
     @AfterEach
     void reset() {
-        Cli.Parser.columns = 0;
+        ArgParse.Parser.columns = 0;
     }
 
     Out cli(Path settings, Path sdk, String... args) {
@@ -88,8 +88,8 @@ class CliTest {
     @Test
     void jsonAsPythonWritesIt() throws Exception {
         JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
-        assertEquals(expected.get("sample_dumps").asText(), Cli.pyJson(expected.get("sample"), 2));
-        assertEquals(expected.get("sample_compact").asText(), Cli.pyJson(expected.get("sample"), -1));
+        assertEquals(expected.get("sample_dumps").asText(), PyJson.pyJson(expected.get("sample"), 2));
+        assertEquals(expected.get("sample_compact").asText(), PyJson.pyJson(expected.get("sample"), -1));
     }
 
     @Test
@@ -105,12 +105,12 @@ class CliTest {
         assertTrue(Cli.isCommandLine(new String[]{"-h"}));
         assertEquals(0.5, Cli.days("12h"));
         assertEquals(14.0, Cli.days(" 2w "));
-        assertEquals("1,234", Cli.g4(Json.parse("1234.5")));  // round half to even, as Python
-        assertEquals("1,236", Cli.g4(Json.parse("1235.5")));
-        assertEquals("1.235e+05", Cli.g4(Json.parse("123456")));
-        assertEquals("-", Cli.g4(null));
-        assertEquals("+5.0%", Cli.signedPct1(0.05));
-        assertEquals("-12.3%", Cli.signedPct1(-0.123));
+        assertEquals("1,234", CliCommands.g4(Json.parse("1234.5")));  // round half to even, as Python
+        assertEquals("1,236", CliCommands.g4(Json.parse("1235.5")));
+        assertEquals("1.235e+05", CliCommands.g4(Json.parse("123456")));
+        assertEquals("-", CliCommands.g4(null));
+        assertEquals("+5.0%", CliCommands.signedPct1(0.05));
+        assertEquals("-12.3%", CliCommands.signedPct1(-0.123));
     }
 
     /** Runs with the TornadoVM stand-in: run, before/after, baseline, gate (exit 2 on regression), report, delete. */
