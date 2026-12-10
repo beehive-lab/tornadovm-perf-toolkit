@@ -12,7 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * A profile on a remote GPU server for the agent API (a port of agent/remote.py): {@code tornado-perf --json ...}
+ * A profile on a remote GPU server for the agent API: {@code tornado-perf --json ...}
  * over the user's own ssh (only hosts the policy allows), in the background, then the session is copied here. The
  * remote tornado-perf takes the remote machine's measurement lock and its own time limits. Cancelling stops the local
  * ssh; the remote program then ends within its time limit.

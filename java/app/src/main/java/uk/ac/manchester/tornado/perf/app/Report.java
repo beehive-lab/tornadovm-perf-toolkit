@@ -24,7 +24,7 @@ import uk.ac.manchester.tornado.perf.core.SessionStore;
 import uk.ac.manchester.tornado.perf.core.Sweeps;
 import uk.ac.manchester.tornado.perf.pulse.Charts;
 
-/** Self-contained HTML report of a session (Plotly.js inlined; opens offline, e.g. as a CI artifact). Port of report.py. */
+/** Self-contained HTML report of a session (Plotly.js inlined; opens offline, e.g. as a CI artifact). */
 public final class Report {
     static final String[] PALETTE = {"#7A5CC0", "#1F9E8F", "#B87A0A", "#D0506A", "#3B7DD8", "#5E9C2E"};
     static final String CSS = """

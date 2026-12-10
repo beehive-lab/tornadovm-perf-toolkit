@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** One measurement at a time, across threads, processes and both editions. */
+/** One measurement at a time, across threads and processes. */
 class MeasureLockTest {
 
     @TempDir
@@ -45,7 +45,7 @@ class MeasureLockTest {
         assertFalse(Files.exists(tmp.resolve(MeasureLock.INFO_FILE)));
     }
 
-    /** The Python edition uses the same machine-wide lock as this JVM. */
+    /** Another process uses the same machine-wide lock as this JVM. */
     static void machineLockFor(ProcessBuilder pb) {
         Path machine = MeasureLock.machineLockPath();
         pb.environment().put("TORNADO_PERF_MACHINE_LOCK", machine == null ? "" : machine.toString());

@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
-/** The UI files (shared with the Python edition) and Plotly.js, copied to a local folder and loaded from file://. */
+/** The UI files and Plotly.js, copied to a local folder and loaded from file://. */
 final class WebAssets {
     static final String VERSION = "0.1.0";
     static final List<String> FILES = List.of("index.html", "app.js", "style.css", "logo.png", "icon.png");

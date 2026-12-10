@@ -9,7 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The page's link to Java. app.js talks to window.pywebview.api (the Python edition's bridge);
+ * The page's link to Java. app.js talks to window.pywebview.api (the name the page was written with);
  * the shim below gives it the same surface: every call returns a Promise, the Java side runs on
  * a worker thread (never blocking the UI) and resolves it with the JSON result.
  */

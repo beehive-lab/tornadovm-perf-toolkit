@@ -56,7 +56,7 @@ class ProjectsTest {
         Projects store = new Projects(tmp.resolve("projects"));
         Path folder = Files.createDirectories(tmp.resolve("examples/matmul/classes")).getParent();
         Files.writeString(folder.resolve("MatMul.java"), "public class MatMul {}");
-        // written by the Python edition before the example ran the .java file
+        // written by earlier versions, before the example ran the .java file
         Files.writeString(tmp.resolve("projects/matmul-example-abc123.json"), "{\"id\": \"matmul-example-abc123\", \"name\": \"MatMul example\", "
                 + "\"source\": \"manual\", \"folder\": " + Json.compact(folder.toString()) + ", \"created\": \"2026-12-01T10:00:00+00:00\", "
                 + "\"config\": {\"mode\": \"classpath\", \"classpath\": " + Json.compact(folder.resolve("classes").toString())

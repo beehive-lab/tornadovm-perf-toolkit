@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 
 /**
  * Phase 0 validation kit: run every (tool, target) combination the matrix allows on this machine with a small
- * TornadoVM application and record what actually works. Port of validation.py.
+ * TornadoVM application and record what actually works.
  */
 public final class Validation {
     static final Set<String> DEVICE_LEVEL = Set.of("nsight-systems", "vtune", "rocprofv3");
@@ -74,7 +74,7 @@ public final class Validation {
                 check.put("tool", tool).put("target", target.label()).put("expected", support.status())
                         .put("verified_in_matrix", support.verified()).put("observed", "not-run").put("session", "").put("detail", "");
                 if (adapter.manualCapture()) {
-                    check.put("observed", "manual").put("detail", "Guided capture: validate by hand (docs/VALIDATION.md).");
+                    check.put("observed", "manual").put("detail", "Guided capture: validate by hand (docs/DEVELOPING.md).");
                     continue;
                 }
                 if (support.status().equals("unsupported") && !includeUnsupported) {

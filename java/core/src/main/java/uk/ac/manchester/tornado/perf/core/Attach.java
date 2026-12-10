@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Attach to a JVM that is already running (servers, long jobs, LLM inference); a port of attach.py.
+ * Attach to a JVM that is already running (servers, long jobs, LLM inference).
  *
  * <p>JFR is started with {@code jcmd <pid> JFR.start}, records for a fixed duration, and is
  * summarized like a normal run. TornadoVM's own profiler cannot be switched on in a running JVM,
@@ -59,7 +59,7 @@ public final class Attach {
     }
 
     public static List<Jvm> listJvms(Environment env) {
-        // not the toolkit itself: the Java edition is a JVM too (the Python edition never shows up here)
+        // not the toolkit itself: it is a JVM too
         long self = ProcessHandle.current().pid();
         return parseJcmdList(Command.run(List.of(jcmd(env, "attach"), "-l"), Duration.ofSeconds(30), null, null).stdout()).stream()
                 .filter(j -> j.pid() != self).toList();

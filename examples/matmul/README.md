@@ -1,6 +1,6 @@
 # MatMul: getting-started example
 
-A small TornadoVM program used by the [getting-started guide](../../docs/GETTING_STARTED.md).
+A small TornadoVM program used by the [getting-started guide](../../docs/USER_GUIDE.md#getting-started).
 
 - `MatMul <size> <iterations>` multiplies two `size × size` matrices `iterations` times.
 - `--sequential` runs plain Java (the baseline).

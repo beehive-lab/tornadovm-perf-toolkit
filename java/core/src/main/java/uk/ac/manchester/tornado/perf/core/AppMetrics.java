@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 import uk.ac.manchester.tornado.perf.pulse.ProfileData;
 
 /**
- * What happens inside an app run: its own metrics and its TornadoVM executions as steps. Port of appmetrics.py.
+ * What happens inside an app run: its own metrics and its TornadoVM executions as steps.
  *
  * <p>TornadoVM's profiler writes one entry per task-graph execution, in order. A step is one pass over the app's task
  * graphs: it ends when a graph runs a second time, or where the recipe says a pass starts (for an LLM, one token).

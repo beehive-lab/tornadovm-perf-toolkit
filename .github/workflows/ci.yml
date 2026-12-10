@@ -5,7 +5,7 @@ name: CI
 # (remove and add it again to run once more). Pushing alone starts nothing.
 #
 # The main job runs on our own Linux x86 machine (self-hosted runner "thunder"), which costs no
-# Actions minutes: it runs tools/ci.py, the same local CI anyone can run by hand (see docs/CI.md).
+# Actions minutes: it runs tools/ci.py, the same local CI anyone can run by hand (see docs/DEVELOPING.md).
 # The jobs on GitHub's machines (macOS, Windows; the Python packages on several Pythons) are billed, so they run only
 # with "hosted" ticked on "Run workflow", or with the label "ci-hosted".
 on:

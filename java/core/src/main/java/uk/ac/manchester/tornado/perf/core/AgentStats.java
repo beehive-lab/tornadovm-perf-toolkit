@@ -7,8 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Is a before/after change real or noise? Welch's t-test on the logarithms of the measured wall times (a port of
- * agent/stats.py): it compares the ratio after/before, does not assume equal variances, and works with the few
+ * Is a before/after change real or noise? Welch's t-test on the logarithms of the measured wall times: it
+ * compares the ratio after/before, does not assume equal variances, and works with the few
  * repetitions a profile has.
  */
 public final class AgentStats {

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** TornadoPulse's figures as Plotly JSON (data + layout), the same charts as the Python edition. */
+/** TornadoPulse's figures as Plotly JSON (data + layout). */
 public final class Charts {
     private Charts() {}
 
@@ -296,7 +296,7 @@ public final class Charts {
         return fig;
     }
 
-    /** Flame graph (icicle) from async-profiler collapsed stacks, limited to the heaviest frames (api.py _icicle). */
+    /** Flame graph (icicle) from async-profiler collapsed stacks, limited to the heaviest frames. */
     public static ObjectNode icicle(String collapsed, int maxNodes) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String line : collapsed.split("\\r?\\n|\\r")) {

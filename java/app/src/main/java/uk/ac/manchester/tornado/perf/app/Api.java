@@ -43,9 +43,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * The bridge API: the same method names, arguments and JSON results as the Python edition's
- * api.py, so app.js works with either. Methods not ported yet answer with an error the page
- * shows as a message.
+ * The bridge API: the methods app.js calls, with their JSON results. An unknown method answers with an error the
+ * page shows as a message.
  */
 public final class Api {
     /** Native dialogs and opening files; JavaFX in the app, stand-ins in tests. */
@@ -91,7 +90,7 @@ public final class Api {
 
     public Set<String> ported() { return methods.keySet(); }
 
-    /** Run a bridge method; errors become {"error": message}, as in the Python edition. */
+    /** Run a bridge method; errors become {"error": message}. */
     public JsonNode invoke(String name, JsonNode args) {
         Method m = methods.get(name);
         if (m == null) return error("Unknown bridge method '" + name + "'.");
@@ -278,7 +277,7 @@ public final class Api {
         });
 
         // -- not ported yet, but the pages that list them must open ----------------------------------
-        // -- My apps (apps.py, appmetrics.py) --------------------------------------------------------
+        // -- My apps ------------------------------------------------------------------------------------
         methods.put("list_apps", a -> {
             JsonNode saved = appValues();
             List<Session> sessions = store.list().stream().filter(s -> s.project().startsWith("app:") && s.parent().isEmpty()).toList();
@@ -458,7 +457,7 @@ public final class Api {
             return ok();
         });
 
-        // GPU servers (remote.py): ssh with the user's own configuration and keys
+        // GPU servers: ssh with the user's own configuration and keys
         methods.put("start_remote", a -> {
             String host = arg(a, 0, "");
             if (!settings.remoteHosts.contains(host)) throw new IllegalArgumentException(host + " is not one of the GPU servers in Settings.");
@@ -501,7 +500,7 @@ public final class Api {
             return Json.object().put("session", s.id());
         });
 
-        // sweeps (sweeps.py)
+        // sweeps
         methods.put("start_sweep", a -> {
             Environment e = environment(false);
             List<Target> targets = new ArrayList<>();
@@ -541,7 +540,7 @@ public final class Api {
             result.set("session", parent.json());
             return result;
         });
-        // traces, collect, attach (trace.py, attach.py)
+        // traces, collect, attach
         methods.put("start_trace", a -> {
             Session s = Trace.start(runner, environment(false), Trace.Config.fromJson(a.get(0)), false);
             ObjectNode o = Json.object();
@@ -825,7 +824,7 @@ public final class Api {
         Files.writeString(appValuesFile(), Json.pretty(data));
     }
 
-    /** Device time per step (token), stacked by component, with the phases marked. As app_view in api.py. */
+    /** Device time per step (token), stacked by component, with the phases marked. */
     static ObjectNode stepsFigure(String unit, JsonNode steps, String theme) {
         ObjectNode fig = Json.object();
         ArrayNode data = fig.putArray("data");

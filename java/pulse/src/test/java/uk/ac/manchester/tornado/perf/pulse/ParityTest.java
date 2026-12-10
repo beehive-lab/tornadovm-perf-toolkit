@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Java TornadoPulse gives the same numbers as the Python one on the same profiler logs
- * (expected-*.json were written by the Python edition).
+ * The Java TornadoPulse gives the same numbers as the TornadoPulse Python package on the same profiler logs
+ * (expected-*.json were written by it).
  */
 class ParityTest {
     static final Path ROOT = Path.of(System.getProperty("user.dir")).resolve("../..").normalize();

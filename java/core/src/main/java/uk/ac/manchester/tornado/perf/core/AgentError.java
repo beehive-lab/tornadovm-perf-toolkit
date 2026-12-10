@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Errors in words an agent can act on (a port of agent/errors.py): a stable code, what went wrong, what to do
+ * Errors in words an agent can act on: a stable code, what went wrong, what to do
  * instead, the valid values when a value was wrong, and, where there is one, the call that fixes it.
  */
 public final class AgentError extends RuntimeException {

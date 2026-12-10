@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Structured code hints for findings that map onto TornadoVM API calls (a port of agent/hints.py): where in the
+ * Structured code hints for findings that map onto TornadoVM API calls: where in the
  * program's Java sources the change goes (file, line, the line as it is) and what to write instead.
  */
 public final class AgentHints {

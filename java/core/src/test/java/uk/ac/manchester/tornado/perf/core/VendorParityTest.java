@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Vendor profilers, async-profiler and JMH as in the Python edition (tools/make_vendor_parity.py). */
+/** Vendor profilers, async-profiler and JMH results on recorded outputs, against the expected results. */
 class VendorParityTest {
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/vendor");
 
