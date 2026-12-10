@@ -1,0 +1,64 @@
+{
+  "id": "crossover-256-f027",
+  "name": "crossover 256",
+  "kind": "run",
+  "created": "2026-12-03T16:10:46.843204+00:00",
+  "status": "completed",
+  "target": {
+    "backend": "opencl",
+    "vendor": "intel",
+    "device_type": "cpu",
+    "name": "Intel Core i9",
+    "device_id": "1:0",
+    "runtime": "",
+    "is_default": false,
+    "key": "opencl:1:0",
+    "label": "OPENCL 1:0 \u00b7 Intel Core i9"
+  },
+  "tools": [],
+  "config": {
+    "name": "crossover",
+    "mode": "classpath",
+    "java_file": "",
+    "launcher": "tornado",
+    "classpath": "",
+    "main_class": "",
+    "jar": "",
+    "module": "",
+    "command": "",
+    "app_args": [],
+    "args_style": "params",
+    "jvm_options": [],
+    "device_tasks": [],
+    "baseline_args": [],
+    "working_dir": "",
+    "env": {},
+    "timeout_s": 3600.0,
+    "combine_passes": false,
+    "tool_options": {},
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "project": "",
+    "sweep_value": "256",
+    "jmh_args": []
+  },
+  "environment": {},
+  "passes": [
+    {
+      "index": 1,
+      "exit_code": 0,
+      "wall_time_s": 0.35,
+      "wall_times": [
+        0.35
+      ],
+      "dir": "pass-1"
+    }
+  ],
+  "artifacts": [],
+  "summaries": {},
+  "children": [],
+  "parent": "crossover-a127",
+  "message": "",
+  "project": "",
+  "origin": ""
+}

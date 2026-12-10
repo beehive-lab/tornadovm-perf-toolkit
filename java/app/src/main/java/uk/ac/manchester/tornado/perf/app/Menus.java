@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package uk.ac.manchester.tornado.perf.app;
 
+import uk.ac.manchester.tornado.perf.core.PyJson;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import javafx.scene.control.Menu;

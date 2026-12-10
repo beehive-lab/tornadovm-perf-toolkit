@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Sweeps give the Python edition's results on sessions it wrote (tools/make_sweep_parity.py). */
+/** Sweeps on recorded sessions, compared with the expected results (-Dtornado.perf.updateFixtures=true rewrites them). */
 class SweepsParityTest {
     static final Path FIXTURES = Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/sweeps");
 
@@ -29,20 +29,27 @@ class SweepsParityTest {
     }
 
     @Test
-    void sweepResultsAsInPython() throws Exception {
-        JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
-        SessionStore store = new SessionStore(FIXTURES.resolve("sessions"));
-        Iterator<Map.Entry<String, JsonNode>> it = expected.get("results").fields();
-        int n = 0;
-        while (it.hasNext()) {
-            Map.Entry<String, JsonNode> e = it.next();
-            Session parent = store.get(e.getKey());
-            List<Session> children = new ArrayList<>();
-            for (String c : parent.children()) children.add(store.get(c));
-            assertEquals(norm(e.getValue()), norm(Sweeps.result(parent, children)), e.getKey());
-            n++;
+    void sweepResultsAsExpected() throws Exception {
+        SessionStore store = new SessionStore(Golden.copyTree(FIXTURES.resolve("sessions"), tmp.resolve("sessions")));
+        try (Golden g = new Golden(FIXTURES.resolve("expected.json"))) {
+            Iterator<Map.Entry<String, JsonNode>> it = g.want("/results").fields();
+            int n = 0;
+            while (it.hasNext()) {
+                Map.Entry<String, JsonNode> e = it.next();
+                Session parent = store.get(e.getKey());
+                List<Session> children = new ArrayList<>();
+                for (String c : parent.children()) children.add(store.get(c));
+                g.check("/results/" + Golden.key(e.getKey()), Sweeps.result(parent, children), (w, x) -> {
+                    try {
+                        assertEquals(norm(w), norm(x), e.getKey());
+                    } catch (Exception ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+                n++;
+            }
+            assertEquals(5, n);
         }
-        assertEquals(5, n);
     }
 
     @Test

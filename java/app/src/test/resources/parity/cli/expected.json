@@ -764,7 +764,7 @@
   }
  ],
  "sample": {
-  "text": "a \"quoted\" \\ path\twith\ncontrol \u0001 chars, ünïcödé · → ✔ and 𝄞",
+  "text": "a \"quoted\" \\ path\twith\ncontrol \u0001 chars, \u00fcn\u00efc\u00f6d\u00e9 \u00b7 \u2192 \u2714 and \ud834\udd1e",
   "ints": [
    0,
    -1,

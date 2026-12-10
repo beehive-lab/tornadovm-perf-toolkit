@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package uk.ac.manchester.tornado.perf.app;
 
+import uk.ac.manchester.tornado.perf.core.PyJson;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import uk.ac.manchester.tornado.perf.core.Command;
+import uk.ac.manchester.tornado.perf.core.Golden;
 import uk.ac.manchester.tornado.perf.core.Json;
 
 import java.io.ByteArrayOutputStream;
@@ -62,22 +65,31 @@ class CliTest {
     }
 
     @Test
-    void helpUsageErrorsAndGoalsAsInPython() throws Exception {
-        JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
+    void helpUsageErrorsAndGoalsAsExpected() throws Exception {
         Path settings = settings(tmp.resolve("sessions"));
         int n = 0;
-        for (JsonNode c : expected.get("cases")) {
-            List<String> args = Json.strings(c.get("args"));
-            Out out = args.equals(List.of("--settings")) ? cliRaw("--settings") : cli(settings, tmp.resolve("no-sdk"), args.toArray(String[]::new));
-            String where = String.join(" ", args);
-            String t = tmp.toString();
-            assertEquals(c.get("stdout").asText(), out.stdout.replace(t.replace("\\", "\\\\"), "{TMP}").replace(t, "{TMP}").replace("\\\\", "/").replace('\\', '/'), where + " (stdout)");
-            assertEquals(c.get("stderr").asText(), out.stderr.replace(t.replace("\\", "\\\\"), "{TMP}").replace(t, "{TMP}").replace("\\\\", "/").replace('\\', '/'), where + " (stderr)");
-            assertEquals(c.get("code").asInt(), out.code, where + " (exit code)");
-            n++;
+        try (Golden g = new Golden(FIXTURES.resolve("expected.json"))) {
+            for (JsonNode c : g.want("/cases")) {
+                List<String> args = Json.strings(c.get("args"));
+                Out out = args.equals(List.of("--settings")) ? cliRaw("--settings") : cli(settings, tmp.resolve("no-sdk"), args.toArray(String[]::new));
+                String where = String.join(" ", args);
+                String t = tmp.toString();
+                String at = "/cases/" + n;
+                g.check(at + "/stdout", portable(out.stdout, t), (w, x) -> assertEquals(w.asText(), x.asText(), where + " (stdout)"));
+                g.check(at + "/stderr", portable(out.stderr, t), (w, x) -> assertEquals(w.asText(), x.asText(), where + " (stderr)"));
+                g.check(at + "/code", Json.MAPPER.getNodeFactory().numberNode(out.code), (w, x) -> assertEquals(w.asInt(), x.asInt(), where + " (exit code)"));
+                n++;
+            }
         }
         assertTrue(n > 60);
     }
+
+    /** Output with the temporary folder as {TMP} and forward slashes, the same on every OS. */
+    static String portable(String text, String tmp) {
+        return text.replace(tmp.replace("\\", "\\\\"), "{TMP}").replace(tmp, "{TMP}").replace("\\\\", "/").replace('\\', '/');
+    }
+
+
 
     Out cliRaw(String... args) {
         ByteArrayOutputStream o = new ByteArrayOutputStream(), e = new ByteArrayOutputStream();
