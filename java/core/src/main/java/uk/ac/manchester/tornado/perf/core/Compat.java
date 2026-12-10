@@ -45,8 +45,17 @@ public final class Compat {
             List<JsonNode> out = new ArrayList<>();
             int i = 0;
             for (JsonNode r : resource("matrix.toml").path("rule")) {
-                if (!STATUSES.contains(Json.text(r, "status")) || !r.has("tool")) {
+                if (!STATUSES.contains(Json.text(r, "status")) || !Tools.names().containsKey(Json.text(r, "tool"))) {
                     throw new IllegalStateException("matrix rule " + i + " is invalid: " + r);
+                }
+                for (Map.Entry<String, Set<String>> f : Backends.FILTER_VALUES.entrySet()) {
+                    JsonNode v = r.get(f.getKey());
+                    if (v == null || "*".equals(v.asText(null))) continue;
+                    for (String s : Json.strings(v)) {
+                        if (!s.equals("*") && !f.getValue().contains(s)) {
+                            throw new IllegalStateException("matrix rule " + i + ": unknown " + f.getKey() + " value '" + s + "'");
+                        }
+                    }
                 }
                 out.add(r);
                 i++;
