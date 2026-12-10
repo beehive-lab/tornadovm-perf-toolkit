@@ -2,7 +2,7 @@
 
 ![Tour of the toolkit](images/toolkit-tour.gif)
 
-*The tour uses simulated devices; rebuild it with `python tools/make_tour.py`.*
+*The tour uses simulated devices.*
 
 This page explains how to use the toolkit and lists every option. For a first walk-through, see
 [GETTING_STARTED.md](GETTING_STARTED.md).
@@ -140,7 +140,7 @@ tornado-perf app record jitllm --depth overview --set model=~/models/your-model.
 
 Your own recipes go in `<data folder>/recipes/*.toml`, next to the sessions folder. A file with
 the same `id` replaces a shipped recipe. The shipped one is
-`packages/tornado-perf-core/src/tornado_perf_core/recipes/jitllm.toml`.
+`java/core/src/main/resources/tornado-perf/recipes/jitllm.toml`.
 
 ### System
 - **Machine / TornadoVM / Java** cards, **Execution targets** (key, device, backend, vendor, type,

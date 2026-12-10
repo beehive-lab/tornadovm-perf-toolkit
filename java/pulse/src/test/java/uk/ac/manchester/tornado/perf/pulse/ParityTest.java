@@ -24,7 +24,7 @@ class ParityTest {
     static final ObjectMapper M = new ObjectMapper();
 
     @ParameterizedTest
-    @CsvSource({"sample, app/src/tornadovm_perf_toolkit/examples/sample-profile.json",
+    @CsvSource({"sample, java/app/src/main/resources/tornado-perf/examples/sample-profile.json",
             "prof, packages/tornadovm-pulse/example_logs/prof.json"})
     void sameResultsAsPython(String name, String log) throws Exception {
         JsonNode expected;

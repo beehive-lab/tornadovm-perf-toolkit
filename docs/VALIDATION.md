@@ -1,6 +1,6 @@
 # Phase 0 — Validating the compatibility matrix on real hardware
 
-Every rule in [`matrix.toml`](../packages/tornado-perf-core/src/tornado_perf_core/compat/matrix.toml)
+Every rule in [`matrix.toml`](../java/core/src/main/resources/tornado-perf/compat/matrix.toml)
 carries `verified = false` until it has been checked on a real machine. This page describes how
 to check them and how to report the results.
 
@@ -21,7 +21,7 @@ to check them and how to report the results.
 1. Install TornadoVM with the backends of the machine and make sure `tornado --devices` lists them.
 2. Install a JDK (21 or later recommended) and the vendor tools from the table, following the
    install guidance shown in the app (System page) or `tornado-perf system`.
-3. Install the toolkit: `pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core`.
+3. Install the toolkit: the release `.deb`, `.dmg` or `.msi`, or build it (`java/package.sh installer`; see docs/BUILDING.md).
 
 ## 3. Run the automatic checks
 

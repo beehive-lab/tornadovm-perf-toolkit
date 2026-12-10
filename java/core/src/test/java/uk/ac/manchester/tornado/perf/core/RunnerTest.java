@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Runs against the stand-in TornadoVM launcher of the Python tests (tests/data/fake_tornado.py). */
 class RunnerTest {
-    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/tests/data").normalize();
+    static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
 
     @TempDir
     Path tmp;
@@ -299,7 +299,7 @@ class RunnerTest {
             assertTrue(!same.has("gpu_state") && !same.has("gpu_throttled_s") && !same.get("summary").asText().contains("GPU"), same.toString());
             assertTrue(!Comparison.diff(idle, idle).has("gpu_state"));
         } finally {
-            System.clearProperty("tornado.perf.nvidiaSmi");
+            System.setProperty("tornado.perf.nvidiaSmi", "none"); // as the build sets it: not the machine's
         }
     }
 

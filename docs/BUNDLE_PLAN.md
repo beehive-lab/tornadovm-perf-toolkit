@@ -1,5 +1,7 @@
 # TornadoVM Performance Toolkit — Bundle Plan
 
+> **History.** This is the plan the toolkit was first built to, as a Python application. The Python edition was retired in December 2026 after `868faff`; the toolkit is now the Java/JavaFX application in `java/`. Paths and packaging below describe that first version.
+
 > Status: **Implemented; validated on Linux (CUDA, Quadro GP100 and RTX 5080) and macOS (Metal); more hardware pending**. Items marked **(verify)** must be confirmed on real hardware or against the TornadoVM documentation before implementation.
 
 ## 1. Goal

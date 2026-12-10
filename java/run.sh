@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # rebuild when the sources changed since the last build (e.g. after git pull)
-if [ ! -f app/target/tornado-perf-app-0.1.0.jar ] || [ -n "$(find . ../app/src -newer app/target/tornado-perf-app-0.1.0.jar \
+if [ ! -f app/target/tornado-perf-app-0.1.0.jar ] || [ -n "$(find . -newer app/target/tornado-perf-app-0.1.0.jar \
      \( -name '*.java' -o -name 'pom.xml' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.toml' \) \
      -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
   rm -rf app/target/lib  # JavaFX's version follows the JDK: no jars of another version left behind

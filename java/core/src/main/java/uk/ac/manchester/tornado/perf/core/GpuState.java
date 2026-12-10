@@ -92,10 +92,10 @@ public final class GpuState {
         return gpus;
     }
 
-    /** nvidia-smi: the system property tornado.perf.nvidiaSmi (tests), else the one on PATH. */
+    /** nvidia-smi: the system property tornado.perf.nvidiaSmi (tests: a stand-in, or "none"), else the one on PATH. */
     static Optional<Path> smi() {
         String given = System.getProperty("tornado.perf.nvidiaSmi");
-        if (given != null) return given.isBlank() ? Optional.empty() : Optional.of(Path.of(given));
+        if (given != null) return given.isBlank() || given.equals("none") ? Optional.empty() : Optional.of(Path.of(given));
         return Command.which("nvidia-smi");
     }
 

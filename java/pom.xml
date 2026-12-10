@@ -61,8 +61,12 @@
       <plugins>
         <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version>
           <configuration>
-            <!-- tests have their own machine-wide measurement lock, not the real one in /tmp -->
-            <systemPropertyVariables><tornado.perf.machineLock>${project.build.directory}/machine-measure.lock</tornado.perf.machineLock></systemPropertyVariables>
+            <!-- tests have their own machine-wide measurement lock, not the real one in /tmp, and do not read the machine's
+                 GPU through the real nvidia-smi (tests that need one set a stand-in) -->
+            <systemPropertyVariables>
+              <tornado.perf.machineLock>${project.build.directory}/machine-measure.lock</tornado.perf.machineLock>
+              <tornado.perf.nvidiaSmi>none</tornado.perf.nvidiaSmi>
+            </systemPropertyVariables>
           </configuration>
         </plugin>
         <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
