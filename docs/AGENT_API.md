@@ -42,7 +42,7 @@ agent layer is a separate, versioned surface (`"agent_api": 1`) built on the sam
 
 ## 3. What the agent sees
 
-Tool definitions are data: [`agent/tools.json`](../packages/tornado-perf-core/src/tornado_perf_core/agent/tools.json)
+Tool definitions are data: [`agent/tools.json`](../java/core/src/main/resources/tornado-perf/agent/tools.json)
 (names, descriptions, JSON Schemas, MCP annotations), so both editions serve the same tools.
 
 | Tool | Input (main fields) | Output |
@@ -222,7 +222,7 @@ flags file next to it):
 - **App recipes.** `apps` and `record_app` record applications the toolkit has a recipe for (their
   own start commands). Settings that are folders or files (the app's folder holds the launcher
   that runs) take only the values found, a listed choice, or a path in the allowed folders.
-- **What may run** ([`policy.py`](../packages/tornado-perf-core/src/tornado_perf_core/agent/policy.py);
+- **What may run** ([`AgentPolicy`](../java/core/src/main/java/uk/ac/manchester/tornado/perf/core/AgentPolicy.java);
   set with `--policy FILE` (TOML/JSON) and flags):
   - registered projects (`tornado-perf project create`, a person's step) and sessions recorded
     on this machine; never sessions imported or fetched from elsewhere (except on their own host);

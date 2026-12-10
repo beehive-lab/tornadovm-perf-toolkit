@@ -8,22 +8,19 @@
 
 Stages:
   env       machine facts: OS, CPU, Python, Java, NVIDIA GPU, TornadoVM (always runs)
-  licenses  a clean environment with only the toolkit: every bundled package permissively licensed
-  tests     the test suite, including the UI tests in Chromium (Playwright; no sudo needed)
-  bundle    the package for this OS: Linux bundle (wheels + install.sh into a temporary HOME),
-            or PyInstaller app on macOS/Windows; then `tornado-perf system` and `--self-test`
-  java      1 · Java profiling of a plain Java program (no TornadoVM needed): expects the finding
-            "Candidate for TornadoVM"
-  gpu       2 · TornadoVM profiling on this machine's first TornadoVM device (needs a TornadoVM SDK:
-            TORNADOVM_HOME or `tornado` on PATH): goals quick, kernels and energy, from the MatMul
-            example; skipped without TornadoVM
-  javafx    the Java/JavaFX edition (java/): build and its tests (Maven, JDK 21+), its tornado-perf
-            (Java profiling of Busy.java; on TornadoVM, the MatMul example on the first device and a
-            comparison with plain Java), the window's --self-test, and the jpackage app image with its
-            two launchers; skipped without a JDK 21+ and Maven
+  licenses  a clean environment with TornadoPulse and TornadoViz: every dependency permissively licensed
+  tests     the Python packages' test suites (TornadoPulse, TornadoViz)
+  javafx    the toolkit (java/): build and its tests (Maven, JDK 21+), its tornado-perf (Java profiling
+            of Busy.java, expecting "Candidate for TornadoVM"; on TornadoVM, the MatMul example on the
+            first device and a comparison with plain Java), the window's --self-test, the agent loop of
+            examples/agent over MCP, and the jpackage app image with its two launchers; skipped
+            without a JDK 21+ and Maven
+  gpu       TornadoVM profiling on this machine's first TornadoVM device with the toolkit's tornado-perf
+            (needs a TornadoVM SDK: TORNADOVM_HOME or `tornado` on PATH): goals quick, kernels and
+            breakdown, and energy against plain Java, from the MatMul example; skipped without TornadoVM
 
 Work happens in .ci/ (ignored by git) unless --work is given. Nothing is installed for the
-user: the bundle goes into a temporary HOME. Exit code 1 when a stage failed.
+user. Exit code 1 when a stage failed.
 """
 from __future__ import annotations
 
@@ -40,8 +37,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = ["packages/tornadovm-pulse", "packages/tornadoviz", "packages/tornado-perf-core", "app"]
-STAGES = ["env", "licenses", "tests", "bundle", "java", "gpu", "javafx"]
+PACKAGES = ["packages/tornadovm-pulse", "packages/tornadoviz"]  # the Python packages: TornadoPulse and TornadoViz
+STAGES = ["env", "licenses", "tests", "javafx", "gpu"]
 IS_WIN = sys.platform.startswith("win")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -130,10 +127,7 @@ def stage_licenses(st: Stage, work: Path, facts: dict) -> None:
 def stage_tests(st: Stage, work: Path, facts: dict) -> None:
     py = venv(work / "test-env", st)
     editable = [a for p in PACKAGES for a in ("-e", p)]
-    sh([py, "-m", "pip", "install", "--quiet", *editable, "pytest", "pytest-timeout", "playwright"], st)
-    browser = os.environ.get("PW_CHROMIUM")
-    if not browser:
-        sh([py, "-m", "playwright", "install", "chromium"], st, timeout=1200)  # no --with-deps: no sudo
+    sh([py, "-m", "pip", "install", "--quiet", *editable, "pytest", "pytest-timeout"], st)
     out = sh([py, "-m", "pytest", "-q", "-rs", "--timeout", "300", "--timeout-method", "thread",
               "-p", "no:cacheprovider"], st, timeout=3600, check=False)
     summary = [ln for ln in out.splitlines() if " passed" in ln or " failed" in ln or " error" in ln]
@@ -145,100 +139,44 @@ def stage_tests(st: Stage, work: Path, facts: dict) -> None:
         raise Failed(summary[-1] if summary else "pytest did not finish")
 
 
-def stage_bundle(st: Stage, work: Path, facts: dict) -> None:
-    if sys.platform.startswith("linux"):
-        system_py = shutil.which("python3", path="/usr/bin:/bin") or "python3"
-        version = sh([system_py, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], st,
-                     check=False).strip().splitlines()[-1:] or ["?"]
-        if tuple(int(x) for x in version[0].split(".") if x.isdigit()) < (3, 10):
-            st.status = "SKIPPED"
-            st.notes.append(f"the Linux bundle installs into the system Python (for GTK), which is {version[0]} here; "
-                            "it needs 3.10+ (Ubuntu 22.04+, Debian 12+, Fedora 36+)")
-            return
-        py = venv(work / "build-env", st)
-        sh([py, "-m", "pip", "install", "--quiet", "build"], st)
-        wheels = work / "bundle"
-        if wheels.exists():
-            shutil.rmtree(wheels)
-        for p in PACKAGES:
-            sh([py, "-m", "build", "--wheel", "--outdir", wheels, p], st, timeout=1200)
-        for f in ("install.sh", "uninstall.sh"):
-            shutil.copy(ROOT / "packaging" / "linux" / f, wheels / f)
-        home = Path(tempfile.mkdtemp(prefix="tpk-home-", dir=work))  # never the user's own install
-        env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / ".local" / "share")}
-        sh(["bash", wheels / "install.sh"], st, env=env, timeout=1800)
-        gtk = sh([system_py, "-c", "import gi; gi.require_version('WebKit2', '4.1')"], st, check=False)
-        st.notes.append("WebKitGTK 4.1: " + ("available (the window can open)" if "Error" not in gtk
-                                              and "rror" not in gtk else "missing: only the command line works"))
-        bin_dir = home / ".local" / "bin"
-        system = sh([bin_dir / "tornado-perf", "system"], st, env=env, timeout=300)
-        st.notes.append("system: " + " | ".join(ln.strip() for ln in system.splitlines()
-                                               if ln.strip().startswith(("cuda:", "ptx:", "opencl:", "spirv:",
-                                                                         "metal:")))[:300])
-        selftest = sh([bin_dir / "tornadovm-perf-toolkit", "--self-test"], st, env=env, timeout=300)
-        if '"ok": true' not in selftest:
-            raise Failed("--self-test did not report ok")
-        st.notes.append("install.sh + tornado-perf system + --self-test: ok")
-        return
-    # macOS / Windows: the frozen app
-    py = venv(work / "bundle-env", st)
-    sh([py, "-m", "pip", "install", "--quiet", *PACKAGES, "pyinstaller"], st)
-    sh([py, "-m", "PyInstaller", "packaging/pyinstaller/tornadovm-perf-toolkit.spec", "--noconfirm",
-        "--distpath", work / "dist", "--workpath", work / "pyi-build"], st, timeout=1800)
-    exe = (work / "dist" / "TornadoVM Performance Toolkit.app" / "Contents" / "MacOS" / "tornadovm-perf-toolkit"
-           if sys.platform == "darwin" else work / "dist" / "TornadoVM Performance Toolkit" / "tornadovm-perf-toolkit.exe")
-    selftest = sh([exe, "--self-test"], st, timeout=300)
-    if '"ok": true' not in selftest:
-        raise Failed("--self-test did not report ok")
-    st.notes.append(f"PyInstaller app + --self-test: ok ({exe.name})")
-
-
-def _cli(work: Path) -> tuple[Path, dict]:
-    """tornado-perf from the test environment, with sessions in the work folder."""
-    py = work / "test-env" / ("Scripts/python.exe" if IS_WIN else "bin/python")
-    if not py.exists():  # the tests stage did not run: make the environment here
-        stage = Stage("cli-env")
-        py = venv(work / "test-env", stage)
-        sh([py, "-m", "pip", "install", "--quiet", *[a for p in PACKAGES for a in ("-e", p)]], stage)
+def _java_cli(st: Stage, work: Path) -> list:
+    """The Java edition's tornado-perf (built when needed), with sessions in the work folder."""
+    java_dir = ROOT / "java"
+    jar = java_dir / "app/target/tornado-perf-app-0.1.0.jar"
+    if not jar.exists():
+        mvn = shutil.which("mvn")
+        if not mvn:
+            raise Failed("needs Maven to build the Java edition")
+        sh([mvn, "-B", "-q", "package", "-DskipTests"], st, timeout=3600, cwd=java_dir)
     settings = work / "settings.json"
     settings.write_text(json.dumps({"sessions_dir": str(work / "sessions")}), encoding="utf-8")
-    return py, {"settings": settings}
-
-
-def stage_java(st: Stage, work: Path, facts: dict) -> None:
-    py, ctx = _cli(work)
-    src = work / "java-profiling" / "Busy.java"
-    src.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / "packages/tornado-perf-core/tests/data/Busy.java", src)
-    out = sh([py, "-m", "tornado_perf_core.cli", "--json", "--settings", ctx["settings"], "run", "--target", "java",
-              "--launcher", "plain", "--goal", "java", "--", src, "4000"], st, timeout=600, check=False)
-    data = json.loads(out[out.index("{"):]) if "{" in out else {}
-    ids = [f["id"] for r in data.get("advice", {}).get("runs", []) for f in r["findings"]]
-    st.notes.append(f"status {data.get('session', {}).get('status')}, findings: {', '.join(ids) or 'none'}")
-    if "acceleration-candidate" not in ids:
-        raise Failed("no 'Candidate for TornadoVM' finding")
+    cp = os.pathsep.join([str(jar), str(java_dir / "app/target/lib/*")])
+    return [_java(), "-cp", cp, "uk.ac.manchester.tornado.perf.app.TornadoPerf", "--json", "--settings", settings]
 
 
 def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
-    if not tornado_launcher():
+    launcher = tornado_launcher()
+    if not launcher:
         st.status = "SKIPPED"
         st.notes.append("no TornadoVM (set TORNADOVM_HOME or put tornado on PATH)")
         return
-    py, ctx = _cli(work)
-    base = [py, "-m", "tornado_perf_core.cli", "--json", "--settings", ctx["settings"]]
-    system = json.loads(sh([*base, "system"], st, timeout=300))
-    targets = [t for t in system["environment"]["targets"] if t["backend"] != "java"]
+    if _java_feature() < 21:
+        st.status = "SKIPPED"
+        st.notes.append("needs JDK 21+ for the Java edition")
+        return
+    base = [*_java_cli(st, work), "--tornado-sdk", str(Path(launcher).resolve().parent.parent)]
+    system = _json(sh([*base, "system"], st, timeout=300))
+    targets = [t for t in system.get("environment", {}).get("targets", []) if t["backend"] != "java"]
     if not targets:
         raise Failed("TornadoVM found, but no devices")
     target = next((t for t in targets if t.get("is_default")), targets[0])
-    tools = {c["id"]: c["state"] for c in system["tools"]}
+    tools = {c["id"]: c["state"] for c in system.get("tools", [])}
     st.notes.append(f"device {target['key']} ({target['label']}); nsight-systems: {tools.get('nsight-systems')}")
     matmul = ROOT / "examples" / "matmul" / "MatMul.java"
     failures = []
-    for goal, extra in (("quick", []), ("kernels", []), ("breakdown", [])):
-        out = sh([*base, "run", "--target", target["key"], "--goal", goal, "--", matmul, "512", "10"], st,
-                 timeout=1200, check=False)
-        data = json.loads(out[out.index("{"):]) if "{" in out else {}
+    for goal in ("quick", "kernels", "breakdown"):
+        data = _json(sh([*base, "run", "--target", target["key"], "--goal", goal, "--", matmul, "512", "10"], st,
+                        timeout=1200, check=False))
         s = data.get("session", {})
         arts = sorted({a["tool"] for a in s.get("artifacts", [])})
         ids = [f["id"] for r in data.get("advice", {}).get("runs", []) for f in r["findings"]]
@@ -246,9 +184,8 @@ def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
                         f"findings: {', '.join(ids) or 'none'}")
         if s.get("status") != "completed" or "tornado-profiler" not in arts:
             failures.append(goal)
-    out = sh([*base, "compare", "--goal", "energy", "--target", "java", "--target", target["key"],
-              "--baseline-arg=--sequential", "--", matmul, "512", "10"], st, timeout=1800, check=False)
-    data = json.loads(out[out.index("{"):]) if "{" in out else {}
+    data = _json(sh([*base, "compare", "--goal", "energy", "--target", "java", "--target", target["key"],
+                     "--baseline-arg=--sequential", "--", matmul, "512", "10"], st, timeout=1800, check=False))
     rows = data.get("comparison", {}).get("rows", [])
     energy = {r.get("label", r.get("target", "?")): r.get("energy_j") for r in rows}
     st.notes.append(f"energy (compare): {data.get('session', {}).get('status', 'no session')}; "
@@ -321,7 +258,7 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     st.notes.append(f"tornado-perf system: {len(system.get('environment', {}).get('targets', []))} targets")
     src = work / "java-profiling" / "Busy.java"
     src.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / "packages/tornado-perf-core/tests/data/Busy.java", src)
+    shutil.copy(ROOT / "java/testdata/Busy.java", src)
     data = _json(sh([*cli, "run", "--target", "java", "--launcher", "plain", "--goal", "java", "--", src, "4000"], st,
                     timeout=600, check=False))
     ids = [f["id"] for r in data.get("advice", {}).get("runs", []) for f in r["findings"]]
@@ -360,7 +297,13 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
             failures.append("--self-test")
     else:
         st.notes.append("--self-test skipped (no display and no xvfb-run)")
-    # 5. the jpackage app image and its two launchers
+    # 5. the agent API over stdio: the example loop of examples/agent against this build
+    loop = sh([sys.executable, str(ROOT / "examples/agent/mcp_loop.py")], st, timeout=600, check=False)
+    steps = [ln[4:] for ln in loop.splitlines() if ln.startswith("=== ")]
+    st.notes.append(f"agent loop (examples/agent/mcp_loop.py): {len(steps)} steps" + (f", last: {steps[-1]}" if steps else ""))
+    if not steps or steps[-1] != "sweep":
+        failures.append("agent loop")
+    # 6. the jpackage app image and its two launchers
     jpackage = Path(java).with_name("jpackage.exe" if IS_WIN else "jpackage")
     if jpackage.exists() or shutil.which("jpackage"):
         script = ["cmd", "/c", str(java_dir / "package.cmd")] if IS_WIN else ["bash", str(java_dir / "package.sh")]
@@ -396,8 +339,7 @@ def annotate(facts: dict, results: list[Stage]) -> None:
             print(f"::notice title=ci {s.name}::{_escape(text)}")
 
 
-RUNNERS = {"env": stage_env, "licenses": stage_licenses, "tests": stage_tests, "bundle": stage_bundle,
-           "java": stage_java, "gpu": stage_gpu, "javafx": stage_javafx}
+RUNNERS = {"env": stage_env, "licenses": stage_licenses, "tests": stage_tests, "javafx": stage_javafx, "gpu": stage_gpu}
 
 
 def main() -> int:

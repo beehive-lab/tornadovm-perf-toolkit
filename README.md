@@ -53,34 +53,36 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 
 | Path | What |
 |---|---|
-| `packages/tornadovm-pulse` | TornadoVMPulse: profiler-log analysis library and CLI (`tornadovm-pulse`) |
-| `packages/tornadoviz` | TornadoViz: bytecode-log analysis library and CLI (`tornadoviz`) |
-| `packages/tornado-perf-core` | Discovery, compatibility matrix, profiler adapters, sessions, runner, comparison, CLI (`tornado-perf`) |
-| `app` | Desktop application (`tornadovm-perf-toolkit`) |
-| `packaging` | PyInstaller spec, Windows installer, macOS dmg and Linux install scripts |
-| `examples/matmul` | Getting-started example |
-| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md), [building the apps](docs/BUILDING.md) |
+| `java` | The toolkit: desktop window (JavaFX), the `tornado-perf` command line and its agent API (MCP), the core (discovery, compatibility matrix, profiler adapters, sessions, runner, advisor) and the installers ([java/README.md](java/README.md)) |
+| `packages/tornadovm-pulse` | TornadoVMPulse: profiler-log analysis library and CLI (`tornadovm-pulse`), a Python package |
+| `packages/tornadoviz` | TornadoViz: bytecode-log analysis library and CLI (`tornadoviz`), a Python package |
+| `packaging` | The app's icons |
+| `examples` | [MatMul](examples/matmul) to start with, and an [agent API loop](examples/agent) |
+| `tools` | Local CI (`tools/ci.py`) and the license check of the Python packages |
+| `docs` | [Tutorial and options reference](docs/TUTORIAL.md), [getting started](docs/GETTING_STARTED.md), [agent API](docs/AGENT_API.md), [plan](docs/BUNDLE_PLAN.md), [validation guide](docs/VALIDATION.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [CI and remote servers](docs/CI.md), [building the apps](docs/BUILDING.md) |
 
-TornadoVMPulse and TornadoViz were imported with their full Git history.
+TornadoVMPulse and TornadoViz were imported with their full Git history. Until December 2026 the
+toolkit also had a Python edition (`app`, `packages/tornado-perf-core`); it was retired after
+`868faff`, where it remains in the history.
 
 ## Install
 
-Release builds are attached to GitHub releases:
+Release builds are attached to GitHub releases, each with its own Java runtime:
 
-- **Windows:** `TornadoVM-Performance-Toolkit-<version>-windows-x64-setup.exe` (per-user install).
-- **macOS:** `TornadoVM-Performance-Toolkit-<version>-macos-<arch>.dmg`.
-- **Linux:** `tornadovm-perf-toolkit-<version>-linux.tar.gz`. Install the system web view first
-  (for example `sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1`), then run `./install.sh`.
+- **Linux:** `tornadovm-performance-toolkit_<version>_amd64.deb`: `sudo apt install ./tornadovm-performance-toolkit_*.deb`
+  puts `tornado-perf` on the PATH and the app in the desktop menu.
+- **macOS:** `TornadoVM Performance Toolkit-<version>.dmg`.
+- **Windows:** `TornadoVM Performance Toolkit-<version>.msi`.
 
-From source (Python 3.10 or later):
-
-```bash
-pip install ./packages/tornadovm-pulse ./packages/tornadoviz ./packages/tornado-perf-core ./app
-```
+From source (JDK 21 or later and Maven):
 
 ```bash
-tornadovm-perf-toolkit
+java/run.sh                 # the window
+java/tornado-perf system    # the command line
+java/package.sh installer   # your own .deb or .dmg (see java/README.md)
 ```
+
+TornadoPulse and TornadoViz on their own: `pip install ./packages/tornadovm-pulse ./packages/tornadoviz`.
 
 New here? Start with [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md), or the **Home** page in the app (also File → Open recording… for files you already have).
 
@@ -112,32 +114,28 @@ tornadoviz bytecodes.log --html report.html
 ## Development
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
-pip install -e packages/tornadovm-pulse -e packages/tornadoviz -e packages/tornado-perf-core -e ./app pytest
+cd java && mvn -q package        # build and test the toolkit (JDK 21+; the tests' stand-in tools need Python 3)
+python3 tools/ci.py              # the local CI: tests, the window's self-test, the agent loop, the app image, and TornadoVM runs when it is installed
 ```
 
-```bash
-python -m pytest
-```
-
-UI tests drive the real UI in Chromium. They need `pip install playwright`, plus
-`python -m playwright install chromium` or `PW_CHROMIUM=/path/to/chrome`; without these they are skipped.
+The Python packages: `pip install -e packages/tornadovm-pulse -e packages/tornadoviz pytest && python -m pytest`.
 
 Dependencies must be permissively licensed (MIT, BSD, Apache, PSF). `python tools/check_licenses.py`
-enforces this, and CI runs it. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+enforces this for the Python packages, and CI runs it. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 CI runs only when asked, since GitHub Actions minutes are limited (macOS counts 10x, Windows 2x).
 Pushing starts nothing.
 - **Tests and the license check:** add the label `ci` to a pull request, or remove it and add it
-  again for another run. After merging, use **Actions → CI → Run workflow**. CI tests Linux with
-  Python 3.10 and 3.13, and macOS and Windows with 3.13.
-- **Installers** (`.dmg`, `.exe`, Linux bundle, built and self-tested): add the label `installers`
+  again for another run. After merging, use **Actions → CI → Run workflow**. The main job runs
+  `tools/ci.py` on our own Linux machine; macOS, Windows and the Python packages on several Pythons
+  run with "hosted" or the label `ci-hosted`.
+- **Installers** (`.deb`, `.dmg`, `.msi`, built and self-tested): add the label `installers`
   to a pull request, or use **Actions → Release → Run workflow**.
 - **Release:** a version tag (`v1.2.3`) builds the installers and creates a draft GitHub release.
 
 ## Status
 
-The compatibility matrix (`packages/tornado-perf-core/src/tornado_perf_core/compat/matrix.toml`)
+The compatibility matrix (`java/core/src/main/resources/tornado-perf/compat/matrix.toml`)
 is a first draft: rules marked `verified = false` still have to be confirmed on real hardware
 (Phase 0, see [docs/VALIDATION.md](docs/VALIDATION.md)).
 
