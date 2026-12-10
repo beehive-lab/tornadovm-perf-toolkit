@@ -38,18 +38,19 @@ class CoreParityTest {
 
     @Test
     void compatibilityMatrixGivesTheSameAnswers() throws Exception {
-        int checked = 0;
-        for (JsonNode c : expected("compat.json")) {
-            List<Target> targets = new ArrayList<>(parse(c.get("devices").asText()));
-            targets.add(Target.JAVA_BASELINE);
-            Target t = targets.stream().filter(x -> x.key().equals(c.get("key").asText())).findFirst().orElseThrow();
-            Compat.Support s = Compat.evaluate(c.get("tool").asText(), t, c.get("os").asText(), c.get("host").asText());
-            String where = c.get("tool").asText() + " on " + c.get("key").asText() + " / " + c.get("os").asText();
-            assertEquals(c.get("status").asText(), s.status(), where);
-            assertEquals(c.get("reason").asText(), s.reason(), where);
-            checked++;
+        try (Golden g = new Golden(Path.of(System.getProperty("user.dir")).resolve("src/test/resources/parity/compat.json"))) {
+            JsonNode cases = g.want("");
+            for (int i = 0; i < cases.size(); i++) {
+                JsonNode c = cases.get(i);
+                List<Target> targets = new ArrayList<>(parse(c.get("devices").asText()));
+                targets.add(Target.JAVA_BASELINE);
+                Target t = targets.stream().filter(x -> x.key().equals(c.get("key").asText())).findFirst().orElseThrow();
+                Compat.Support s = Compat.evaluate(c.get("tool").asText(), t, c.get("os").asText(), c.get("host").asText());
+                String where = c.get("tool").asText() + " on " + c.get("key").asText() + " / " + c.get("os").asText();
+                g.check("/" + i + "/status", s.status(), (want, got) -> assertEquals(want.asText(), got.asText(), where));
+                g.check("/" + i + "/reason", s.reason(), (want, got) -> assertEquals(want.asText(), got.asText(), where));
+            }
         }
-        assertEquals(expected("compat.json").size(), checked);
     }
 
     @Test

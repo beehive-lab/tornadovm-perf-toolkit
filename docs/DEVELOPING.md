@@ -118,8 +118,9 @@ PATH=/path/to/tornadovm/bin/sdk/bin:/path/to/jdk/bin:/usr/local/bin:/usr/bin:/bi
 ## Validating on real hardware
 
 Every rule in [`matrix.toml`](../java/core/src/main/resources/tornado-perf/compat/matrix.toml)
-carries `verified = false` until it has been checked on a real machine. This page describes how
-to check them and how to report the results.
+carries `verified = false` until it has been checked on a real machine;
+[COMPATIBILITY.md](COMPATIBILITY.md) lists the backend names, what each tool gives on typical targets and
+the rules still to confirm. This section describes how to check them and how to report the results.
 
 ### 1. Machines to cover
 
@@ -206,10 +207,13 @@ kernel times, not why a kernel is slow.
 ### 5. Report and update the matrix
 
 Attach both report files to a pull request that updates `matrix.toml`: set `verified = true` on
-rules that matched, and fix the `status`, `captures` or `reason` of rules that did not.
+rules that matched, and fix the `status`, `captures` or `reason` of rules that did not. Then run
+`mvn test -Dtornado.perf.updateFixtures=true`, which updates COMPATIBILITY.md and the recorded
+answers in `parity/compat.json`, and commit them with the matrix.
 
 ## Expected results of the tests
 
-The tests compare with expected results kept in `expected.json` files (golden data). When behaviour changes
+The tests compare with expected results kept in `expected.json` and `compat.json` files (golden data) and
+with the generated [COMPATIBILITY.md](COMPATIBILITY.md). When behaviour changes
 on purpose, `mvn test -Dtornado.perf.updateFixtures=true` rewrites them and `git diff` shows what changed;
 see [java/core/src/test/resources/parity/README.md](../java/core/src/test/resources/parity/README.md).
