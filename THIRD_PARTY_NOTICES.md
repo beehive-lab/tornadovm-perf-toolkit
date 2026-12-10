@@ -1,39 +1,33 @@
 # Third-party software
 
 The TornadoVM Performance Toolkit is licensed under the Apache License 2.0 (see `LICENSE`).
-Only permissively licensed components are bundled in the installers; CI enforces this with
-`tools/check_licenses.py` on every OS before packaging.
 
-## Bundled in the installers (Windows, macOS) and installed by the Linux installer
+## Bundled in the installers (`.deb`, `.rpm`, `.dmg`, `.msi`)
+
+The installers are made with `jpackage` (`java/package.sh`, `java/package.cmd`) and contain:
 
 | Component | License | Notes |
 |---|---|---|
-| Python runtime | PSF-2.0 | Bundled by PyInstaller (Windows, macOS) |
-| pandas | BSD-3-Clause | |
-| NumPy | BSD-3-Clause (some parts 0BSD, MIT, Zlib, CC0-1.0) | |
-| python-dateutil | BSD-3-Clause / Apache-2.0 | pandas dependency |
-| tzdata | Apache-2.0 | pandas dependency |
-| Plotly (Python) and plotly.js | MIT | plotly.js is loaded from the plotly package |
-| narwhals | MIT | plotly dependency |
-| NetworkX | BSD-3-Clause | |
-| platformdirs | MIT | |
-| typing_extensions | PSF-2.0 | |
-| pywebview | BSD-3-Clause | Native window using the OS web view |
-| bottle | MIT | pywebview dependency; its HTTP server is **not** used (`http_server=False`) |
-| proxy_tools | MIT | pywebview dependency |
-| pythonnet, clr_loader, cffi, pycparser | MIT / MIT / MIT / BSD-3-Clause | Windows only (pywebview) |
-| Microsoft WebView2 SDK assemblies | Microsoft WebView2 SDK license | Windows only, shipped inside pywebview. **Review the license text before the first Windows release.** |
-| PyObjC | MIT | macOS only (pywebview) |
-| PyInstaller bootloader | GPL-2.0 with bootloader exception | The exception allows distributing the bundled application under any license |
+| Java runtime (OpenJDK, trimmed with jlink) | GPL-2.0 with Classpath Exception | The runtime of the JDK that built the installer; its legal notices are in the image's `legal/` folder |
+| OpenJFX 21 (base, graphics, controls, media, web) | GPL-2.0 with Classpath Exception | The window and its WebView; javafx-web contains WebKit (LGPL-2.1 and BSD-licensed parts) and its own third-party notices |
+| Jackson (core, databind, annotations, dataformat-toml) | Apache-2.0 | JSON and TOML |
+| plotly.js (`plotly.js-dist-min`, through WebJars) | MIT | The charts |
+
+The JDK and OpenJFX are under GPL-2.0 with the Classpath Exception, which allows linking them with
+an application under any license; they are the platform the toolkit runs on, not part of its code.
 
 ## Used from the operating system, never bundled
 
 | Component | License | Notes |
 |---|---|---|
-| Microsoft Edge WebView2 Runtime | Microsoft | Part of Windows 10/11 |
-| WKWebView | Apple | Part of macOS |
-| PyGObject, WebKitGTK | LGPL-2.1+ | Linux: installed from the distribution's packages |
-| JDK, TornadoVM | GPL-2.0 with Classpath Exception / Apache-2.0 and GPL-2.0-CE | Installed by the user |
+| GTK 3, OpenGL and the other system libraries of the `.deb`'s dependencies | Various (mostly LGPL) | Linux: installed from the distribution's packages |
+| TornadoVM | Apache-2.0 and GPL-2.0-CE | Installed by the user |
+
+## The Python packages (TornadoPulse, TornadoViz)
+
+`packages/tornadovm-pulse` and `packages/tornadoviz` are published as wheels; their dependencies
+(pandas, NumPy, Plotly and others) are installed by pip, not bundled. `tools/check_licenses.py`
+checks that they are permissively licensed, and CI runs it.
 
 ## External profiling tools
 

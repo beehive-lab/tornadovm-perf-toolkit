@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fail if any installed third-party distribution is not permissively licensed.
 
-The toolkit is distributed under Apache-2.0 and bundles its Python dependencies into
-installers, so only permissive licenses are accepted (no GPL, LGPL, AGPL, MPL, EPL, SSPL).
-Run inside the environment that will be packaged:  python tools/check_licenses.py
+The toolkit is distributed under Apache-2.0, and so are its Python packages (TornadoPulse,
+TornadoViz): only permissive licenses are accepted for their dependencies (no GPL, LGPL, AGPL,
+MPL, EPL, SSPL). Run inside an environment with only them installed:  python tools/check_licenses.py
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ ALLOWED = [
 FORBIDDEN = [r"\bA?GPL", r"\bLGPL", r"General Public License", r"GPL family", r"\bMPL\b", r"Mozilla", r"\bEPL\b",
              r"Eclipse Public", r"\bSSPL\b", r"\bCDDL\b"]
 # Our own packages and build tooling that is never shipped inside the installers.
-IGNORED = {"tornadovm-pulse", "tornadoviz", "tornado-perf-core", "tornadovm-perf-toolkit",
+IGNORED = {"tornadovm-pulse", "tornadoviz",
            "pip", "setuptools", "wheel", "pip-licenses", "prettytable", "wcwidth", "pytest", "pluggy",
            "iniconfig", "packaging", "pygments", "pyinstaller", "pyinstaller-hooks-contrib",
            "altgraph", "macholib", "pefile", "tomli"}

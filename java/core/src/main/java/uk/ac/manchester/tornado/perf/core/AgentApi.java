@@ -781,7 +781,7 @@ public final class AgentApi {
         return o;
     }
 
-    static ObjectNode args(Object... kv) {
+    public static ObjectNode args(Object... kv) {
         ObjectNode o = Json.object();
         for (int i = 0; i < kv.length; i += 2) {
             Object v = kv[i + 1];

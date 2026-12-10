@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The tornado-perf command line of the Java edition, from the source tree (builds once if needed).
-# The same commands, options and --json documents as the Python edition's tornado-perf.
+# The toolkit's tornado-perf command line, from the source tree (builds once if needed).
+# Its --json documents are the contract in docs/CLI_CONTRACT.md.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 JAR="$HERE/app/target/tornado-perf-app-0.1.0.jar"

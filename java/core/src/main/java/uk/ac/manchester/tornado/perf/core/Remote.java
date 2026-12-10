@@ -25,8 +25,8 @@ import java.util.zip.GZIPInputStream;
  * nothing needs to be shared between the machines.
  */
 public final class Remote {
-    /** The ssh client (a stand-in in tests). */
-    static volatile String ssh = "ssh";
+    /** The ssh client (a stand-in in tests, also the app module's). */
+    public static volatile String ssh = "ssh";
 
     private Remote() {}
 

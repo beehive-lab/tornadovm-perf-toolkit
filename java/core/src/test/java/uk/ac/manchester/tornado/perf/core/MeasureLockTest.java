@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** One measurement at a time, across threads, processes and both editions. */
 class MeasureLockTest {
-    static final Path PY_SRC = Path.of(System.getProperty("user.dir")).resolve("../../packages/tornado-perf-core/src").normalize();
 
     @TempDir
     Path tmp;
@@ -52,21 +51,23 @@ class MeasureLockTest {
         pb.environment().put("TORNADO_PERF_MACHINE_LOCK", machine == null ? "" : machine.toString());
     }
 
-    static Optional<String> python() {
-        return Command.which("python3").or(() -> Command.which("python")).map(Path::toString);
+    /** Another JVM running {@link LockHolder} with this test's classpath and machine lock. */
+    static ProcessBuilder otherProcess(String... args) {
+        String java = ProcessHandle.current().info().command().orElse("java");
+        List<String> cmd = new java.util.ArrayList<>(List.of(java, "-cp", System.getProperty("java.class.path"), LockHolder.class.getName()));
+        cmd.addAll(List.of(args));
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        machineLockFor(pb);
+        return pb.redirectErrorStream(true);
     }
 
-    /** A Python edition process that holds the lock of {@code root} until it is killed. */
-    static Process pythonHolder(Path root, String session) throws Exception {
-        String code = "import sys, time; from pathlib import Path; from tornado_perf_core.measure_lock import MeasureLock; "
-                + "lock = MeasureLock(Path(sys.argv[1])); lock.acquire(sys.argv[2]); print('locked', flush=True); time.sleep(60)";
-        ProcessBuilder pb = new ProcessBuilder(python().orElseThrow(), "-c", code, root.toString(), session);
-        pb.environment().put("PYTHONPATH", PY_SRC.toString());
-        machineLockFor(pb);
-        pb.redirectErrorStream(true);
-        Process p = pb.start();
-        String line = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)).readLine();
-        assumeTrue("locked".equals(line), "the Python edition is not importable here: " + line);
+    /** Another process that holds the lock of {@code root} until it is killed. */
+    static Process holder(Path root, String session) throws Exception {
+        Process p = otherProcess("hold", root.toString(), session).start();
+        BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+        String line;
+        while ((line = out.readLine()) != null && !line.equals("locked")) { } // the JVM may print notes first
+        assertEquals("locked", line);
         return p;
     }
 
@@ -87,30 +88,23 @@ class MeasureLockTest {
     }
 
     @Test
-    @DisabledOnOs(OS.WINDOWS)
-    void bothEditionsExcludeEachOther() throws Exception {
-        assumeTrue(python().isPresent(), "needs Python");
-        Process py = pythonHolder(tmp, "from-python");
+    void twoProcessesExcludeEachOther() throws Exception {
+        Process other = holder(tmp, "from-another-process");
         try {
             ObjectNode holder = new MeasureLock(tmp).busy();
-            assertNotNull(holder, "Java must see the lock the Python edition holds");
-            assertEquals("from-python", holder.path("session").asText());
+            assertNotNull(holder, "the lock another process holds must be seen");
+            assertEquals("from-another-process", holder.path("session").asText());
         } finally {
-            py.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+            other.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
         }
         assertNull(new MeasureLock(tmp).busy(), "the lock goes with the process");
         MeasureLock mine = new MeasureLock(tmp);
-        assertTrue(mine.acquire("from-java", false, null, () -> false));
+        assertTrue(mine.acquire("from-this-process", false, null, () -> false));
         try {
-            ProcessBuilder pb = new ProcessBuilder(python().orElseThrow(), "-c", "import sys; from pathlib import Path; "
-                    + "from tornado_perf_core.measure_lock import MeasureLock; print(MeasureLock(Path(sys.argv[1])).busy())",
-                    tmp.toString());
-            pb.environment().put("PYTHONPATH", PY_SRC.toString());
-            machineLockFor(pb);
-            Process p = pb.redirectErrorStream(true).start();
+            Process p = otherProcess("busy", tmp.toString()).start();
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             p.waitFor(30, TimeUnit.SECONDS);
-            assertTrue(out.contains("from-java"), "Python must see the lock Java holds: " + out);
+            assertTrue(out.contains("from-this-process"), "another process must see the lock this one holds: " + out);
         } finally {
             mine.release();
         }
@@ -119,7 +113,7 @@ class MeasureLockTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void aRunWaitsForAnotherProcess() throws Exception {
-        assumeTrue(python().isPresent(), "needs Python");
+        assumeTrue(Command.which("python3").isPresent() || Command.which("python").isPresent(), "the fake launcher needs Python");
         Path bin = Files.createDirectories(tmp.resolve("sdk/bin"));
         for (String f : List.of("devices_mixed.txt", "bytecodes.txt")) Files.copy(RunnerTest.DATA.resolve(f), bin.resolve(f));
         Files.copy(RunnerTest.DATA.resolve("fake_tornado.py"), bin.resolve("tornado.py"));
@@ -128,7 +122,7 @@ class MeasureLockTest {
         Environment env = Environment.discover(settings);
         SessionStore store = new SessionStore(tmp.resolve("sessions"));
         Runner runner = new Runner(store);
-        Process py = pythonHolder(store.root(), "someone-else");
+        Process py = holder(store.root(), "someone-else");
         Session s;
         try {
             RunConfig c = new RunConfig();
@@ -151,7 +145,7 @@ class MeasureLockTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void perDeviceLocksLetOtherDevicesMeasureAndDiffSaysSo() throws Exception {
-        assumeTrue(python().isPresent(), "needs Python");
+        assumeTrue(Command.which("python3").isPresent() || Command.which("python").isPresent(), "the fake launcher needs Python");
         MeasureLock a = new MeasureLock(tmp, "cuda:0:0"), b = new MeasureLock(tmp, "cuda:0:1");
         assertTrue(a.acquire("s1", false, null, () -> true));
         try {
