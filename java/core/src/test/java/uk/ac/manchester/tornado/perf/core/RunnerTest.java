@@ -299,7 +299,7 @@ class RunnerTest {
             assertTrue(!same.has("gpu_state") && !same.has("gpu_throttled_s") && !same.get("summary").asText().contains("GPU"), same.toString());
             assertTrue(!Comparison.diff(idle, idle).has("gpu_state"));
         } finally {
-            System.clearProperty("tornado.perf.nvidiaSmi");
+            System.setProperty("tornado.perf.nvidiaSmi", "none"); // as the build sets it: not the machine's
         }
     }
 

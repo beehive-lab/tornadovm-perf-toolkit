@@ -261,7 +261,7 @@ class AgentApiTest {
             assertTrue(done.at("/gpu/note").asText().startsWith("Held back while busy (thermal slowdown "), done.toString());
             assertTrue(!done.path("warnings").toString().contains("held back")); // a state, not a warning
         } finally {
-            System.clearProperty("tornado.perf.nvidiaSmi");
+            System.setProperty("tornado.perf.nvidiaSmi", "none"); // as the build sets it: not the machine's
         }
     }
 
