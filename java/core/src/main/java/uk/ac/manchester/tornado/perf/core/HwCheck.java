@@ -254,6 +254,12 @@ public final class HwCheck {
                 fail(c, "No GPU samples were taken during the run on " + gpu.key() + ".");
                 return;
             }
+            if (cond.path("busy_s").asDouble(0) < GpuState.THROTTLED_S) {
+                fail(c, "The GPU was not seen busy during the run on " + gpu.key() + " (" + samples + " samples, "
+                        + PyFormat.fixed(environment.path("gpu").path("sampled").path("interval_s").asDouble(), 1)
+                        + " s apart): give a program that keeps the GPU busy for a few seconds, e.g. -- examples/matmul/MatMul.java 4096 20.");
+                return;
+            }
             states.add(cond);
         }
         if (GpuState.statesDiffer(states.get(0), states.get(1))) {
@@ -314,7 +320,9 @@ public final class HwCheck {
         ObjectNode v = Validation.validate(env, store, app, null, includeUnsupported, progress);
         int agree = 0, disagree = 0, other = 0;
         List<String> wrong = new ArrayList<>();
+        java.util.Set<String> blocked = new java.util.TreeSet<>();
         for (JsonNode k : v.path("checks")) {
+            if (k.path("observed").asText().equals("blocked")) blocked.add(k.path("tool").asText() + ": " + k.path("detail").asText());
             if (!k.path("session").asText().isEmpty()) ((ArrayNode) c.get("sessions")).add(k.path("session").asText());
             Boolean a = Validation.agrees(k.path("expected").asText(), k.path("observed").asText());
             if (a == null) other++;
@@ -326,7 +334,8 @@ public final class HwCheck {
             }
         }
         ((ObjectNode) c.get("data")).set("checks", v.path("checks"));
-        String counts = agree + " agree, " + disagree + " disagree, " + other + " not compared";
+        String counts = agree + " agree, " + disagree + " disagree, " + other + " not compared"
+                + (blocked.isEmpty() ? "" : " (blocked by this machine: " + String.join("; ", blocked) + ")");
         if (agree + disagree == 0) skip(c, "Nothing to compare (" + counts + ").");
         else if (disagree > 0) fail(c, counts + ": " + String.join("; ", wrong));
         else c.put("detail", counts + ".");
