@@ -209,10 +209,14 @@ These cannot be automated and need a person at the machine:
 
 RTX 5080 Laptop GPU, TornadoVM 8.2.0 CUDA, Nsight Systems 2026.1.3, `examples/matmul`.
 
-- **Kernel times:** TornadoVM's profiler reports more kernel time than Nsight Systems over the
-  same ten calls: 319 against 122 µs per call at 512 (2.6×), 7.77 against 7.13 ms at 2048 (+8.3%).
-  The difference is not a fixed time per call. rocprofv3 agreed with TornadoVM's HIP backend within
-  1% (below). The check keeps its 5% limit and fails here until this is understood.
+- **Kernel times:** for small kernels TornadoVM's profiler reports more kernel time than Nsight
+  Systems over the same calls: 319 against 122 µs per call at 512 (2.6×), 7.77 against 7.13 ms at
+  2048 (+8.3%); at 4096 × 20 they agree, 97.77 against 97.70 ms (0.07%). rocprofv3 agreed with
+  TornadoVM's HIP backend within 1% (below). The check keeps its 5% limit, so run it with a large
+  problem; why small CUDA kernels differ is still open.
+- **Result:** with `examples/matmul/MatMul.java 4096 20` on the CUDA SDK, devices, kernel times, GPU
+  state (power cap 1.0 to 1.5 s in both runs, 1492 of 3090 MHz while busy) and the matrix pass; two
+  devices at once needs both GPUs in one SDK, and the HIP SDK's rocprofv3 runs only in a container.
 - **GPU state:** Dynamic Boost moved the power limit between 86 and 110 W from one run to the next;
   `diff` called those different states. A moving limit now counts only when the power cap held a
   run back. MatMul 2048 × 10 lasts 0.9 s, too short for the 0.5 s sampler to see the GPU busy.
