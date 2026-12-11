@@ -158,7 +158,8 @@ TORNADO_PERF_LOCK_SCOPE=device tornado-perf hwcheck --out hwcheck-<machine> --ex
 | Check | Passes when |
 |---|---|
 | `devices` | TornadoVM lists a device, and every `--expect` backend |
-| `kernel-times` | Nsight Systems (CUDA, PTX) and rocprofv3 (HIP) give each task's kernel time per call within 5% of TornadoVM's profiler |
+| `kernel-times` | Nsight Systems (CUDA, PTX) and rocprofv3 (HIP) give each task's kernel time per call within 5% of TornadoVM's profiler; Nsight Systems exports its report within 30 s |
+| `gpu-state` | two runs on the NVIDIA GPU (PTX or CUDA first) both have GPU samples and worked in the same state, so `diff` has nothing to say about the GPU |
 | `concurrent` | runs on GPUs of two vendors at the same time each record the other (needs `TORNADO_PERF_LOCK_SCOPE=device`) |
 | `matrix` | no tool/target pair contradicts the matrix (the `validate` run below) |
 | `install`, `metal` | manual: the report says what to do |
