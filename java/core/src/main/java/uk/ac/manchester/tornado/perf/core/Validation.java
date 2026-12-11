@@ -38,12 +38,20 @@ public final class Validation {
 
     /** null: not comparable (not run, skipped, manual). */
     static Boolean agrees(String expected, String observed) {
-        if (Set.of("not-run", "skipped", "manual").contains(observed)) return null;
+        if (Set.of("not-run", "skipped", "manual", "blocked").contains(observed)) return null;
         return switch (expected) {
             case "supported" -> observed.equals("works");
             case "partial" -> observed.equals("works") || observed.equals("no-device-data");
             default -> observed.equals("fails");
         };
+    }
+
+    /** Why this machine keeps the tool from recording at all, or null: perf with kernel.perf_event_paranoid above 1. */
+    static String blockedBy(Environment env, String tool) {
+        Tools.Status st = env.tools.get(tool);
+        if (st == null) return null;
+        for (String note : st.notes) if (tool.equals("perf") && note.startsWith("kernel.perf_event_paranoid=")) return note;
+        return null;
     }
 
     public static ObjectNode validate(Environment env, SessionStore store, RunConfig config, List<String> tools, boolean includeUnsupported,
@@ -79,6 +87,15 @@ public final class Validation {
                 }
                 if (support.status().equals("unsupported") && !includeUnsupported) {
                     check.put("observed", "skipped").put("detail", support.reason());
+                    continue;
+                }
+                if (tool.equals("jmh") && !config.mode.equals("jmh")) {
+                    check.put("observed", "skipped").put("detail", "JMH needs a benchmark JAR (--jmh JAR).");
+                    continue;
+                }
+                String blocked = blockedBy(env, tool);
+                if (blocked != null) {  // the machine's setting, not the tool, decides: not a result about the matrix
+                    check.put("observed", "blocked").put("detail", blocked);
                     continue;
                 }
                 progress.accept("[validate] " + tool + " on " + target.label() + " ...");

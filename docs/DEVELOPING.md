@@ -152,16 +152,21 @@ The hardware check runs everything below in one go and writes `hwcheck-report.md
 exits with code 1 when a check fails:
 
 ```bash
-TORNADO_PERF_LOCK_SCOPE=device tornado-perf hwcheck --out hwcheck-<machine> --expect cuda --expect hip
+TORNADO_PERF_LOCK_SCOPE=device tornado-perf hwcheck --out hwcheck-<machine> --expect cuda -- examples/matmul/MatMul.java 4096 20
 ```
+
+Give a program that keeps the GPU busy for a few seconds: GPU state is sampled every 0.5 s, and a
+run the sampler never sees busy fails `gpu-state` with that hint. Each TornadoVM SDK has its own
+backends; on a machine with one SDK per backend (the rog: CUDA, HIP), run it once per SDK with
+`--tornado-sdk`.
 
 | Check | Passes when |
 |---|---|
 | `devices` | TornadoVM lists a device, and every `--expect` backend |
 | `kernel-times` | Nsight Systems (CUDA, PTX) and rocprofv3 (HIP) give each task's kernel time per call within 5% of TornadoVM's profiler; Nsight Systems exports its report within 30 s |
-| `gpu-state` | two runs on the NVIDIA GPU (PTX or CUDA first) both have GPU samples and worked in the same state, so `diff` has nothing to say about the GPU |
+| `gpu-state` | two runs on the NVIDIA GPU (PTX or CUDA first) were both seen busy and worked in the same state, so `diff` has nothing to say about the GPU |
 | `concurrent` | runs on GPUs of two vendors at the same time each record the other (needs `TORNADO_PERF_LOCK_SCOPE=device`) |
-| `matrix` | no tool/target pair contradicts the matrix (the `validate` run below) |
+| `matrix` | no tool/target pair contradicts the matrix (the `validate` run below); JMH without `--jmh JAR` is skipped, and perf with `kernel.perf_event_paranoid` above 1 is reported as blocked by the machine, not compared |
 | `install`, `metal` | manual: the report says what to do |
 
 `--check C` (repeatable) runs only some of them; the application options are those of `validate`.
@@ -199,6 +204,20 @@ These cannot be automated and need a person at the machine:
   `--jvm` and `--params` behave as expected with the installed TornadoVM version.
 - **Device selection:** confirm `-D<graph>.<task>.device=<driver:device>` moves the task to the
   selected device (visible in the profiler output `DEVICE` field).
+
+### Checked so far: the first hwcheck on the rog (December 2026)
+
+RTX 5080 Laptop GPU, TornadoVM 8.2.0 CUDA, Nsight Systems 2026.1.3, `examples/matmul`.
+
+- **Kernel times:** TornadoVM's profiler reports more kernel time than Nsight Systems over the
+  same ten calls: 319 against 122 µs per call at 512 (2.6×), 7.77 against 7.13 ms at 2048 (+8.3%).
+  The difference is not a fixed time per call. rocprofv3 agreed with TornadoVM's HIP backend within
+  1% (below). The check keeps its 5% limit and fails here until this is understood.
+- **GPU state:** Dynamic Boost moved the power limit between 86 and 110 W from one run to the next;
+  `diff` called those different states. A moving limit now counts only when the power cap held a
+  run back. MatMul 2048 × 10 lasts 0.9 s, too short for the 0.5 s sampler to see the GPU busy.
+- **perf:** Ubuntu's `kernel.perf_event_paranoid` is 4, so perf could not record: blocked by the
+  machine, not a result about the matrix. JMH needs a benchmark JAR.
 
 ### Checked so far: rocprofv3 with TornadoVM's HIP backend
 

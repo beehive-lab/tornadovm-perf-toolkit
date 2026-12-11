@@ -291,7 +291,9 @@ public final class GpuState {
     }
 
     /** Whether two runs worked in different GPU states: different throttle reasons, busy clocks more than CLOCK_DIFFERS apart, or
-     *  different power limits (battery against mains). A laptop GPU at its power limit in both runs is the same state. */
+     *  different power limits while the power cap held a run back. A laptop GPU at its power limit in both runs is the same state;
+     *  so are runs whose limit moved without capping them: laptops move it all the time (NVIDIA Dynamic Boost: 86 to 110 W
+     *  between runs on the rog's RTX 5080), and a limit the GPU never reached did not change how it worked. */
     public static boolean statesDiffer(JsonNode a, JsonNode b) {
         java.util.Set<String> ha = new java.util.TreeSet<>(), hb = new java.util.TreeSet<>();
         a.path("held").fieldNames().forEachRemaining(ha::add);
@@ -299,7 +301,8 @@ public final class GpuState {
         if (!ha.equals(hb)) return true;
         double ca = a.path("busy_sm_clock_mhz").asDouble(0), cb = b.path("busy_sm_clock_mhz").asDouble(0);
         if (ca > 0 && cb > 0 && Math.abs(ca - cb) / Math.max(ca, cb) > CLOCK_DIFFERS) return true;
-        return a.path("power_limit_w").isNumber() && b.path("power_limit_w").isNumber()
+        boolean capped = ha.contains("sw_power_cap");  // the same held reasons in both runs here
+        return capped && a.path("power_limit_w").isNumber() && b.path("power_limit_w").isNumber()
                 && Math.abs(a.get("power_limit_w").asDouble() - b.get("power_limit_w").asDouble()) >= 1;
     }
 }
