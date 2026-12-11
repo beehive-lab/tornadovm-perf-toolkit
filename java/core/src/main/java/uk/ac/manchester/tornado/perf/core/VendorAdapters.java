@@ -247,6 +247,8 @@ public final class VendorAdapters {
             String[][] names = {{"cuda_gpu_kern_sum", "gpukernsum"}, {"cuda_gpu_mem_time_sum", "gpumemtimesum"}};
             // One call for both reports: converting the report to SQLite is the slow part (minutes for a long run), so it is
             // done once; older Nsight versions name the reports differently: a second call with those names reuses the SQLite file.
+            // The report artifact records how long the export took (export_s; the hardware check limits it).
+            long started = System.nanoTime();
             for (int column = 0; column < 2; column++) {
                 List<String[]> missing = new ArrayList<>();
                 for (String[] pair : names) {
@@ -263,6 +265,7 @@ public final class VendorAdapters {
                     if (!found.isEmpty()) arts.add(Adapters.artifact(id(), "export", ctx.rel(found.get(0)), pair[0]));
                 }
             }
+            arts.get(0).put("export_s", Math.round((System.nanoTime() - started) / 1e8) / 10.0);
             return arts;
         }
     };

@@ -49,7 +49,7 @@ The default sessions folder is the per-user data directory
 | `config` | run configuration (application, arguments, JVM options, device tasks) |
 | `environment` | OS, CPU, TornadoVM and JDK versions, tool versions |
 | `passes` | per launch: `index`, `tools`, `command`, `exit_code`, `wall_time_s`, `dir` |
-| `artifacts` | `tool`, `kind` (`profile`, `bytecodes`, `jfr`, `report`, `export`, `flamegraph`, `log`), `path` (relative), `label` |
+| `artifacts` | `tool`, `kind` (`profile`, `bytecodes`, `jfr`, `report`, `export`, `flamegraph`, `log`), `path` (relative), `label`; Nsight Systems' `report` also has `export_s` (seconds its export took; added) |
 | `summaries` | per tool, normalized: `metrics`, `kernels` (`name`, `time_ns`, `calls`), `hot_methods` (`method`, `share`), `notes` |
 | `children`, `parent` | comparison ↔ runs |
 

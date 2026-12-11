@@ -100,6 +100,8 @@ class HwCheckTest {
         assertEquals(240_000.0, task.get("tornado_ns_per_call").asDouble());
         assertEquals(242_000.0, task.get("vendor_ns_per_call").asDouble());
         assertEquals(0.0083, task.get("difference").asDouble());
+        double export = c.at("/data/runs/0/export_s").asDouble(-1);
+        assertTrue(export >= 0 && export < HwCheck.EXPORT_LIMIT_S, c.toString());  // the stand-in exports at once
 
         fakeNsys(2_400_000);  // 480 us per call: twice TornadoVM's
         r = run(List.of("kernel-times"), null, app());
@@ -115,6 +117,23 @@ class HwCheckTest {
         env.tools.values().forEach(t -> { if (!Tools.BUILTIN.containsKey(t.id)) t.installed = false; });
         JsonNode c = check(run(List.of("kernel-times"), null, app()), "kernel-times");
         assertEquals("skip", c.get("status").asText());
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void theGpuStateIsSampledAndTheSameInTwoRuns() throws Exception {
+        JsonNode c = check(run(List.of("gpu-state"), null, app()), "gpu-state");
+        assertEquals("skip", c.get("status").asText(), c.toString());  // the build's nvidia-smi is "none": no GPU state
+        System.setProperty("tornado.perf.nvidiaSmi", DATA.resolve("fake_nvidia_smi.py").toString());
+        try {
+            c = check(run(List.of("gpu-state"), null, app("--extra-ms", "1200")), "gpu-state");  // long enough to be held back in both
+            assertEquals("pass", c.get("status").asText(), c.toString());
+            assertEquals(2, c.at("/data/runs").size());
+            for (JsonNode r : c.at("/data/runs")) assertTrue(r.get("samples").asInt() > 0, r.toString());
+            assertTrue(c.get("detail").asText().startsWith("ptx:2:0: thermal slowdown"), c.get("detail").asText());
+        } finally {
+            System.setProperty("tornado.perf.nvidiaSmi", "none");
+        }
     }
 
     @Test

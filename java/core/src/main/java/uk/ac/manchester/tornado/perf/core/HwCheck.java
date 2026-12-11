@@ -34,12 +34,15 @@ public final class HwCheck {
     public static final double KERNEL_TOLERANCE = 0.05;
     /** Vendor tools whose kernel times are compared with TornadoVM's. */
     static final List<String> KERNEL_TOOLS = List.of("nsight-systems", "rocprofv3");
+    /** Nsight Systems must export its report within this many seconds (osrt tracing once made it take minutes). */
+    public static final double EXPORT_LIMIT_S = 30;
 
     /** The checks, in the order they run; {@code matrix} runs every allowed tool/target pair and takes longest. */
     public static final Map<String, String> CHECKS = new LinkedHashMap<>();
     static {
         CHECKS.put("devices", "Devices and tools");
         CHECKS.put("kernel-times", "Vendor kernel times agree with TornadoVM's");
+        CHECKS.put("gpu-state", "GPU state: sampled, and the same in two runs");
         CHECKS.put("concurrent", "Two devices at once: each run records the other");
         CHECKS.put("matrix", "Every tool/target pair the matrix allows");
         CHECKS.put("install", "Install and upgrade");
@@ -65,6 +68,7 @@ public final class HwCheck {
             switch (id) {
                 case "devices" -> devices(env, o.expect(), c);
                 case "kernel-times" -> kernelTimes(env, runner, app, c);
+                case "gpu-state" -> gpuState(env, runner, app, c);
                 case "concurrent" -> concurrent(env, runner, app, c);
                 case "matrix" -> matrix(env, store, app, o.includeUnsupported(), c, progress);
                 case "install" -> manual(c, "Install the new package over the previous release (.deb: `sudo apt install ./tornado-perf_*.deb`; "
@@ -183,6 +187,14 @@ public final class HwCheck {
                 }
                 ArrayNode rows = compareKernelTimes(s, tool);
                 run.set("tasks", rows);
+                for (JsonNode a : s.artifacts()) {
+                    if (!Json.text(a, "tool").equals(tool) || !a.has("export_s")) continue;
+                    double export = a.get("export_s").asDouble();
+                    run.put("export_s", export);
+                    if (export > EXPORT_LIMIT_S) {
+                        problems.add(String.format(Locale.ROOT, "%s on %s: the export took %.1f s (limit %.0f s)", tool, t.key(), export, EXPORT_LIMIT_S));
+                    }
+                }
                 if (rows.isEmpty()) problems.add(tool + " on " + t.key() + ": no kernel matched TornadoVM's tasks");
                 for (JsonNode r : rows) {
                     if (!r.get("ok").asBoolean()) {
@@ -196,6 +208,60 @@ public final class HwCheck {
         if (runs.isEmpty()) skip(c, "No device with a vendor kernel tool (" + String.join(", ", KERNEL_TOOLS) + ") installed and supported.");
         else if (!problems.isEmpty()) fail(c, String.join("; ", problems));
         else c.put("detail", runs.size() + " run(s) within " + Math.round(KERNEL_TOLERANCE * 100) + "% per call.");
+    }
+
+    /**
+     * Two runs on the first NVIDIA GPU: each must have GPU samples (taken while it ran), and the two must have worked in the same
+     * state, so diff raises no GPU note between runs that only differ by chance.
+     */
+    static void gpuState(Environment env, Runner runner, RunConfig app, ObjectNode c) {
+        List<Target> nvidia = devices(env).stream().filter(t -> t.deviceType.equals("gpu") && GpuState.isNvidia(t.toJson())).toList();
+        Target gpu = nvidia.stream().filter(t -> List.of("ptx", "cuda").contains(t.backend)).findFirst()
+                .orElse(nvidia.isEmpty() ? null : nvidia.get(0));  // CUDA's own backends first
+        if (gpu == null) {
+            skip(c, "No NVIDIA GPU.");
+            return;
+        }
+        ArrayNode runs = ((ObjectNode) c.get("data")).putArray("runs");
+        List<JsonNode> states = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            Session s;
+            try {
+                s = runner.start(env, app, gpu, List.of("tornado-profiler"), true);
+            } catch (IllegalArgumentException | IOException e) {
+                fail(c, "The run on " + gpu.key() + " failed to start: " + e.getMessage());
+                return;
+            }
+            ((ArrayNode) c.get("sessions")).add(s.id());
+            JsonNode environment = s.json().path("environment");
+            ObjectNode cond = GpuState.condition(environment);
+            int samples = environment.path("gpu").path("sampled").path("samples").asInt(0);
+            ObjectNode run = runs.addObject();
+            run.put("session", s.id()).put("status", s.status()).put("samples", samples);
+            if (cond != null) {
+                run.set("state", cond);
+                run.put("described", GpuState.describe(cond));
+            }
+            if (!s.status().equals(Session.COMPLETED)) {
+                fail(c, "The run on " + gpu.key() + " " + s.status() + (s.message().isEmpty() ? "." : ": " + s.message()));
+                return;
+            }
+            if (cond == null) {
+                skip(c, "nvidia-smi gave no GPU state for " + gpu.key() + ".");
+                return;
+            }
+            if (samples == 0) {
+                fail(c, "No GPU samples were taken during the run on " + gpu.key() + ".");
+                return;
+            }
+            states.add(cond);
+        }
+        if (GpuState.statesDiffer(states.get(0), states.get(1))) {
+            fail(c, "Two runs of the same program on " + gpu.key() + " worked in different states: " + GpuState.describe(states.get(0))
+                    + " against " + GpuState.describe(states.get(1)) + ".");
+        } else {
+            c.put("detail", gpu.key() + ": " + GpuState.describe(states.get(0)) + "; the same in both runs.");
+        }
     }
 
     /** Two runs on two devices at the same time: each must record the other (per-device locks). */

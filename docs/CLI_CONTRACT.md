@@ -44,7 +44,7 @@ program it started, saves the session as `cancelled` and reports `interrupted`.
 | `sessions [--project ID]` | `folder`, `sessions` |
 | `sessions delete [ID]… [--failed] [--older-than AGE] [--dry-run] [--yes]` | `delete` (id, name, status, bytes, reason, baseline), `keep` (id, reason), `count`, `bytes`; then `deleted`, or `dry_run`. With `--json`, `--yes` is required to delete |
 | `validate [--out DIR]` | `report`, `files` |
-| `hwcheck [--out DIR] [--check C]... [--expect BACKEND]... [--include-unsupported] [-- APP]` | `report` (`hwcheck`: 1, `created`, `machine`, `checks`, `counts`, `passed`), `files` (Markdown, JSON). Added, contract 1. Each check has `id` (`devices`, `kernel-times`, `concurrent`, `matrix`, `install`, `metal`), `title`, `status` (`pass`, `fail`, `skip`, `manual`), `detail`, `sessions` and `data`; exit code 1 when a check failed |
+| `hwcheck [--out DIR] [--check C]... [--expect BACKEND]... [--include-unsupported] [-- APP]` | `report` (`hwcheck`: 1, `created`, `machine`, `checks`, `counts`, `passed`), `files` (Markdown, JSON). Added, contract 1. Each check has `id` (`devices`, `kernel-times`, `gpu-state`, `concurrent`, `matrix`, `install`, `metal`), `title`, `status` (`pass`, `fail`, `skip`, `manual`), `detail`, `sessions` and `data`; exit code 1 when a check failed |
 | `agent tools` | `agent_api`, `tools` (name, description, inputSchema): the agent API's tools ([AGENT_API.md](AGENT_API.md)) |
 | `agent call TOOL [JSON] [--allow-root DIR]... [--projects-only] [--allow-host HOST]... [--policy FILE]` | `agent_api` and the tool's result; errors add `error_detail` (code, message, hint, valid, fix, retryable, details) |
 
