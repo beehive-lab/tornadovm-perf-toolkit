@@ -51,10 +51,13 @@ The icons are in `packaging/` (`packaging/icons/make_icons.py` makes them from `
 
 ### In CI
 
-`.github/workflows/release.yml` builds the `.deb`, both `.dmg` (Apple silicon, Intel) and the `.msi`,
-self-tests the command line of the `.deb` and the macOS app, signs the `.msi` when the
-`WINDOWS_CERTIFICATE_PFX` and `WINDOWS_CERTIFICATE_PASSWORD` secrets exist, and builds the TornadoPulse
-and TornadoViz wheels. It runs on a version tag (`v1.2.3`: a draft GitHub release), with
+`.github/workflows/release.yml` builds the `.deb`, both `.dmg` (`-arm64` for Apple silicon, `-x86_64`
+for Intel) and the `.msi`, each with its own Java runtime, and the TornadoPulse and TornadoViz wheels.
+Before keeping an installer it installs it (`.deb`, `.msi`) or opens it (`.dmg`) and runs its
+`tornado-perf`. It signs the `.msi` when the `WINDOWS_CERTIFICATE_PFX` and
+`WINDOWS_CERTIFICATE_PASSWORD` secrets exist; the macOS app is signed ad hoc (no Developer ID or
+notarization yet, so macOS asks before opening it the first time). It runs on a version tag
+(`v1.2.3`: installers of version 1.2.3 and a draft GitHub release with them and `SHA256SUMS`), with
 **Actions → Release → Run workflow**, or the label `installers` on a pull request (no release).
 
 ### Before a release
@@ -62,9 +65,14 @@ and TornadoViz wheels. It runs on a version tag (`v1.2.3`: a draft GitHub releas
 1. `python3 tools/ci.py` on Linux, and the `javafx` stage on macOS and Windows (CI with "hosted").
 2. `tornado-perf hwcheck` on the machines that have the GPUs (the ROG for CUDA and HIP, the Mac for Metal; see
    [Validating on real hardware](#validating-on-real-hardware)); attach `hwcheck-report.md` to the release.
-3. Tag `v<version>` and review the draft release.
+3. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. Tags are `v<major>.<minor>.<patch>`
+   (installers need numbers only); the workflow refuses others.
+4. Review the draft release on GitHub (installers, wheels, `SHA256SUMS`, notes) and publish it.
 
-The package version is `VERSION` in `java/package.sh` and `java/package.cmd`.
+The installers take their version from the tag (`TPK_VERSION`; `java/package.sh` and `package.cmd`
+use it when set, else the Maven version, `0.1.0`). The `.deb` adds the commit count and commit
+(`1.2.3-412.git0c5a0f7`), so a newer build installs as an upgrade; the `.msi` has a fixed upgrade
+code, so a newer one replaces the installed one.
 
 ## Local CI on your own machines (`tools/ci.py`)
 
