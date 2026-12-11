@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Trace and attach, against the stand-in application of the Python tests (tests/data/fake_app.py). */
+/** Trace and attach, against the stand-in application (java/testdata/fake_app.py). */
 class TraceTest {
     static final Path DATA = RunnerTest.DATA;
 
