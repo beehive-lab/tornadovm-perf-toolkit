@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Runs against the stand-in TornadoVM launcher of the Python tests (tests/data/fake_tornado.py). */
+/** Runs against the stand-in TornadoVM launcher (java/testdata/fake_tornado.py). */
 class RunnerTest {
     static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../testdata").normalize();
 
