@@ -47,6 +47,7 @@ import uk.ac.manchester.tornado.perf.core.Shell;
 import uk.ac.manchester.tornado.perf.core.Sweeps;
 import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Trace;
+import uk.ac.manchester.tornado.perf.core.HwCheck;
 import uk.ac.manchester.tornado.perf.core.Validation;
 import uk.ac.manchester.tornado.perf.app.ArgParse.Exit;
 import uk.ac.manchester.tornado.perf.app.ArgParse.Help;
@@ -229,6 +230,13 @@ public final class Cli {
         appArgs(sub("validate", "Phase 0: check every tool/target combination on this machine")
                 .opt("--out", Kind.VALUE, "str", "validation", null, false, null, "folder for the report")
                 .flag("--include-unsupported", "also try combinations the matrix rejects"));
+        appArgs(sub("hwcheck", "hardware check for a release: run the real tools on this machine and write a report")
+                .opt("--out", Kind.VALUE, "str", "hwcheck", null, false, null, "folder for the report")
+                .opt("--check", Kind.APPEND, "str", null, List.copyOf(HwCheck.CHECKS.keySet()), false, null,
+                        "run only this check (repeatable); default: all")
+                .opt("--expect", Kind.APPEND, "str", null, null, false, "BACKEND",
+                        "a backend this machine must have (repeatable), e.g. --expect cuda --expect hip")
+                .flag("--include-unsupported", "matrix check: also try combinations the matrix rejects"));
         agentPolicyArgs(sub("mcp", "agent API: Model Context Protocol server on stdin/stdout (for AI agents)"));
         agentPolicyArgs(sub("agent", "agent API from the command line: list the tools, or call one")
                 .pos("action", "1", List.of("tools", "call"), null)
@@ -472,6 +480,7 @@ public final class Cli {
             case "import" -> commands.importCmd();
             case "sessions" -> commands.sessionsCmd();
             case "validate" -> commands.validate();
+            case "hwcheck" -> commands.hwcheck();
             case "mcp" -> AgentCli.mcp(this);
             case "agent" -> AgentCli.agent(this);
             default -> throw new IllegalStateException(command);
