@@ -22,7 +22,7 @@ mvn package                 # build and test (on Linux without a display: xvfb-r
 ./run.sh --self-test        # load the UI, call the bridge, print {"ok": true, ...}
 ```
 
-The tests' stand-in TornadoVM launcher, `nvidia-smi`, `nsys` and applications are small Python 3
+The tests' stand-in TornadoVM launcher, `nvidia-smi`, `nsys`, `rocprofv3` and applications are small Python 3
 scripts in `java/testdata`; without Python those tests are skipped.
 
 ### Installers

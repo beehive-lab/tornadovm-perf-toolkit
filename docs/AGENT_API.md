@@ -124,7 +124,7 @@ A finished run's result (about 2–3 KB):
 ## 4. A profiling loop
 
 From [`examples/agent/mcp_loop.py`](../examples/agent/mcp_loop.py), run as a test against the
-stand-in TornadoVM (`tests/data/fake_tornado.py`; the "source code" of the stand-in program is a
+stand-in TornadoVM (`java/testdata/fake_tornado.py`; the "source code" of the stand-in program is a
 flags file next to it):
 
 1. **Question → setup.** `environment` lists the devices; `goals` the questions.
