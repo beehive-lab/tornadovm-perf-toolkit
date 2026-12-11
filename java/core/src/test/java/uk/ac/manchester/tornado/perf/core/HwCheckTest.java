@@ -138,6 +138,36 @@ class HwCheckTest {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
+    void aGpuThatWasNeverSeenBusyFailsWithAHint() throws Exception {
+        System.setProperty("tornado.perf.nvidiaSmi", RunnerTest.wrapper(tmp, "idle", "FAKE_SMI_IDLE=1", DATA.resolve("fake_nvidia_smi.py")).toString());
+        try {
+            JsonNode c = check(run(List.of("gpu-state"), null, app("--extra-ms", "1200")), "gpu-state");
+            assertEquals("fail", c.get("status").asText(), c.toString());
+            assertTrue(c.get("detail").asText().contains("give a program that keeps the GPU busy for a few seconds"), c.get("detail").asText());
+        } finally {
+            System.setProperty("tornado.perf.nvidiaSmi", "none");
+        }
+    }
+
+    @Test
+    void aMovingPowerLimitIsTheSameStateUnlessThePowerCapHeldTheRunBack() {
+        // the rog's RTX 5080 Laptop: Dynamic Boost moved the limit between 86 and 110 W from one run to the next
+        ObjectNode a = Json.object(), b = Json.object();
+        a.putObject("held");
+        b.putObject("held");
+        a.put("power_limit_w", 110.0).put("busy_sm_clock_mhz", 2800.0);
+        b.put("power_limit_w", 86.0).put("busy_sm_clock_mhz", 2790.0);
+        assertFalse(GpuState.statesDiffer(a, b));
+        ((ObjectNode) a.get("held")).put("sw_power_cap", 2.0);
+        assertTrue(GpuState.statesDiffer(a, b));  // capped in one run only
+        ((ObjectNode) b.get("held")).put("sw_power_cap", 1.5);
+        assertTrue(GpuState.statesDiffer(a, b));  // capped in both, at different limits (battery against mains)
+        b.put("power_limit_w", 110.0);
+        assertFalse(GpuState.statesDiffer(a, b));
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
     void twoDevicesAtOnceRecordEachOther() throws Exception {
         JsonNode c = check(run(List.of("concurrent"), null, app()), "concurrent");
         assertEquals("skip", c.get("status").asText());  // the machine-wide lock allows one measurement at a time
@@ -172,5 +202,24 @@ class HwCheckTest {
         JsonNode c = check(run(List.of("matrix"), null, app()), "matrix");
         assertEquals("pass", c.get("status").asText(), c.toString());
         assertEquals("5 agree, 0 disagree, 1 not compared.", c.get("detail").asText());  // the plain-Java baseline is skipped
+    }
+
+    @Test
+    void jmhWithoutABenchmarkAndPerfBlockedByTheKernelAreNotCountedAgainstTheMatrix() throws Exception {
+        env.tools.values().forEach(t -> t.installed = false);
+        env.tools.get("jmh").installed = true;
+        Tools.Status perf = env.tools.get("perf");
+        assumeTrue(perf != null, "no perf tool entry");
+        perf.installed = true;
+        perf.path = "/bin/false";
+        perf.notes.add("kernel.perf_event_paranoid=4: sampling may need `sudo sysctl kernel.perf_event_paranoid=1`.");
+        JsonNode c = check(run(List.of("matrix"), null, app()), "matrix");
+        for (JsonNode k : c.at("/data/checks")) {
+            String tool = k.get("tool").asText(), observed = k.get("observed").asText();
+            if (tool.equals("jmh")) assertEquals("skipped", observed, k.toString());
+            if (tool.equals("perf") && !k.get("expected").asText().equals("unsupported")) assertEquals("blocked", observed, k.toString());
+        }
+        assertEquals("skip", c.get("status").asText(), c.toString());  // nothing left to compare
+        assertTrue(c.get("detail").asText().contains("blocked by this machine: perf: kernel.perf_event_paranoid=4"), c.get("detail").asText());
     }
 }
