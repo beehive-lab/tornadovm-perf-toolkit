@@ -4,7 +4,8 @@ TornadoInsight, CI scripts and other tools drive the toolkit through `tornado-pe
 `--json` (placed **before** the command), every command prints exactly one JSON document on
 stdout. Progress and errors go to stderr.
 
-Every document has `"contract": 1`. Fields may be added in later versions; existing fields keep
+Every document has `"contract": 1`. A field whose note starts with "only" or "with" is there only in that case;
+the others are always there. Fields may be added in later versions; existing fields keep
 their meaning until the contract number changes. Errors are `{"contract": 1, "error": "...",
 "error_code": "..."}` with exit code 1. `error` is for people; `error_code` is stable, for programs:
 `unknown-target`, `unknown-session`, `unknown-project`, `unknown-goal`, `goal-needs-command`,
@@ -24,18 +25,18 @@ program it started, saves the session as `cancelled` and reports `interrupted`.
 | `project create PATH [--name N] [--no-build-tool]` | `project` |
 | `project list` | `projects` |
 | `project show ID` | `project`, `sessions` (ids, newest first) |
-| `run --target KEY [--project ID \| -- APP] [--goal G \| --tool T...] [--task G.T]... [--repeat N] [--warmup N]` | `session`, `folder`, `advice`, `diff` (against the baseline, or the previous run of the same project and device; `diff.against` is `baseline` or `previous`), `is_baseline` |
+| `run --target KEY [--project ID \| -- APP] [--goal G \| --tool T...] [--task G.T]... [--repeat N] [--warmup N]` | `session`, `folder`, `advice`, `diff` (only with a reference: the baseline, or the previous run of the same project and device; `diff.against` is `baseline` or `previous`), `is_baseline` |
 | `compare --target KEY... [...]` | `session` (the comparison), `folder`, `advice`, `comparison` (rows, baseline, hints) |
 | `sweep --param P --values V --target KEY... [--where arg\|jvm\|setting] [--template T] [...]` | `session` (the sweep), `folder`, `advice`, `sweep` (values, targets, rows, crossover, best_value, summary) |
 | `rerun SESSION` | same as `run` / `compare` / `sweep` |
-| `trace [--name N] [--goal G \| --source S...] [--ready-url U \| --ready-port P \| --ready-log T] [--workload CMD] [--stop exit\|after-workload\|after-time\|manual] [--duration S] [--shell] [--cwd D] -- COMMAND` | `session` (kind `trace`, device detected from the profiler), `folder`, `advice`, `diff` (against the baseline or the previous trace with the same name), `is_baseline` |
+| `trace [--name N] [--goal G \| --source S...] [--ready-url U \| --ready-port P \| --ready-log T] [--workload CMD] [--stop exit\|after-workload\|after-time\|manual] [--duration S] [--shell] [--cwd D] -- COMMAND` | `session` (kind `trace`, device detected from the profiler), `folder`, `advice`, `diff` (only with a reference: the baseline or the previous trace with the same name), `is_baseline` |
 | `collect prepare NAME [--goal G \| --source S...]` | `session` (waiting), `instructions` (`jvm_options`, `posix_shell`, `powershell`, `cmd`, `docker`, `output_file`, `needs_output`) |
 | `collect finish SESSION` | `session`, `folder`, `advice` |
 | `jvms` | `jvms` (pid, main, tornado) |
 | `attach --pid PID [--goal quick\|java \| --tool jfr\|async-profiler...] [--duration S]` | `session`, `folder`, `advice` |
 | `baseline set\|clear\|show SESSION` | `baseline` (the pinned session id, or null) |
 | `report SESSION --html FILE` | `report` |
-| `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [...]` | `session`, `baseline` (given, or the pinned baseline), `diff`, `regression`, `report`, `saved_baseline`; exit code 2 on regression |
+| `gate --target KEY [--baseline ID\|ZIP] [--threshold F] [--report FILE] [--save-baseline ZIP] [...]` | `session`, `baseline` (given, or the pinned baseline; null without one), `diff` (only with a baseline), `regression`, `report` (with `--report`), `saved_baseline` (with `--save-baseline`); exit code 2 on regression |
 | `remote HOST run\|compare\|sweep\|attach ...` | as the remote command, plus `remote` (host, remote session id); the session is copied to the local store |
 | `remote HOST list` / `remote HOST fetch SESSION` | `sessions` / `session`, `folder` |
 | `advise SESSION` | `advice` |
