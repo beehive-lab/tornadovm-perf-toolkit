@@ -2,10 +2,13 @@
 name: Release
 
 # Builds the installers of the Java/JavaFX edition for every OS (jpackage, each with its own Java
-# runtime) and the wheels of the TornadoPulse and TornadoViz Python packages. Runs only when asked:
-# a version tag (v1.2.3, makes a draft release), "Run workflow" on the Actions page, or the label
-# "installers" on a pull request (builds and self-tests the installers, no release). macOS minutes
-# count 10x: use it when the packaging changed.
+# runtime): Linux .deb, Windows .msi, macOS .dmg for Apple silicon and Intel; and the wheels of the
+# TornadoPulse and TornadoViz Python packages. Each installer is installed (or opened) and its
+# tornado-perf command line run before it is kept. Runs only when asked: a version tag (v1.2.3:
+# installers of version 1.2.3 and a draft release with them and SHA256SUMS), "Run workflow" on the
+# Actions page, or the label "installers" on a pull request (builds and self-tests, no release).
+# macOS minutes count 10x: use it when the packaging changed.
+# Release: git tag v1.2.3 && git push origin v1.2.3, then review and publish the draft on GitHub.
 # Signing: the Windows .msi is signed when WINDOWS_CERTIFICATE_PFX (base64) and
 # WINDOWS_CERTIFICATE_PASSWORD exist. The macOS app is signed ad hoc by package.sh; Developer ID
 # signing and notarization of the .dmg are not wired up yet.
@@ -69,11 +72,24 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Version from the tag (v1.2.3 -> 1.2.3; other runs keep the Maven version)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags are v<major>.<minor>.<patch> (installers need a numeric version): $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "TPK_VERSION=$v" >> "$GITHUB_ENV"
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'
         run: |
           [ "$RUNNER_OS" = Linux ] && sudo apt-get install -y fakeroot
           java/package.sh installer
+          if [ "$RUNNER_OS" = macOS ]; then  # the two macOS builds: the architecture in the name (arm64, x86_64)
+            for f in java/target/dist/*.dmg; do mv "$f" "${f%.dmg}-$(uname -m).dmg"; done
+          fi
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -90,6 +106,22 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           "java/target/jpackage/image/TornadoVM Performance Toolkit.app/Contents/MacOS/tornado-perf" system
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/tpk-dmg java/target/dist/*.dmg
+          "/tmp/tpk-dmg/TornadoVM Performance Toolkit.app/Contents/MacOS/tornado-perf" --json goals > /dev/null
+          hdiutil detach /tmp/tpk-dmg
+      - name: Self-test the installed command line (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem java\target\dist\*.msi | Select-Object -First 1).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /l*v msi.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi.log -Tail 40; exit $p.ExitCode }
+          $exe = Get-ChildItem "$env:ProgramFiles\TornadoVM Performance Toolkit" -Recurse -Filter tornado-perf.exe | Select-Object -First 1
+          if (-not $exe) { Write-Error "tornado-perf.exe not installed"; exit 1 }
+          & $exe.FullName system
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe.FullName --json goals | Out-Null
+          exit $LASTEXITCODE
       - name: Sign installer (Windows)
         if: runner.os == 'Windows' && env.HAS_WIN_CERT == 'true'
         shell: pwsh
@@ -121,9 +153,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Collect the files and their checksums
+        run: |
+          mkdir release
+          find artifacts -type f \( -name '*.whl' -o -name '*.deb' -o -name '*.dmg' -o -name '*.msi' \) -exec cp {} release/ \;
+          cd release
+          ls -la
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
       - name: Create GitHub release (draft)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes \
-            $(find artifacts -type f \( -name '*.whl' -o -name '*.deb' -o -name '*.dmg' -o -name '*.msi' \))
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes release/*
