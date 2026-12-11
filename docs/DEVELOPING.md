@@ -60,7 +60,8 @@ and TornadoViz wheels. It runs on a version tag (`v1.2.3`: a draft GitHub releas
 ### Before a release
 
 1. `python3 tools/ci.py` on Linux, and the `javafx` stage on macOS and Windows (CI with "hosted").
-2. The hardware checks of [Validating on real hardware](#validating-on-real-hardware) on the machines that have the GPUs.
+2. `tornado-perf hwcheck` on the machines that have the GPUs (the ROG for CUDA and HIP, the Mac for Metal; see
+   [Validating on real hardware](#validating-on-real-hardware)); attach `hwcheck-report.md` to the release.
 3. Tag `v<version>` and review the draft release.
 
 The package version is `VERSION` in `java/package.sh` and `java/package.cmd`.
@@ -146,6 +147,24 @@ the rules still to confirm. This section describes how to check them and how to 
 ```bash
 tornado-perf system
 ```
+
+The hardware check runs everything below in one go and writes `hwcheck-report.md` and `.json`; it
+exits with code 1 when a check fails:
+
+```bash
+TORNADO_PERF_LOCK_SCOPE=device tornado-perf hwcheck --out hwcheck-<machine> --expect cuda --expect hip
+```
+
+| Check | Passes when |
+|---|---|
+| `devices` | TornadoVM lists a device, and every `--expect` backend |
+| `kernel-times` | Nsight Systems (CUDA, PTX) and rocprofv3 (HIP) give each task's kernel time per call within 5% of TornadoVM's profiler |
+| `concurrent` | runs on GPUs of two vendors at the same time each record the other (needs `TORNADO_PERF_LOCK_SCOPE=device`) |
+| `matrix` | no tool/target pair contradicts the matrix (the `validate` run below) |
+| `install`, `metal` | manual: the report says what to do |
+
+`--check C` (repeatable) runs only some of them; the application options are those of `validate`.
+The `validate` command below is the matrix check on its own.
 
 ```bash
 tornado-perf validate --out validation-<machine>
