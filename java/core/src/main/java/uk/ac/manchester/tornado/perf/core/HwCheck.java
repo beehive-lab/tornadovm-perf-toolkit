@@ -75,8 +75,10 @@ public final class HwCheck {
                         + "it must upgrade, not conflict), start the app and `tornado-perf system`; on macOS open the .dmg and start the app.");
                 case "metal" -> {
                     if (env.targets().stream().noneMatch(t -> t.backend.equals("metal"))) skip(c, "No Metal target on this machine.");
-                    else manual(c, "Profile examples/matmul on the Metal target with goal kernels: the kernel dump must show whether "
-                            + "simdgroup matrix operations are used, and kernel-bound advice must name them when they are not.");
+                    else manual(c, "Profile examples/matmul on the Metal target with goal kernels (tornado-perf --json run --target metal:0:0 "
+                            + "--goal kernels -- examples/matmul/MatMul.java 4096 20): the kernel-bound finding must show local memory "
+                            + "and matrix units as recorded (false for this kernel) and point to KernelContext tiling, then simdgroup "
+                            + "matrix operations.");
                 }
                 default -> throw new IllegalStateException(id);
             }
