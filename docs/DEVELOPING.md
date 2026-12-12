@@ -231,6 +231,17 @@ RTX 5080 Laptop GPU, TornadoVM 8.2.0 CUDA, Nsight Systems 2026.1.3, `examples/ma
 - **perf:** Ubuntu's `kernel.perf_event_paranoid` is 4, so perf could not record: blocked by the
   machine, not a result about the matrix. JMH needs a benchmark JAR.
 
+### Checked so far: hwcheck on the Mac (December 2026)
+
+M4 Pro, TornadoVM 8.2.0 Metal, `examples/matmul/MatMul.java 4096 20`: passed. The Metal device and
+5 tools were found; the matrix check had 5 agree, 0 disagree (TornadoVM profiler, bytecodes,
+kernels and JFR on Metal, JFR on plain Java). Kernel times, GPU state and two devices at once do
+not apply (no vendor kernel tool for Metal, no NVIDIA GPU, one GPU). The manual Metal check showed
+that the kernel-bound advice for the untiled kernel named only KernelContext tiling, although
+simdgroup matrix operations gave the M4 Pro's MatMul more than tiling did (2.21 to 1.30 s in the
+agent session): on Metal it now names them from the first step, with local memory and matrix units
+as evidence.
+
 ### Checked so far: rocprofv3 with TornadoVM's HIP backend
 
 On the rog (Ryzen AI 9 HX 370 with a Radeon 890M, gfx1150, Ubuntu 26.04), with TornadoVM 8.2.0 HIP

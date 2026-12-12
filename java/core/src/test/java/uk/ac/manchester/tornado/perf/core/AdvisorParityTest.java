@@ -80,4 +80,26 @@ class AdvisorParityTest {
         i.forEachRemaining(out::add);
         return out;
     }
+
+    /** On Metal, the first-step kernel-bound advice also names simdgroup matrix operations when the kernel does not use them. */
+    @Test
+    void onMetalTheKernelBoundAdviceNamesSimdgroupMatrixOperations() throws Exception {
+        SessionStore store = new SessionStore(Golden.copyTree(FIXTURES.resolve("sessions"), tmp.resolve("metal")));
+        Path file = tmp.resolve("metal/naive/session.json");
+        com.fasterxml.jackson.databind.node.ObjectNode s = (com.fasterxml.jackson.databind.node.ObjectNode) Json.read(file);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) s.get("target")).put("backend", "metal").put("vendor", "apple")
+                .put("name", "Apple M4 Pro").put("runtime", "Metal").put("key", "metal:0:0");
+        Json.write(file, s);
+        JsonNode bound = null;
+        for (JsonNode f : Advisor.adviseSession(store, "naive", null).path("runs").get(0).path("findings")) {
+            if (f.path("id").asText().equals("kernel-bound")) bound = f;
+        }
+        assertTrue(bound != null, "no kernel-bound finding");
+        assertTrue(bound.path("fix").asText().contains("tile the computation with the KernelContext API. Then use the GPU's matrix units, "
+                + "which the generated kernel does not use yet: KernelContext simdgroup matrix operations on Metal"), bound.toString());
+        assertEquals(false, bound.at("/evidence/matrix units").asBoolean(true));
+        // the same session on the NVIDIA GPU it was recorded on: no simdgroup advice
+        JsonNode ptx = Advisor.adviseSession(new SessionStore(Golden.copyTree(FIXTURES.resolve("sessions"), tmp.resolve("ptx"))), "naive", null);
+        assertTrue(!ptx.toString().contains("simdgroup matrix operations on Metal"), ptx.toString());
+    }
 }
