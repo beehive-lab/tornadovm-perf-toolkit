@@ -6,7 +6,10 @@
 # jpackage builds for the OS it runs on: run it on macOS, Linux and Windows to get all three.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=0.1.0
+JAR_VERSION=0.1.0  # the Maven version: names the app's jar
+# the installers' version: TPK_VERSION (the release workflow sets it from the tag v1.2.3), else the Maven version
+VERSION=${TPK_VERSION:-$JAR_VERSION}
+case "$VERSION" in *[!0-9.]*|.*|*.|*..*) echo "version must be numbers and dots (e.g. 1.2.3): $VERSION" >&2; exit 2 ;; esac
 # .deb/.rpm release: commit count + commit (e.g. 0.1.0-412.git0c5a0f7), so a newer build installs as an
 # upgrade (the count orders builds, the commit names them); RELEASE=... overrides it, 1 without git
 if [ -z "${RELEASE:-}" ]; then
@@ -19,7 +22,7 @@ MODULES=java.base,java.desktop,java.logging,java.management,java.naming,java.net
 NAME="TornadoVM Performance Toolkit"
 mvn -q -B package -DskipTests
 rm -rf target/jpackage && mkdir -p target/jpackage/input
-cp app/target/tornado-perf-app-$VERSION.jar app/target/lib/*.jar target/jpackage/input/
+cp app/target/tornado-perf-app-$JAR_VERSION.jar app/target/lib/*.jar target/jpackage/input/
 case "$(uname -s)" in
   Darwin) OS=mac; ICON=../packaging/macos/icon.icns ;;  # made by packaging/icons/make_icons.py
   *)      OS=linux; ICON=../packaging/icons/icon-256.png ;;
@@ -33,7 +36,7 @@ fi
 IMAGE=target/jpackage/image
 if [ "$OS" = mac ]; then JP_TYPE=app-image; JP_VERSION=1.0.0; JP_DEST=$IMAGE; else JP_TYPE=$TYPE; JP_VERSION=$VERSION; JP_DEST=target/dist; fi
 ARGS=(--type "$JP_TYPE" --name "$NAME" --app-version "$JP_VERSION" --vendor "Beehive Lab"
-      --input target/jpackage/input --main-jar tornado-perf-app-$VERSION.jar
+      --input target/jpackage/input --main-jar tornado-perf-app-$JAR_VERSION.jar
       --main-class uk.ac.manchester.tornado.perf.app.Launcher
       --dest "$JP_DEST" --java-options "-Xmx2g"
       # the tornado-perf command line as a second launcher (bin/ on Linux, Contents/MacOS/ on macOS)
