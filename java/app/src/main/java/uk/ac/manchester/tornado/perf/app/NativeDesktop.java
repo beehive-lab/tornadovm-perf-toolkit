@@ -40,6 +40,47 @@ final class NativeDesktop implements Api.Desktop {
         openWithSystem(path.toAbsolutePath().toString());
     }
 
+    /**
+     * A problem in a system dialog, for when there is no window and no terminal. With {@code action} the dialog offers
+     * it next to "Close" and returns whether it was chosen. Nothing happens where no dialog program exists.
+     */
+    static boolean problem(String title, String text, String action) {
+        List<String> cmd;
+        if (MAC) {
+            String buttons = action == null ? "{\"Close\"}" : "{\"Close\", " + applescript(action) + "}";
+            cmd = List.of("osascript", "-e", "button returned of (display dialog " + applescript(text) + " with title " + applescript(title)
+                    + " buttons " + buttons + " default button " + (action == null ? "\"Close\"" : applescript(action)) + " with icon caution)");
+        } else if (WINDOWS) {
+            String t = text.replace("'", "''"), ti = title.replace("'", "''");
+            cmd = List.of("powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; "
+                    + "$r = [System.Windows.Forms.MessageBox]::Show('" + t + (action == null ? "" : "\n\n" + action.replace("'", "''") + "?")
+                    + "', '" + ti + "', '" + (action == null ? "OK" : "YesNo") + "', 'Warning'); if ($r -eq 'Yes') { 'yes' }");
+        } else if (Command.which("zenity").isPresent()) {
+            String markup = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            cmd = action == null ? List.of("zenity", "--error", "--width=560", "--title=" + title, "--text=" + markup)
+                    : List.of("zenity", "--question", "--width=560", "--title=" + title, "--text=" + markup, "--ok-label=" + action, "--cancel-label=Close");
+        } else if (Command.which("kdialog").isPresent()) {
+            cmd = action == null ? List.of("kdialog", "--title", title, "--error", text)
+                    : List.of("kdialog", "--title", title, "--yes-label", action, "--no-label", "Close", "--warningyesno", text);
+        } else {
+            return false;  // no dialog program: the message went to stderr
+        }
+        try {
+            Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+            int code = p.waitFor();
+            if (action == null) return false;
+            if (MAC) return out.equals(action);
+            if (WINDOWS) return out.equals("yes");
+            return code == 0;  // zenity --question and kdialog --warningyesno: 0 is the action
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     /** Opens a file, folder or web link with the system's default program. */
     static void openWithSystem(String target) {
         List<String> cmd = MAC ? List.of("open", target)

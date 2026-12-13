@@ -82,9 +82,26 @@ The command line (`tornado-perf`) and the desktop window (`tornadovm-perf-toolki
 | Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
 | Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
 
-The window uses the system's own web view: on Linux WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0`; the
-`.deb` recommends it), on Windows the Edge WebView2 runtime (part of Windows 11; for Windows 10 from Microsoft), on
-macOS the system's WebKit. Sessions, projects and settings stay in your data folder
+**The desktop window and the system web view.** The window shows the toolkit's pages with the web engine that is part
+of the operating system. The toolkit does not ship a browser engine of its own: that keeps the download small (about
+7 MB instead of 85 to 250 MB) and everything it ships permissively licensed. The command line (`tornado-perf`) and the
+agent API do not need it, so headless GPU servers need nothing extra.
+
+| System | Web engine | Install |
+|---|---|---|
+| macOS 11 or later | WebKit (WKWebView) | nothing: part of macOS |
+| Windows 11 | Microsoft Edge WebView2 Runtime | nothing: part of Windows 11 |
+| Windows 10 | Microsoft Edge WebView2 Runtime | usually already installed with Microsoft Edge; otherwise the Evergreen runtime from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| Debian 12+, Ubuntu 22.04+, Mint | WebKitGTK 4.1 | preinstalled on GNOME desktops; `sudo apt install libwebkit2gtk-4.1-0` (the `.deb` installs it for you) |
+| Fedora, RHEL/Rocky/Alma 9+ | WebKitGTK 4.1 | `sudo dnf install webkit2gtk4.1` |
+| openSUSE | WebKitGTK 4.1 | `sudo zypper install libwebkit2gtk-4_1-0` |
+| Arch, Manjaro | WebKitGTK 4.1 | `sudo pacman -S webkit2gtk-4.1` |
+
+`tornado-perf system` says whether the window can run here (`Window ready`, or what is missing and the command to
+install it). When the window cannot start, it says the same, in a dialog if it was started from the desktop menu, and
+offers your newest session as an HTML report in the browser.
+
+Sessions, projects and settings stay in your data folder
 (`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The archives are unsigned: on macOS, a
 `.tar.gz` downloaded with a browser may need `xattr -dr com.apple.quarantine tornado-perf-<version>` before the first
 run (Homebrew does not need this).
