@@ -24,6 +24,10 @@
 
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
+    <!-- the version the toolkit shows: the Maven version, or the release's (dist.sh passes -Dtornado.perf.version) -->
+    <tornado.perf.version>${project.version}</tornado.perf.version>
+    <!-- true in CI (tools/ci.py): a test skipped for a missing prerequisite (Python, a display) fails -->
+    <tornado.perf.strict>false</tornado.perf.strict>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Runtime dependencies: all permissively licensed (tools/check_java_licenses.py) -->
     <jna.version>5.15.0</jna.version>      <!-- the window's link to webview: LGPL-2.1 OR Apache-2.0, used under Apache-2.0 -->
@@ -58,6 +62,7 @@
             <systemPropertyVariables>
               <tornado.perf.machineLock>${project.build.directory}/machine-measure.lock</tornado.perf.machineLock>
               <tornado.perf.nvidiaSmi>none</tornado.perf.nvidiaSmi>
+              <tornado.perf.strict>${tornado.perf.strict}</tornado.perf.strict>
             </systemPropertyVariables>
           </configuration>
         </plugin>

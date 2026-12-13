@@ -104,7 +104,8 @@ public final class Cli {
     static final Parser MAIN = new Parser("tornado-perf", null, "TornadoVM Performance Toolkit")
             .opt("--settings", Kind.VALUE, "str", null, null, false, null, "settings.json to use (default: per-user settings)")
             .value("--tornado-sdk", "TornadoVM SDK folder (overrides settings and TORNADO_SDK)")
-            .flag("--json", "print a JSON document instead of text");
+            .flag("--json", "print a JSON document instead of text")
+            .flag("--debug", "say on stderr what is detected and run, and errors passed over (also TORNADO_PERF_DEBUG=1)");
 
     static final Map<String, Parser> COMMANDS = new LinkedHashMap<>();
 
@@ -293,6 +294,7 @@ public final class Cli {
         for (int i = 0; i < args.length; i++) {
             String t = args[i];
             if (t.equals("--json")) return true;
+            if (t.equals("--debug")) continue;
             if (t.equals("--settings") || t.equals("--tornado-sdk")) i++;
             else if (!t.startsWith("--settings=") && !t.startsWith("--tornado-sdk=")) return false;
         }
@@ -305,7 +307,7 @@ public final class Cli {
         while (i < args.length) {
             String t = args[i];
             if (t.equals("--settings") || t.equals("--tornado-sdk")) i += 2;
-            else if (t.startsWith("--settings=") || t.startsWith("--tornado-sdk=") || t.equals("--json")) i++;
+            else if (t.startsWith("--settings=") || t.startsWith("--tornado-sdk=") || t.equals("--json") || t.equals("--debug")) i++;
             else return COMMANDS.containsKey(t) ? i : -1;
         }
         return -1;
@@ -366,6 +368,10 @@ public final class Cli {
                 }
                 if (t.equals("--json")) {
                     args.put("json", true);
+                    i++;
+                } else if (t.equals("--debug")) {
+                    args.put("debug", true);
+                    uk.ac.manchester.tornado.perf.core.Log.enable(true);
                     i++;
                 } else if (t.startsWith("--settings") || t.startsWith("--tornado-sdk")) {
                     String name = t.contains("=") ? t.substring(0, t.indexOf('=')) : t;
@@ -622,6 +628,7 @@ public final class Cli {
                     projects.get(s.project());
                     projects.learnTasks(s.project(), s);
                 } catch (IOException | IllegalArgumentException ignored) {
+                    uk.ac.manchester.tornado.perf.core.Log.swallowed(ignored);
                     // traces group by name, not by a saved project
                 }
             }

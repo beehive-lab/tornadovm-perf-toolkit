@@ -226,6 +226,7 @@ public final class Adapters {
                         Files.writeString(summary, Json.compact(Jfr.summarize(Json.parse(r.stdout()))));
                         out.add(artifact(id(), "export", ctx.rel(summary), "JFR summary"));
                     } catch (IllegalArgumentException ignored) {
+                        Log.swallowed(ignored);
                         // not JSON: keep the recording only
                     }
                 }

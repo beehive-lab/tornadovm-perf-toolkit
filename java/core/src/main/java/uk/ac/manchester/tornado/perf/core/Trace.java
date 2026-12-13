@@ -191,6 +191,7 @@ public final class Trace {
             try {
                 if (Files.isDirectory(b)) bases.add(b.toRealPath());
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // not usable
             }
         }
@@ -201,6 +202,7 @@ public final class Trace {
                 return folder;
             }
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // falls through
         }
         throw new IllegalArgumentException("This session is not waiting for collected files (or they were already collected).");
@@ -597,6 +599,7 @@ public final class Trace {
                         if (logReady != null && logReady.matcher(line).find()) output.ready = true;
                     }
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // the process ended
                 }
             }, "trace-output");
@@ -699,6 +702,7 @@ public final class Trace {
             try {
                 finish(runner, env, s, cfg.sources(), runDir, outDir, output.pickedUp, output.any);
             } catch (Exception ignored) {
+                Log.swallowed(ignored);
                 // report the first problem
             }
             String why = e.getMessage() == null ? e.toString() : e.getMessage();

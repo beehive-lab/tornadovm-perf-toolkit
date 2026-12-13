@@ -117,6 +117,7 @@ public final class Cleanup {
                 try {
                     Baselines.clear(store, d.path("id").asText());
                 } catch (IOException | RuntimeException ignored) {
+                    Log.swallowed(ignored);
                     // already gone
                 }
             }

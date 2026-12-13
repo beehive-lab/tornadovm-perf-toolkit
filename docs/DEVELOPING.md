@@ -96,8 +96,8 @@ python3 tools/ci.py
 - The report is `.ci/report.md` (and `.json`); the exit code is 1 when a stage failed.
 
 Needs Python 3.10+ and git; JDK 21+ (`JAVA_HOME` or `java` on `PATH`) and Maven for `java` and `gpu`
-(the tests' stand-in tools are small Python scripts). For `gpu`: a TornadoVM SDK (`TORNADOVM_HOME` or
-`tornado` on `PATH`).
+(the tests' stand-in tools are small Python scripts). For `gpu`: a TornadoVM SDK (`TORNADO_SDK`, as the toolkit
+uses it; `TORNADOVM_HOME` also works; or `tornado` on `PATH`).
 
 ### The toolkit's own CI on a self-hosted runner
 
@@ -120,7 +120,7 @@ The service does not read your shell profile. For the GPU stage, put what Tornad
 runner folder's `.env` file (one `NAME=value` per line), then `sudo ./svc.sh stop && sudo ./svc.sh start`:
 
 ```
-TORNADOVM_HOME=/path/to/tornadovm/bin/sdk
+TORNADO_SDK=/path/to/tornadovm/bin/sdk
 JAVA_HOME=/path/to/jdk
 PATH=/path/to/tornadovm/bin/sdk/bin:/path/to/jdk/bin:/usr/local/bin:/usr/bin:/bin
 ```

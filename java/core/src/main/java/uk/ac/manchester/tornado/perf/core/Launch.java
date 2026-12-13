@@ -303,6 +303,7 @@ public final class Launch {
                 try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(p.toFile())) {
                     if (z.getEntry(rel) != null) return List.of();
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // not a readable archive
                 }
                 looked.add(p + " (JAR)");

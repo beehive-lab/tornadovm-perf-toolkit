@@ -16,6 +16,8 @@
   <build>
     <resources>
       <resource><directory>src/main/resources</directory></resource>
+      <!-- version.properties: the version, filled in here (Version.java reads it) -->
+      <resource><directory>src/main/resources-filtered</directory><filtering>true</filtering></resource>
     </resources>
     <plugins>
       <!-- the test helpers (Golden) for the app module's tests -->

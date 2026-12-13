@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  * TornadoVM application and record what actually works.
  */
 public final class Validation {
-    static final Set<String> DEVICE_LEVEL = Set.of("nsight-systems", "vtune", "rocprofv3");
+    static final Set<String> DEVICE_LEVEL = Set.copyOf(ToolInfo.kernelTimeTools());
 
     private Validation() {}
 

@@ -13,7 +13,7 @@ import java.util.List;
 
 /** The UI files and Plotly.js, copied to a local folder and loaded from file://. */
 final class WebAssets {
-    static final String VERSION = "0.1.0";
+    static final String VERSION = uk.ac.manchester.tornado.perf.core.Version.TOOLKIT;
     static final List<String> FILES = List.of("index.html", "app.js", "style.css", "logo.png", "icon.png");
     static final String PLOTLY = uk.ac.manchester.tornado.perf.cli.Report.PLOTLY;
     static final List<String> EXAMPLES = List.of("sample-profile.json", "sample-bytecodes.log", "MatMul.java");
