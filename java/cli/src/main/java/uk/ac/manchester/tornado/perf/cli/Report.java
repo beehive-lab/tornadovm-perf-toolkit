@@ -248,7 +248,8 @@ public final class Report {
     }
 
     /** Plotly.js in its WebJar (MIT): the charts of the HTML report and of the desktop app. */
-    public static final String PLOTLY = "/META-INF/resources/webjars/plotly.js-dist-min/4.3.1/plotly.min.js";
+    public static final String PLOTLY = "/META-INF/resources/webjars/plotly.js-dist-min/" + uk.ac.manchester.tornado.perf.core.Version.PLOTLY
+            + "/plotly.min.js";
 
     private static volatile String plotly;
 

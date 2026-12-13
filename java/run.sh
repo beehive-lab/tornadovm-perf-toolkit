@@ -5,12 +5,14 @@
 # the first start; see java/webview/build.sh for what it needs).
 set -euo pipefail
 cd "$(dirname "$0")"
-JAR=app/target/tornado-perf-app-0.1.0.jar
+jar() { find app/target -maxdepth 1 -name 'tornado-perf-app-*.jar' ! -name '*-tests.jar' 2>/dev/null | head -n 1; }
+JAR=$(jar)
 # rebuild when the sources changed since the last build (e.g. after git pull)
-if [ ! -f "$JAR" ] || [ -n "$(find . -newer "$JAR" \
+if [ -z "$JAR" ] || [ -n "$(find . -newer "$JAR" \
      \( -name '*.java' -o -name 'pom.xml' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.toml' \) \
      -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
   mvn -q -B package -DskipTests
+  JAR=$(jar)
 fi
 # the window (no command given) needs the web view library: build it once
 window=1

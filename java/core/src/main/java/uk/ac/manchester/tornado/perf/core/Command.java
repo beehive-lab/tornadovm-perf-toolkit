@@ -29,6 +29,17 @@ public final class Command {
     public static Result run(List<String> cmd) { return run(cmd, Duration.ofSeconds(20), null, null); }
 
     public static Result run(List<String> cmd, Duration timeout, Map<String, String> env, Path cwd) {
+        long t0 = System.nanoTime();
+        Result r = run0(cmd, timeout, env, cwd);
+        if (Log.enabled()) {
+            String err = r.stderr().strip();
+            Log.debug("ran %s%s: exit %d in %.2f s%s", String.join(" ", cmd), cwd == null ? "" : " (in " + cwd + ")", r.code(),
+                    (System.nanoTime() - t0) / 1e9, r.ok() || err.isEmpty() ? "" : "; stderr: " + err.lines().limit(3).reduce((a, b) -> a + " | " + b).orElse(""));
+        }
+        return r;
+    }
+
+    private static Result run0(List<String> cmd, Duration timeout, Map<String, String> env, Path cwd) {
         ProcessBuilder pb = new ProcessBuilder(cmd);
         if (env != null) {
             pb.environment().clear();
@@ -44,6 +55,7 @@ public final class Command {
         try {
             p.getOutputStream().close();
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // nothing to send
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream(), err = new ByteArrayOutputStream();
@@ -73,6 +85,7 @@ public final class Command {
             try (in) {
                 in.transferTo(sink);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // process ended
             }
         }, "command-output");

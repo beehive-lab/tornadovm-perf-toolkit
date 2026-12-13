@@ -137,7 +137,7 @@ class MenusTest {
         menus.get(2).children().get(0).action().run();
         assertTrue(s.page.opened.get(0).endsWith("docs/USER_GUIDE.md"));
         menus.get(2).children().get(menus.get(2).children().size() - 1).action().run();
-        assertTrue(s.page.calls.get(3).startsWith("toast(\"TornadoVM Performance Toolkit 0.1.0 \\u00b7 Apache-2.0"), s.page.calls.get(3));
+        assertTrue(s.page.calls.get(3).startsWith("toast(\"TornadoVM Performance Toolkit " + uk.ac.manchester.tornado.perf.core.Version.TOOLKIT + " \\u00b7 Apache-2.0"), s.page.calls.get(3));
     }
 
     /** The page draws the menus from the bridge method "menus" and runs an item with "menu_action". */

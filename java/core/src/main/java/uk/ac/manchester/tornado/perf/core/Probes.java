@@ -210,6 +210,7 @@ public final class Probes {
             try {
                 if (Files.isRegularFile(file)) backends.addAll(Devices.parseBackendFile(Files.readString(file, StandardCharsets.UTF_8)));
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // optional file
             }
         }
@@ -332,6 +333,7 @@ public final class Probes {
                             "(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum")) : null;
             if (r != null && r.ok() && r.stdout().strip().matches("\\d+")) return Integer.valueOf(r.stdout().strip());
         } catch (IOException | RuntimeException ignored) {
+            Log.swallowed(ignored);
             // unknown
         }
         return null;
@@ -366,6 +368,7 @@ public final class Probes {
                 if (r.ok() && !r.stdout().isBlank()) return r.stdout().strip();
             }
         } catch (IOException | RuntimeException ignored) {
+            Log.swallowed(ignored);
             // fall back below
         }
         return System.getProperty("os.arch", "");

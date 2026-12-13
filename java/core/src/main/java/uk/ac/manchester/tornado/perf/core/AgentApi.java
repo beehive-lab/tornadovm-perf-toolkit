@@ -745,6 +745,7 @@ public final class AgentApi {
             try {
                 return List.of(Path.of(projects.get(s.project()).path("folder").asText("")));
             } catch (IOException | IllegalArgumentException ignored) {
+                Log.swallowed(ignored);
                 // a trace's group, not a saved project
             }
         }

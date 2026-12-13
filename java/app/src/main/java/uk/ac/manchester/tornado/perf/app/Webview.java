@@ -82,6 +82,7 @@ final class Webview implements AutoCloseable {
                 out.add(lib.resolve("../../webview/target/native").resolve(d).resolve(name).normalize());     // app/target/*.jar
             }
         } catch (Exception ignored) {
+            uk.ac.manchester.tornado.perf.core.Log.swallowed(ignored);
             // no code source: only the system's library below
         }
         return out;

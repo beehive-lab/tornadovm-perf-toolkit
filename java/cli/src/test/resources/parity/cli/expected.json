@@ -5,14 +5,14 @@
     "-h"
    ],
    "code": 0,
-   "stdout": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\n\nTornadoVM Performance Toolkit\n\npositional arguments:\n  {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent}\n    system              show hardware, TornadoVM devices and tool availability\n    project             create, list or show projects\n    run                 run the application on one target\n    compare             run the application on several targets and compare\n    sweep               run over a list of input sizes or parameter values\n                        (and devices)\n    app                 profile a known application (jitLLM, ...) with its\n                        recipe\n    trace               run YOUR start command with TornadoVM's profiler\n                        injected, collect a session\n    collect             for apps started elsewhere: prepare settings, then\n                        collect the files\n    jvms                list running JVMs (for attach), or print the start\n                        command of one\n    attach              record a running JVM with JFR and/or async-profiler\n    report              write a self-contained HTML report of a session\n    gate                CI: run, compare with a baseline, fail with exit code\n                        2 on regression\n    remote              run on a remote GPU server over SSH and copy the\n                        session here\n    baseline            pin a session as the reference for its project/trace\n                        and device\n    goals               list the goals (what to find out) and where they apply\n    rerun               run a session again with the same setup and compare\n                        with it\n    advise              optimization findings for a session\n    diff                before/after comparison of two runs\n    import              import a profiler output file into a new session\n    sessions            list sessions, or delete them (sessions delete ...)\n    validate            Phase 0: check every tool/target combination on this\n                        machine\n    hwcheck             hardware check for a release: run the real tools on\n                        this machine and write a report\n    mcp                 agent API: Model Context Protocol server on\n                        stdin/stdout (for AI agents)\n    agent               agent API from the command line: list the tools, or\n                        call one\n\noptions:\n  -h, --help            show this help message and exit\n  --settings SETTINGS   settings.json to use (default: per-user settings)\n  --tornado-sdk TORNADO_SDK\n                        TornadoVM SDK folder (overrides settings and\n                        TORNADO_SDK)\n  --json                print a JSON document instead of text\n",
+   "stdout": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\n\nTornadoVM Performance Toolkit\n\npositional arguments:\n  {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent}\n    system              show hardware, TornadoVM devices and tool availability\n    project             create, list or show projects\n    run                 run the application on one target\n    compare             run the application on several targets and compare\n    sweep               run over a list of input sizes or parameter values\n                        (and devices)\n    app                 profile a known application (jitLLM, ...) with its\n                        recipe\n    trace               run YOUR start command with TornadoVM's profiler\n                        injected, collect a session\n    collect             for apps started elsewhere: prepare settings, then\n                        collect the files\n    jvms                list running JVMs (for attach), or print the start\n                        command of one\n    attach              record a running JVM with JFR and/or async-profiler\n    report              write a self-contained HTML report of a session\n    gate                CI: run, compare with a baseline, fail with exit code\n                        2 on regression\n    remote              run on a remote GPU server over SSH and copy the\n                        session here\n    baseline            pin a session as the reference for its project/trace\n                        and device\n    goals               list the goals (what to find out) and where they apply\n    rerun               run a session again with the same setup and compare\n                        with it\n    advise              optimization findings for a session\n    diff                before/after comparison of two runs\n    import              import a profiler output file into a new session\n    sessions            list sessions, or delete them (sessions delete ...)\n    validate            Phase 0: check every tool/target combination on this\n                        machine\n    hwcheck             hardware check for a release: run the real tools on\n                        this machine and write a report\n    mcp                 agent API: Model Context Protocol server on\n                        stdin/stdout (for AI agents)\n    agent               agent API from the command line: list the tools, or\n                        call one\n\noptions:\n  -h, --help            show this help message and exit\n  --settings SETTINGS   settings.json to use (default: per-user settings)\n  --tornado-sdk TORNADO_SDK\n                        TornadoVM SDK folder (overrides settings and\n                        TORNADO_SDK)\n  --json                print a JSON document instead of text\n  --debug               say on stderr what is detected and run, and errors\n                        passed over (also TORNADO_PERF_DEBUG=1)\n",
    "stderr": ""
   },
   {
    "args": [],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
   },
   {
    "args": [
@@ -20,7 +20,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: argument command: invalid choice: 'bogus' (choose from 'system', 'project', 'run', 'compare', 'sweep', 'app', 'trace', 'collect', 'jvms', 'attach', 'report', 'gate', 'remote', 'baseline', 'goals', 'rerun', 'advise', 'diff', 'import', 'sessions', 'validate', 'hwcheck', 'mcp', 'agent')\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: argument command: invalid choice: 'bogus' (choose from 'system', 'project', 'run', 'compare', 'sweep', 'app', 'trace', 'collect', 'jvms', 'attach', 'report', 'gate', 'remote', 'baseline', 'goals', 'rerun', 'advise', 'diff', 'import', 'sessions', 'validate', 'hwcheck', 'mcp', 'agent')\n"
   },
   {
    "args": [
@@ -29,7 +29,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --bogus\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --bogus\n"
   },
   {
    "args": [
@@ -37,7 +37,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: the following arguments are required: command\n"
   },
   {
    "args": [
@@ -45,7 +45,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: argument --settings: expected one argument\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: argument --settings: expected one argument\n"
   },
   {
    "args": [
@@ -71,7 +71,7 @@
    ],
    "code": 2,
    "stdout": "",
-   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --json\n"
+   "stderr": "usage: tornado-perf [-h] [--settings SETTINGS] [--tornado-sdk TORNADO_SDK]\n                    [--json] [--debug]\n                    {system,project,run,compare,sweep,app,trace,collect,jvms,attach,report,gate,remote,baseline,goals,rerun,advise,diff,import,sessions,validate,hwcheck,mcp,agent} ...\ntornado-perf: error: unrecognized arguments: --json\n"
   },
   {
    "args": [

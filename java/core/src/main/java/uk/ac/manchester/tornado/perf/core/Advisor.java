@@ -151,6 +151,7 @@ public final class Advisor {
                 if (p.getFileName().toString().startsWith("pass-") && Files.isRegularFile(p.resolve("stdout.log"))) files.add(p.resolve("stdout.log"));
             }
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // no folder
         }
         Path imported = base.resolve("imported");
@@ -158,6 +159,7 @@ public final class Advisor {
             try (Stream<Path> d = Files.list(imported)) {
                 d.filter(p -> p.toString().endsWith(".log")).sorted().forEach(files::add);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // unreadable
             }
         }
@@ -168,6 +170,7 @@ public final class Advisor {
                 if (sb.length() > 0) sb.append('\n');
                 sb.append(t.length() > 2_000_000 ? t.substring(t.length() - 2_000_000) : t);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // unreadable
             }
         }
@@ -671,6 +674,7 @@ public final class Advisor {
             try {
                 for (String c : store.validIds(store.get(session.parent()).children())) if (!c.equals(sessionId)) siblings.add(store.get(c));
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // the group was deleted
             }
         }

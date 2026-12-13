@@ -111,6 +111,7 @@ public final class AgentHints {
                     public FileVisitResult visitFileFailed(Path file, IOException exc) { return FileVisitResult.CONTINUE; }
                 });
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // unreadable folder
             }
         }

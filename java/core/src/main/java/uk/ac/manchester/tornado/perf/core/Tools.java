@@ -109,6 +109,7 @@ public final class Tools {
                 else out.addAll(glob(p.toString() + java.io.File.separator + parts[1]));
             }
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // unreadable folder
         }
         out.sort(Comparator.comparing(Path::toString).reversed());
@@ -138,7 +139,12 @@ public final class Tools {
             path = Command.which(exe, dirs, true);
             if (path.isPresent()) break;
         }
-        if (path.isEmpty()) return s;
+        if (path.isEmpty()) {
+            Log.debug("%s: %s not found on the PATH%s", spec.id(), String.join(" or ", spec.executables()),
+                    dirs.isEmpty() ? "" : " or in " + dirs);
+            return s;
+        }
+        Log.debug("%s: found %s", spec.id(), path.get());
         s.installed = true;
         s.path = path.get().toString();
         if (!spec.versionArgs().isEmpty()) {
@@ -162,6 +168,7 @@ public final class Tools {
                 if (paranoid > 1) s.notes.add("kernel.perf_event_paranoid=" + paranoid
                         + ": sampling may need `sudo sysctl kernel.perf_event_paranoid=1`.");
             } catch (IOException | NumberFormatException ignored) {
+                Log.swallowed(ignored);
                 // not readable
             }
         }

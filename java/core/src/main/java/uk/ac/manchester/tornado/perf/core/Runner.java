@@ -435,6 +435,7 @@ public final class Runner {
                 try {
                     store.save(parent);
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // the folder was removed
                 }
                 handles.remove(parent.id());
@@ -577,6 +578,7 @@ public final class Runner {
                 try {
                     SessionStore.deleteTree(tmp);
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // temporary folder
                 }
             }
@@ -681,6 +683,7 @@ public final class Runner {
                     Files.deleteIfExists(alias[1].resolve("session"));
                     Files.deleteIfExists(alias[1]);
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // temporary folder
                 }
             }
@@ -714,6 +717,7 @@ public final class Runner {
                 try {
                     if (!p.waitFor((long) (config.timeoutS * 1000), TimeUnit.MILLISECONDS)) h.cancel();
                 } catch (InterruptedException ignored) {
+                    Log.swallowed(ignored);
                     // the launch ended
                 }
             }, "timeout");
@@ -743,6 +747,7 @@ public final class Runner {
         try {
             store.save(s);
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // the session folder was removed meanwhile
         }
     }
