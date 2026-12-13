@@ -168,6 +168,7 @@ public final class Api {
             o.set("tools", e.availability());
             ObjectNode names = o.putObject("tool_names");
             Tools.names().forEach(names::put);
+            o.set("kernel_time_tools", Json.toArray(uk.ac.manchester.tornado.perf.core.ToolInfo.kernelTimeTools()));
             ObjectNode manual = o.putObject("manual");
             uk.ac.manchester.tornado.perf.core.Adapters.ALL.values().stream().filter(x -> x.manualCapture())
                     .forEach(x -> manual.set(x.id(), Json.toArray(x.instructions(null))));

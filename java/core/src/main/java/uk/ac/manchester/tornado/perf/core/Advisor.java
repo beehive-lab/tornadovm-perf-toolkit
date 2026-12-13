@@ -39,8 +39,7 @@ public final class Advisor {
 
     /** GPUs with full-rate FP64 (data-centre parts); elsewhere double precision is slow or emulated. */
     static final Pattern STRONG_FP64 = Pattern.compile("(?i)\\b(A100|H100|H200|B100|B200|V100|P100|GH200|MI\\d{2,3}|Tesla|Max \\d{4}|Ponte Vecchio)\\b");
-    static final List<String> DEVICE_KERNEL_TOOLS = List.of("nsight-systems", "vtune", "rocprofv3");
-    static final Map<String, String> VENDOR_NAMES = Map.of("nsight-systems", "Nsight Systems", "vtune", "VTune", "rocprofv3", "rocprofv3");
+    static final List<String> DEVICE_KERNEL_TOOLS = ToolInfo.kernelTimeTools();
     static final String KERNEL_PROFILER_NOTE = " A profiler that measures each kernel's occupancy, stalls and memory bandwidth (Nsight Compute "
             + "on NVIDIA GPUs) says which limit the kernel hits; Nsight Systems and rocprofv3's kernel trace record only kernel times.";
 
@@ -319,7 +318,7 @@ public final class Advisor {
                     while (names.hasNext()) if (explainsKernel(names.next())) vendor = true;
                 }
             }
-            String timedName = VENDOR_NAMES.getOrDefault(timed, timed);
+            String timedName = ToolInfo.shortName(timed);
             String timedNote = timed.isEmpty() ? "" : " " + timedName + " recorded the kernel times, not why they are long.";
             boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
             // Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.

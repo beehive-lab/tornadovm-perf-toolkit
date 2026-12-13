@@ -33,7 +33,7 @@ public final class HwCheck {
     /** Vendor kernel times must agree with TornadoVM's profiler within this fraction (per call). */
     public static final double KERNEL_TOLERANCE = 0.05;
     /** Vendor tools whose kernel times are compared with TornadoVM's. */
-    static final List<String> KERNEL_TOOLS = List.of("nsight-systems", "rocprofv3");
+    static final List<String> KERNEL_TOOLS = ToolInfo.ids(ToolInfo::crossCheck);
     /** Nsight Systems must export its report within this many seconds (osrt tracing once made it take minutes). */
     public static final double EXPORT_LIMIT_S = 30;
 
