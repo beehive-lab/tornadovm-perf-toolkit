@@ -43,14 +43,16 @@ Install a JDK 21 or later and the toolkit (the [README](../README.md#install) li
 and TornadoVM with the backends of your machine
 ([TornadoVM installation](https://tornadovm.readthedocs.io/en/latest/installation.html)). The toolkit uses the JDK
 in `TORNADO_PERF_JAVA_HOME`, else `JAVA_HOME`, else `java` on the `PATH`; the programs it profiles run on the JDK
-you give them (or TornadoVM's). Then check what the toolkit finds:
+you give them (or TornadoVM's). The desktop window also needs the system's web engine, which macOS and Windows 11
+include; on Linux it is WebKitGTK 4.1 ([README](../README.md#install) has the command for each system). Then check what
+the toolkit finds:
 
 ```bash
 tornado-perf system
 ```
 
-The output lists your TornadoVM devices (for example `ptx:0:0`, `opencl:1:1`) and which profilers are
-ready. If TornadoVM is not found, set `TORNADO_SDK` or choose the SDK folder in **Settings**.
+The output lists your TornadoVM devices (for example `ptx:0:0`, `opencl:1:1`), which profilers are ready,
+and whether the desktop window can run (`Window`). If TornadoVM is not found, set `TORNADO_SDK` or choose the SDK folder in **Settings**.
 
 **No TornadoVM yet?** In the app, open **Home → A recording → Sample profile** and
 **Sample bytecodes** to see what the analyzers show.
