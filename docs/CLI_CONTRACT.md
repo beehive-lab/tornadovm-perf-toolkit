@@ -9,8 +9,8 @@ the others are always there. Fields may be added in later versions; existing fie
 their meaning until the contract number changes. Errors are `{"contract": 1, "error": "...",
 "error_code": "..."}` with exit code 1. `error` is for people; `error_code` is stable, for programs:
 `unknown-target`, `unknown-session`, `unknown-project`, `unknown-goal`, `goal-needs-command`,
-`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, or `error`
-(anything else). Usage errors (unknown options, missing values) are reported by the argument parser
+`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, `java-missing` (added,
+contract 1: the packaged launcher found no JDK 21 or later), or `error` (anything else). Usage errors (unknown options, missing values) are reported by the argument parser
 on stderr with exit code 2, before any JSON.
 
 When `tornado-perf` is interrupted (Ctrl-C, SIGTERM, SIGHUP) while a run is going, it stops the
@@ -57,6 +57,11 @@ several devices (`devices`, `energy`) or a sweep (`size`) is an error for `run`;
 agents; it prints no `--json` document (see [AGENT_API.md](AGENT_API.md)).
 
 Exit codes: `0` success, `1` error or failed run, `2` regression detected by `diff --fail-above`.
+
+The tests hold the contract to this: `CliContractTest` runs every command in the table above and checks the fields
+it lists, and every JSON path each document had when contract 1 was recorded
+(`java/cli/src/test/resources/contract/v1-paths.json`) must still be there with the same type. Recording new fields
+(`mvn test -Dtornado.perf.updateFixtures=true`) only adds paths; removing one means a new contract number.
 
 ## IDE flow (TornadoInsight and other plugins)
 

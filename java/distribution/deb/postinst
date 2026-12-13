@@ -1,0 +1,7 @@
+#!/bin/sh
+# tornado-perf on the PATH (/usr/bin), as an alternative: the desktop app's package may provide it too
+set -e
+if [ "$1" = configure ]; then
+  update-alternatives --install /usr/bin/tornado-perf tornado-perf /usr/share/tornado-perf/bin/tornado-perf 60
+fi
+exit 0

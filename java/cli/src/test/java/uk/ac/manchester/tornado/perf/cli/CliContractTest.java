@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package uk.ac.manchester.tornado.perf.app;
+package uk.ac.manchester.tornado.perf.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
@@ -236,6 +236,9 @@ class CliContractTest {
         for (String k : got.keySet()) {
             if (!documented.contains(k) && !k.contains(" --")) problems.add(k + ": run here but not in the contract's table");
         }
+        problems.addAll(ContractSnapshot.check(got.entrySet().stream()
+                .filter(e -> !e.getKey().contains(" --"))
+                .collect(LinkedHashMap<String, JsonNode>::new, (m, e) -> m.put(e.getKey(), e.getValue().json()), Map::putAll)));
         assertEquals(List.of(), problems);
     }
 }

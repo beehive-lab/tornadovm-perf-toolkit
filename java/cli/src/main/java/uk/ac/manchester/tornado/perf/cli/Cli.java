@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package uk.ac.manchester.tornado.perf.app;
+package uk.ac.manchester.tornado.perf.cli;
 
 import uk.ac.manchester.tornado.perf.core.PyJson;
 
@@ -49,13 +49,13 @@ import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Trace;
 import uk.ac.manchester.tornado.perf.core.HwCheck;
 import uk.ac.manchester.tornado.perf.core.Validation;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Exit;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Help;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Kind;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Opt;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Pos;
-import uk.ac.manchester.tornado.perf.app.ArgParse.Parser;
-import uk.ac.manchester.tornado.perf.app.ArgParse.UsageError;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Exit;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Help;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Kind;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Opt;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Pos;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.Parser;
+import uk.ac.manchester.tornado.perf.cli.ArgParse.UsageError;
 
 import static uk.ac.manchester.tornado.perf.core.PyJson.pyJson;
 

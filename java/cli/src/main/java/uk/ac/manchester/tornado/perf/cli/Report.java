@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package uk.ac.manchester.tornado.perf.app;
+package uk.ac.manchester.tornado.perf.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -247,11 +247,14 @@ public final class Report {
                 + "</main></body></html>";
     }
 
+    /** Plotly.js in its WebJar (MIT): the charts of the HTML report and of the desktop app. */
+    public static final String PLOTLY = "/META-INF/resources/webjars/plotly.js-dist-min/4.3.1/plotly.min.js";
+
     private static volatile String plotly;
 
     static String plotlyJs() {
         if (plotly == null) {
-            try (InputStream in = Report.class.getResourceAsStream(WebAssets.PLOTLY)) {
+            try (InputStream in = Report.class.getResourceAsStream(PLOTLY)) {
                 if (in == null) throw new IllegalStateException("plotly.min.js is missing from the app");
                 plotly = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("</script", "<\\/script");
             } catch (IOException ex) {
