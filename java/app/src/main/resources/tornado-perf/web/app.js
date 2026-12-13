@@ -1255,7 +1255,9 @@ async function showSession(id, container) {
     jfr ? renderJfr() : null,
     ...host.map((t) => methodTable(`Hot methods — ${t}`, "", sum[t].hot_methods)),
     res.figures.flame ? plot(res.figures.flame, 600) : null) });
-  const dev = ["nsight-systems", "vtune", "rocprofv3"].filter((t) => sum[t] && sum[t].kernels && sum[t].kernels.length);
+  // the device kernel times of vendor tools (the tools are ToolInfo.kernelTimes in Java; TornadoVM's own are above)
+  const dev = (state.system && state.system.kernel_time_tools || Object.keys(sum).filter((t) => !t.startsWith("tornado-")))
+    .filter((t) => sum[t] && sum[t].kernels && sum[t].kernels.length);
   if (dev.length) sections.push({ label: "Device kernels", render: () => el("div", {}, dev.map((t) => el("div", {},
     el("h3", { style: "margin-top:10px" }, t),
     table(sum[t].kernels, [{ key: "name", label: "Kernel" }, { key: "calls", label: "Calls", num: true },

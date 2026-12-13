@@ -55,12 +55,7 @@ public final class Environment {
         return o;
     }
 
-    static final List<String> TOOL_ORDER = List.of("tornado-profiler", "tornado-bytecodes", "tornado-kernels", "jfr",
-            "async-profiler", "nsight-systems", "vtune", "uprof", "rgp", "rocprofv3", "perf");
-    static final Map<String, String> TOOL_LAYER = Map.ofEntries(Map.entry("tornado-profiler", "tornadovm"),
-            Map.entry("tornado-bytecodes", "tornadovm"), Map.entry("tornado-kernels", "tornadovm"), Map.entry("jfr", "jvm"),
-            Map.entry("async-profiler", "jvm"), Map.entry("nsight-systems", "device"), Map.entry("vtune", "device"),
-            Map.entry("uprof", "device"), Map.entry("rgp", "device"), Map.entry("rocprofv3", "device"), Map.entry("perf", "device"));
+    static final List<String> TOOL_ORDER = ToolInfo.ids();
 
     /** One card per tool: ready / partial / incompatible / not_installed, with per-target reasons. */
     public ArrayNode availability() {
@@ -94,7 +89,7 @@ public final class Environment {
                 default -> good.isEmpty() ? "Partial support only." : "Full support: " + String.join(", ", good);
             };
             ObjectNode card = cards.addObject();
-            card.put("id", id).put("name", status.name).put("layer", TOOL_LAYER.get(id)).put("state", state);
+            card.put("id", id).put("name", status.name).put("layer", ToolInfo.get(id).layer()).put("state", state);
             card.set("status", status.toJson());
             card.set("targets", perTarget);
             card.set("install", Compat.installHelp(id));

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * methods (JFR, async-profiler) into one view per task.
  */
 public final class Correlation {
-    public static final List<String> DEVICE_KERNEL_TOOLS = List.of("nsight-systems", "vtune", "rocprofv3");
+    public static final List<String> DEVICE_KERNEL_TOOLS = ToolInfo.kernelTimeTools();
     public static final List<String> HOST_TOOLS = List.of("jfr", "async-profiler", "vtune", "uprof", "perf");
 
     private Correlation() {

@@ -24,7 +24,7 @@ public final class Goals {
         }
     }
 
-    public static final List<String> DEVICE_TOOLS = List.of("nsight-systems", "vtune", "uprof", "rocprofv3", "perf");
+    public static final List<String> DEVICE_TOOLS = ToolInfo.ids(ToolInfo::deviceGoal);
 
     public static final List<Goal> GOALS = List.of(
             new Goal("quick", "Quick check", "Is it running on the accelerator, and what should I look at?",
