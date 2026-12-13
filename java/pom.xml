@@ -18,6 +18,7 @@
     <module>pulse</module>
     <module>viz</module>
     <module>core</module>
+    <module>cli</module>
     <module>app</module>
   </modules>
 

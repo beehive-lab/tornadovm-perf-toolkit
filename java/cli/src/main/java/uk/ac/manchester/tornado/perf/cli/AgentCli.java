@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package uk.ac.manchester.tornado.perf.app;
+package uk.ac.manchester.tornado.perf.cli;
 
 import uk.ac.manchester.tornado.perf.core.PyJson;
 
