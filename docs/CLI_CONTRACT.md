@@ -58,6 +58,11 @@ agents; it prints no `--json` document (see [AGENT_API.md](AGENT_API.md)).
 
 Exit codes: `0` success, `1` error or failed run, `2` regression detected by `diff --fail-above`.
 
+The tests hold the contract to this: `CliContractTest` runs every command in the table above and checks the fields
+it lists, and every JSON path each document had when contract 1 was recorded
+(`java/cli/src/test/resources/contract/v1-paths.json`) must still be there with the same type. Recording new fields
+(`mvn test -Dtornado.perf.updateFixtures=true`) only adds paths; removing one means a new contract number.
+
 ## IDE flow (TornadoInsight and other plugins)
 
 The desktop app's **Copy as command** produces these same commands, so a profile set up in the app
