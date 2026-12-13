@@ -178,27 +178,80 @@ public final class Advisor {
 
     static boolean has(JsonNode n, String f) { return n != null && n.has(f) && !n.get(f).isNull(); }
 
+    /** What every rule reads: the run's profiler summary, its steady-state time, the thresholds. */
+    static final class Ctx {
+        final Map<String, Double> th;
+        final Session session;
+        final SessionStore store;
+        final List<Session> siblings;
+        final JsonNode pulse, totals, kernels, target, jfr;
+        final List<Map<String, String>> taskRefs = new ArrayList<>();
+        final double tgTotal, first, warm, excess, tg, transfer, kernel, dispatch;
+        final int executions;
+
+        Ctx(Session session, SessionStore store, List<Session> siblings, Map<String, Double> overrides) {
+            this.session = session;
+            this.store = store;
+            this.siblings = siblings;
+            th = new LinkedHashMap<>(THRESHOLDS);
+            if (overrides != null) th.putAll(overrides);
+            pulse = session.summaries().path("tornado-profiler");
+            totals = pulse.path("metrics");
+            kernels = pulse.path("kernels");
+            kernels.forEach(k -> taskRefs.add(ref(Json.text(k, "name"), Json.text(k, "method"), Json.text(k, "device"))));
+            tgTotal = num(totals, "task_graph_time");
+            // shares on steady-state time: the first execution's one-time excess would hide where the time goes
+            double f = 0, w = 0;
+            for (JsonNode r : pulse.path("first_vs_warm")) {
+                f += num(r, "first");
+                if (r.path("executions").asInt(0) > 1) w += num(r, "warm_mean");
+            }
+            first = f;
+            warm = w;
+            excess = warm > 0 ? Math.max(first - warm, 0) : 0;
+            tg = tgTotal - excess > 0 ? tgTotal - excess : tgTotal;
+            target = session.target();
+            transfer = num(totals, "copy_in_time") + num(totals, "copy_out_time");
+            kernel = num(totals, "kernel_time");
+            dispatch = num(totals, "dispatch_time");
+            executions = Math.max(pulse.path("executions").asInt(0), 1);
+            jfr = session.summaries().path("jfr").path("metrics");
+        }
+    }
+
+    /** A rule: adds its finding (or none) for one run. */
+    interface Rule {
+        void apply(Ctx ctx, List<Finding> findings);
+    }
+
+    /** The rules in the order their findings are listed (then sorted by severity and impact, stable). */
+    static final List<Rule> RULES = List.of(Advisor::notAccelerated, Advisor::problemTooSmall, Advisor::transfersDominate, Advisor::firstRunCost, Advisor::planRebuilt, Advisor::dispatchOverhead, Advisor::kernelBound, Advisor::repeatedTransfers, Advisor::comparisons, Advisor::fp64, Advisor::vendorKernelMetrics, Advisor::gcPressure, Advisor::accelerationCandidate, Advisor::attachRecording, Advisor::measurementNoise);
+
     /** Findings for one run; siblings are runs of the same app on other targets. */
     public static List<Finding> advise(Session session, SessionStore store, List<Session> siblings, Map<String, Double> overrides) {
-        Map<String, Double> th = new LinkedHashMap<>(THRESHOLDS);
-        if (overrides != null) th.putAll(overrides);
-        JsonNode pulse = session.summaries().path("tornado-profiler");
-        JsonNode totals = pulse.path("metrics");
-        JsonNode kernels = pulse.path("kernels");
-        List<Map<String, String>> taskRefs = new ArrayList<>();
-        kernels.forEach(k -> taskRefs.add(ref(Json.text(k, "name"), Json.text(k, "method"), Json.text(k, "device"))));
-        double tgTotal = num(totals, "task_graph_time");
-        // shares on steady-state time: the first execution's one-time excess would hide where the time goes
-        double first = 0, warm = 0;
-        for (JsonNode r : pulse.path("first_vs_warm")) {
-            first += num(r, "first");
-            if (r.path("executions").asInt(0) > 1) warm += num(r, "warm_mean");
-        }
-        double excess = warm > 0 ? Math.max(first - warm, 0) : 0;
-        double tg = tgTotal - excess > 0 ? tgTotal - excess : tgTotal;
-        JsonNode target = session.target();
+        Ctx ctx = new Ctx(session, store, siblings, overrides);
         List<Finding> findings = new ArrayList<>();
+        for (Rule r : RULES) r.apply(ctx, findings);
+        for (Finding f : findings) {
+            String[] next = NEXT_GOAL.get(f.id);
+            if (next != null) {
+                f.next = new LinkedHashMap<>();
+                f.next.put("goal", next[0]);
+                f.next.put("label", next[1]);
+            }
+        }
+        // stable, like Python's sorted
+        findings.sort(Comparator.comparingInt((Finding f) -> SEVERITY.get(f.severity)).thenComparingDouble(f -> -(f.impactShare == null ? 0 : f.impactShare)));
+        return findings;
+    }
 
+    /** 1. Not running on the accelerator: TornadoVM fell back to Java, or recorded no kernel. */
+    static void notAccelerated(Ctx ctx, List<Finding> findings) {
+        Session session = ctx.session;
+        SessionStore store = ctx.store;
+        JsonNode kernels = ctx.kernels;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        JsonNode target = ctx.target;
         // 1. not running on the accelerator
         List<String> bailouts = new ArrayList<>();
         for (String line : readLogs(store, session).split("\n", -1)) if (BAILOUT.matcher(line).find()) bailouts.add(line.strip());
@@ -215,188 +268,255 @@ public final class Advisor {
                     .ev("messages", bailouts.isEmpty() ? List.of("no kernels recorded by the TornadoVM profiler") : bailouts.subList(0, Math.min(5, bailouts.size())))
                     .tasks(taskRefs).docs(DOCS + "programming.html"));
         }
+    }
 
-        if (tg > 0) {
-            double transfer = num(totals, "copy_in_time") + num(totals, "copy_out_time");
-            double kernel = num(totals, "kernel_time"), dispatch = num(totals, "dispatch_time");
-            int executions = Math.max(pulse.path("executions").asInt(0), 1);
+    /** 2. Problem too small for the GPU. */
+    static void problemTooSmall(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        JsonNode totals = ctx.totals;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tg = ctx.tg;
+        JsonNode target = ctx.target;
+        double transfer = ctx.transfer;
+        double kernel = ctx.kernel;
+        double dispatch = ctx.dispatch;
+        int executions = ctx.executions;
+        // 2. problem too small for the GPU
+        if ("gpu".equals(Json.text(target, "device_type")) && kernel / tg < th.get("small_problem_kernel_share") && transfer + dispatch > kernel) {
+            findings.add(new Finding("problem-too-small", "Problem too small for the GPU", "high", (transfer + dispatch) / tg,
+                    "The GPU computes for only a small part of the time; the rest is spent moving data and launching kernels. At "
+                            + "this input size the overheads outweigh the GPU's throughput.",
+                    "Run on the multi-core CPU, give each execution more work (larger inputs or batching several items per "
+                            + "execution), or keep data on the device across executions.")
+                    .ev("kernel share", kernel / tg).ev("transfer + dispatch share", (transfer + dispatch) / tg)
+                    .ev("bytes copied in", has(totals, "copy_in_bytes") ? pyNum(totals, "copy_in_bytes") : (Object) 0.0).ev("executions", executions)
+                    .tasks(taskRefs).tryIt("compare-devices", "Compare with the multi-core CPU and plain Java"));
+        }
+    }
 
-            // 2. problem too small for the GPU
-            if ("gpu".equals(Json.text(target, "device_type")) && kernel / tg < th.get("small_problem_kernel_share") && transfer + dispatch > kernel) {
-                findings.add(new Finding("problem-too-small", "Problem too small for the GPU", "high", (transfer + dispatch) / tg,
-                        "The GPU computes for only a small part of the time; the rest is spent moving data and launching kernels. At "
-                                + "this input size the overheads outweigh the GPU's throughput.",
-                        "Run on the multi-core CPU, give each execution more work (larger inputs or batching several items per "
-                                + "execution), or keep data on the device across executions.")
-                        .ev("kernel share", kernel / tg).ev("transfer + dispatch share", (transfer + dispatch) / tg)
-                        .ev("bytes copied in", has(totals, "copy_in_bytes") ? pyNum(totals, "copy_in_bytes") : (Object) 0.0).ev("executions", executions)
-                        .tasks(taskRefs).tryIt("compare-devices", "Compare with the multi-core CPU and plain Java"));
-            }
-            // 3. transfers dominate
-            if (transfer / tg > th.get("transfer_share")) {
-                findings.add(new Finding("transfers-dominate", "Data transfers dominate", "high", transfer / tg,
-                        "Copying data between host and device takes " + PyFormat.pct0(transfer / tg) + " of the steady-state TornadoVM time ("
-                                + PyFormat.ms(transfer) + " of " + PyFormat.ms(tg) + ", first-run compilation excluded).",
-                        "Copy read-only inputs once with DataTransferMode.FIRST_EXECUTION, copy results back only when needed with "
-                                + "DataTransferMode.UNDER_DEMAND, and keep intermediate buffers on the device.")
-                        .ev("copy-in", PyFormat.ms(num(totals, "copy_in_time"))).ev("copy-out", PyFormat.ms(num(totals, "copy_out_time"))).ev("share", transfer / tg)
-                        .snippet("TaskGraph tg = new TaskGraph(\"s0\")\n"
-                                + "    .transferToDevice(DataTransferMode.FIRST_EXECUTION, a, b) // read-only: copy once\n"
-                                + "    .task(\"t0\", Kernels::compute, a, b, c)\n"
-                                + "    .transferToHost(DataTransferMode.UNDER_DEMAND, c);         // copy back on demand\n"
-                                + "TornadoExecutionResult result = plan.execute();\n"
-                                + "result.transferToHost(c); // only when the host needs c")
-                        .tasks(taskRefs).docs(DOCS + "programming.html"));
-            }
-            // 5. first-run compilation cost
-            if (warm > 0 && first / warm > th.get("first_to_warm")) {
-                String explanation = tgTotal != 0 ? "The first execution takes " + PyFormat.fixed(first / warm, 0) + "x longer than a warm execution: it "
-                        + "includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program "
-                        + "(each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change "
-                        + "it. With few executions, this one-time cost dominates: here " + PyFormat.pct0(excess / tgTotal) + " of the TornadoVM time." : "";
-                findings.add(new Finding("first-run-cost", "First execution is much slower than later ones", "medium",
-                        tgTotal != 0 ? excess / tgTotal : null, explanation,
-                        "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; "
-                                + "or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady "
-                                + "state of this run now: TornadoPulse → First vs warm.")
-                        .ev("first execution", PyFormat.ms(first)).ev("warm execution (mean)", PyFormat.ms(warm)).ev("ratio", first / warm)
-                        .ev("compilation", PyFormat.ms(num(totals, "compile_time")))
-                        .snippet("TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\n"
-                                + "plan.execute();                       // warm-up: compiles the kernels, not timed\n"
-                                + "long start = System.nanoTime();\n"
-                                + "for (int i = 0; i < iterations; i++) {\n"
-                                + "    plan.execute();                   // steady state\n"
-                                + "}\n"
-                                + "long perExecution = (System.nanoTime() - start) / iterations;")
-                        .tasks(taskRefs));
-            }
-            // 6. execution plan rebuilt
-            int compileExecs = pulse.path("compile_executions").asInt(0);
-            if (executions > 2 && (double) compileExecs / executions > th.get("compile_executions_ratio")) {
-                findings.add(new Finding("plan-rebuilt", "Kernels are compiled again and again", "high",
-                        tgTotal != 0 ? num(totals, "compile_time") / tgTotal : null,
-                        "Compilation time appears in " + compileExecs + " of " + executions + " executions. This usually means a new "
-                                + "TaskGraph or TornadoExecutionPlan is created inside a loop.",
-                        "Create the TaskGraph and the TornadoExecutionPlan once, outside the loop, and call execute() repeatedly.")
-                        .ev("executions with compilation", compileExecs).ev("executions", executions)
-                        .ev("compilation time", PyFormat.ms(num(totals, "compile_time")))
-                        .snippet("ImmutableTaskGraph itg = taskGraph.snapshot();\n"
-                                + "try (TornadoExecutionPlan plan = new TornadoExecutionPlan(itg)) {\n"
-                                + "    for (int i = 0; i < iterations; i++) {\n"
-                                + "        plan.execute(); // compiled once, executed many times\n"
-                                + "    }\n"
-                                + "}")
-                        .tasks(taskRefs).docs(DOCS + "programming.html"));
-            }
-            // 7. many tiny kernels / dispatch overhead
-            List<JsonNode> tiny = new ArrayList<>();
-            for (JsonNode k : kernels) if (num(k, "time_ns") / executions < th.get("tiny_kernel_ns")) tiny.add(k);
-            if (dispatch / tg > th.get("dispatch_share") || (kernels.size() > 1 && tiny.size() == kernels.size())) {
-                Set<String> tinyNames = new HashSet<>();
-                List<String> tinyList = new ArrayList<>();
-                tiny.forEach(k -> { tinyNames.add(Json.text(k, "name")); tinyList.add(Json.text(k, "name")); });
-                List<Map<String, String>> refs = taskRefs.stream().filter(t -> tinyNames.contains(t.get("task"))).toList();
-                findings.add(new Finding("dispatch-overhead", "Many small kernels: launch overhead", "medium", dispatch / tg,
-                        "Launching kernels takes " + PyFormat.pct0(dispatch / tg) + " of the TornadoVM time and " + tiny.size() + " of "
-                                + kernels.size() + " kernels run for less than " + PyFormat.fixed(th.get("tiny_kernel_ns") / 1000, 0) + " µs per execution.",
-                        "Merge small tasks into fewer kernels, or give each kernel more work.")
-                        .ev("dispatch share", dispatch / tg).ev("tiny kernels", tinyList.subList(0, Math.min(10, tinyList.size())))
-                        .tasks(refs.isEmpty() ? taskRefs : new ArrayList<>(refs)));
-            }
+    /** 3. Data transfers dominate. */
+    static void transfersDominate(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        JsonNode totals = ctx.totals;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tg = ctx.tg;
+        double transfer = ctx.transfer;
+        // 3. transfers dominate
+        if (transfer / tg > th.get("transfer_share")) {
+            findings.add(new Finding("transfers-dominate", "Data transfers dominate", "high", transfer / tg,
+                    "Copying data between host and device takes " + PyFormat.pct0(transfer / tg) + " of the steady-state TornadoVM time ("
+                            + PyFormat.ms(transfer) + " of " + PyFormat.ms(tg) + ", first-run compilation excluded).",
+                    "Copy read-only inputs once with DataTransferMode.FIRST_EXECUTION, copy results back only when needed with "
+                            + "DataTransferMode.UNDER_DEMAND, and keep intermediate buffers on the device.")
+                    .ev("copy-in", PyFormat.ms(num(totals, "copy_in_time"))).ev("copy-out", PyFormat.ms(num(totals, "copy_out_time"))).ev("share", transfer / tg)
+                    .snippet("TaskGraph tg = new TaskGraph(\"s0\")\n"
+                            + "    .transferToDevice(DataTransferMode.FIRST_EXECUTION, a, b) // read-only: copy once\n"
+                            + "    .task(\"t0\", Kernels::compute, a, b, c)\n"
+                            + "    .transferToHost(DataTransferMode.UNDER_DEMAND, c);         // copy back on demand\n"
+                            + "TornadoExecutionResult result = plan.execute();\n"
+                            + "result.transferToHost(c); // only when the host needs c")
+                    .tasks(taskRefs).docs(DOCS + "programming.html"));
+        }
+    }
 
-            // 7b. the kernel itself takes the time (no vendor kernel profile to say why)
-            // Vendor metrics that explain a kernel (occupancy, stalls, bandwidth) give their own findings (8-10); a vendor
-            // profile with kernel times only (Nsight Systems, rocprofv3's kernel trace) does not.
-            boolean vendor = false;
-            String timed = "";
-            for (String tool : DEVICE_KERNEL_TOOLS) {
-                JsonNode vk = session.summaries().path(tool).path("kernels");
-                if (!vk.isArray() || vk.isEmpty()) continue;
-                if (timed.isEmpty()) timed = tool;
-                for (JsonNode k : vk) {
-                    var names = k.path("metrics").fieldNames();
-                    while (names.hasNext()) if (explainsKernel(names.next())) vendor = true;
-                }
-            }
-            String timedName = ToolInfo.shortName(timed);
-            String timedNote = timed.isEmpty() ? "" : " " + timedName + " recorded the kernel times, not why they are long.";
-            boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
-            // Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.
-            boolean recorded = session.summaries().path("tornado-kernels").has("local_memory");
-            boolean matrix = session.summaries().path("tornado-kernels").path("matrix_units").asBoolean(false);
-            boolean kernelBound = "gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor;
-            // Metal: TornadoVM's KernelContext exposes the GPU's simdgroup matrix operations; on an M4 Pro they took a tiled MatMul
-            // from 2.21 to 1.30 s, more than tiling itself gave, so they are named from the first step on.
-            boolean metalMatrix = recorded && !matrix && "metal".equals(Json.text(target, "backend"));
-            if (kernelBound && tiled) {
-                findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
-                        "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
-                                + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. The generated kernel already "
-                                + "uses local memory (KernelContext)" + (matrix ? " and the device's matrix units" : "")
-                                + ", so the next gains come from how much work each thread does with what it loads." + timedNote,
-                        (matrix
-                                ? "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more "
-                                        + "accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the "
-                                        + "shared dimension per tile so there are fewer barriers; sweep the tile and work-group size."
-                                : "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds "
-                                        + "more operations; step through more of the shared dimension per tile so there are fewer barriers; use the "
-                                        + "device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the "
-                                        + "tile and work-group size.")
-                                + KERNEL_PROFILER_NOTE)
-                        .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions).ev("local memory", true)
-                        .ev("matrix units", matrix).evIf(!timed.isEmpty(), "kernel times from", timedName)
-                        .snippet("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
-                                + "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
-                                + "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
-                                + "for (int k = 0; k < TILE; k++) {\n"
-                                + "    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n"
-                                + "    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n"
-                                + "    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n"
-                                + "}")
-                        .tasks(taskRefs).docs(DOCS + "programming.html"));
-            } else if (kernelBound) {
-                findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
-                        "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
-                                + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "
-                                + "kernel: how it uses the device's memory and threads, not how the program calls it."
-                                + (recorded ? "" : " The generated kernel was not recorded in this run, so whether it already uses local memory "
-                                        + "is not known (goal kernels records it).") + timedNote,
-                        (recorded
-                                ? "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
-                                        + "KernelContext API."
-                                : "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global "
-                                        + "memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per "
-                                        + "thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension "
-                                        + "per tile.")
-                                + (metalMatrix ? " Then use the GPU's matrix units, which the generated kernel does not use yet: KernelContext "
-                                        + "simdgroup matrix operations on Metal (8x8 tiles multiplied in hardware)." : "")
-                                + " Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float "
-                                + "instead of double." + KERNEL_PROFILER_NOTE)
-                        .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions)
-                        .evIf(!recorded, "generated kernel", "not recorded")
-                        .evIf(recorded, "local memory", false).evIf(recorded, "matrix units", matrix)
-                        .evIf(!timed.isEmpty(), "kernel times from", timedName)
-                        .snippet("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
-                                + "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
-                                + "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"
-                                + "float[] tb = context.allocateFloatLocalArray(TILE * TILE);\n"
-                                + "int row = context.globalIdx, col = context.globalIdy;\n"
-                                + "int lr = context.localIdx, lc = context.localIdy;\n"
-                                + "float sum = 0.0f;\n"
-                                + "for (int t = 0; t < n; t += TILE) {\n"
-                                + "    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n"
-                                + "    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n"
-                                + "    context.localBarrier();\n"
-                                + "    for (int k = 0; k < TILE; k++) {\n"
-                                + "        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n"
-                                + "    }\n"
-                                + "    context.localBarrier();\n"
-                                + "}\n"
-                                + "c.set(row * n + col, sum);")
-                        .tasks(taskRefs).docs(DOCS + "programming.html"));
+    /** 5. The first execution (compilation) is much slower than the warm ones. */
+    static void firstRunCost(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        JsonNode totals = ctx.totals;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tgTotal = ctx.tgTotal;
+        double first = ctx.first;
+        double warm = ctx.warm;
+        double excess = ctx.excess;
+        // 5. first-run compilation cost
+        if (warm > 0 && first / warm > th.get("first_to_warm")) {
+            String explanation = tgTotal != 0 ? "The first execution takes " + PyFormat.fixed(first / warm, 0) + "x longer than a warm execution: it "
+                    + "includes the JIT compilation of the kernels and the first data transfers. This happens in every run of the program "
+                    + "(each run is a new JVM that compiles again), so re-running, or warm-up launches of the whole program, do not change "
+                    + "it. With few executions, this one-time cost dominates: here " + PyFormat.pct0(excess / tgTotal) + " of the TornadoVM time." : "";
+            findings.add(new Finding("first-run-cost", "First execution is much slower than later ones", "medium",
+                    tgTotal != 0 ? excess / tgTotal : null, explanation,
+                    "In your program: execute the plan once before you start timing (warm-up), then time only the later executions; "
+                            + "or execute it more times (e.g. a larger iteration count) so the one-time cost is spread out. To see the steady "
+                            + "state of this run now: TornadoPulse → First vs warm.")
+                    .ev("first execution", PyFormat.ms(first)).ev("warm execution (mean)", PyFormat.ms(warm)).ev("ratio", first / warm)
+                    .ev("compilation", PyFormat.ms(num(totals, "compile_time")))
+                    .snippet("TornadoExecutionPlan plan = new TornadoExecutionPlan(taskGraph.snapshot());\n"
+                            + "plan.execute();                       // warm-up: compiles the kernels, not timed\n"
+                            + "long start = System.nanoTime();\n"
+                            + "for (int i = 0; i < iterations; i++) {\n"
+                            + "    plan.execute();                   // steady state\n"
+                            + "}\n"
+                            + "long perExecution = (System.nanoTime() - start) / iterations;")
+                    .tasks(taskRefs));
+        }
+    }
+
+    /** 6. The execution plan is rebuilt: kernels compiled again and again. */
+    static void planRebuilt(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        JsonNode pulse = ctx.pulse;
+        JsonNode totals = ctx.totals;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tgTotal = ctx.tgTotal;
+        int executions = ctx.executions;
+        // 6. execution plan rebuilt
+        int compileExecs = pulse.path("compile_executions").asInt(0);
+        if (executions > 2 && (double) compileExecs / executions > th.get("compile_executions_ratio")) {
+            findings.add(new Finding("plan-rebuilt", "Kernels are compiled again and again", "high",
+                    tgTotal != 0 ? num(totals, "compile_time") / tgTotal : null,
+                    "Compilation time appears in " + compileExecs + " of " + executions + " executions. This usually means a new "
+                            + "TaskGraph or TornadoExecutionPlan is created inside a loop.",
+                    "Create the TaskGraph and the TornadoExecutionPlan once, outside the loop, and call execute() repeatedly.")
+                    .ev("executions with compilation", compileExecs).ev("executions", executions)
+                    .ev("compilation time", PyFormat.ms(num(totals, "compile_time")))
+                    .snippet("ImmutableTaskGraph itg = taskGraph.snapshot();\n"
+                            + "try (TornadoExecutionPlan plan = new TornadoExecutionPlan(itg)) {\n"
+                            + "    for (int i = 0; i < iterations; i++) {\n"
+                            + "        plan.execute(); // compiled once, executed many times\n"
+                            + "    }\n"
+                            + "}")
+                    .tasks(taskRefs).docs(DOCS + "programming.html"));
+        }
+    }
+
+    /** 7. Many tiny kernels: launch overhead. */
+    static void dispatchOverhead(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        JsonNode kernels = ctx.kernels;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tg = ctx.tg;
+        double dispatch = ctx.dispatch;
+        int executions = ctx.executions;
+        // 7. many tiny kernels / dispatch overhead
+        List<JsonNode> tiny = new ArrayList<>();
+        for (JsonNode k : kernels) if (num(k, "time_ns") / executions < th.get("tiny_kernel_ns")) tiny.add(k);
+        if (dispatch / tg > th.get("dispatch_share") || (kernels.size() > 1 && tiny.size() == kernels.size())) {
+            Set<String> tinyNames = new HashSet<>();
+            List<String> tinyList = new ArrayList<>();
+            tiny.forEach(k -> { tinyNames.add(Json.text(k, "name")); tinyList.add(Json.text(k, "name")); });
+            List<Map<String, String>> refs = taskRefs.stream().filter(t -> tinyNames.contains(t.get("task"))).toList();
+            findings.add(new Finding("dispatch-overhead", "Many small kernels: launch overhead", "medium", dispatch / tg,
+                    "Launching kernels takes " + PyFormat.pct0(dispatch / tg) + " of the TornadoVM time and " + tiny.size() + " of "
+                            + kernels.size() + " kernels run for less than " + PyFormat.fixed(th.get("tiny_kernel_ns") / 1000, 0) + " µs per execution.",
+                    "Merge small tasks into fewer kernels, or give each kernel more work.")
+                    .ev("dispatch share", dispatch / tg).ev("tiny kernels", tinyList.subList(0, Math.min(10, tinyList.size())))
+                    .tasks(refs.isEmpty() ? taskRefs : new ArrayList<>(refs)));
+        }
+    }
+
+    /** 7b. The kernel itself takes the time (no vendor kernel profile says why). */
+    static void kernelBound(Ctx ctx, List<Finding> findings) {
+        if (ctx.tg <= 0) return;
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        double tg = ctx.tg;
+        JsonNode target = ctx.target;
+        double kernel = ctx.kernel;
+        int executions = ctx.executions;
+        // 7b. the kernel itself takes the time (no vendor kernel profile to say why)
+        // Vendor metrics that explain a kernel (occupancy, stalls, bandwidth) give their own findings (8-10); a vendor
+        // profile with kernel times only (Nsight Systems, rocprofv3's kernel trace) does not.
+        boolean vendor = false;
+        String timed = "";
+        for (String tool : DEVICE_KERNEL_TOOLS) {
+            JsonNode vk = session.summaries().path(tool).path("kernels");
+            if (!vk.isArray() || vk.isEmpty()) continue;
+            if (timed.isEmpty()) timed = tool;
+            for (JsonNode k : vk) {
+                var names = k.path("metrics").fieldNames();
+                while (names.hasNext()) if (explainsKernel(names.next())) vendor = true;
             }
         }
+        String timedName = ToolInfo.shortName(timed);
+        String timedNote = timed.isEmpty() ? "" : " " + timedName + " recorded the kernel times, not why they are long.";
+        boolean tiled = session.summaries().path("tornado-kernels").path("local_memory").asBoolean(false);
+        // Without the generated code (goal quick, breakdown: no tornado-kernels) local memory is not known.
+        boolean recorded = session.summaries().path("tornado-kernels").has("local_memory");
+        boolean matrix = session.summaries().path("tornado-kernels").path("matrix_units").asBoolean(false);
+        boolean kernelBound = "gpu".equals(Json.text(target, "device_type")) && kernel / tg >= th.get("kernel_bound_share") && !vendor;
+        // Metal: TornadoVM's KernelContext exposes the GPU's simdgroup matrix operations; on an M4 Pro they took a tiled MatMul
+        // from 2.21 to 1.30 s, more than tiling itself gave, so they are named from the first step on.
+        boolean metalMatrix = recorded && !matrix && "metal".equals(Json.text(target, "backend"));
+        if (kernelBound && tiled) {
+            findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
+                    "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
+                            + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. The generated kernel already "
+                            + "uses local memory (KernelContext)" + (matrix ? " and the device's matrix units" : "")
+                            + ", so the next gains come from how much work each thread does with what it loads." + timedNote,
+                    (matrix
+                            ? "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers; with matrix units, more "
+                                    + "accumulator tiles per thread group) so each value loaded feeds more operations; step through more of the "
+                                    + "shared dimension per tile so there are fewer barriers; sweep the tile and work-group size."
+                            : "Compute more outputs per thread (e.g. a 2x2 or 4x4 block of results kept in registers) so each value loaded feeds "
+                                    + "more operations; step through more of the shared dimension per tile so there are fewer barriers; use the "
+                                    + "device's matrix units where TornadoVM exposes them (KernelContext simdgroup operations on Metal); sweep the "
+                                    + "tile and work-group size.")
+                            + KERNEL_PROFILER_NOTE)
+                    .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions).ev("local memory", true)
+                    .ev("matrix units", matrix).evIf(!timed.isEmpty(), "kernel times from", timedName)
+                    .snippet("// Each thread computes a 2x2 block of c: every value read from the tiles\n"
+                            + "// is used twice as often (row0/row1, col0/col1 from the thread's indices)\n"
+                            + "float s00 = 0, s01 = 0, s10 = 0, s11 = 0;\n"
+                            + "for (int k = 0; k < TILE; k++) {\n"
+                            + "    float a0 = ta[r0 * TILE + k], a1 = ta[r1 * TILE + k];\n"
+                            + "    float b0 = tb[k * TILE + c0], b1 = tb[k * TILE + c1];\n"
+                            + "    s00 += a0 * b0; s01 += a0 * b1; s10 += a1 * b0; s11 += a1 * b1;\n"
+                            + "}")
+                    .tasks(taskRefs).docs(DOCS + "programming.html"));
+        } else if (kernelBound) {
+            findings.add(new Finding("kernel-bound", "The kernel itself takes most of the time", "medium", kernel / tg,
+                    "The kernels compute for " + PyFormat.pct0(kernel / tg) + " of the steady-state TornadoVM time (" + PyFormat.ms(kernel)
+                            + " of " + PyFormat.ms(tg) + "); transfers, launches and compilation are small. A faster run now needs a faster "
+                            + "kernel: how it uses the device's memory and threads, not how the program calls it."
+                            + (recorded ? "" : " The generated kernel was not recorded in this run, so whether it already uses local memory "
+                                    + "is not known (goal kernels records it).") + timedNote,
+                    (recorded
+                            ? "Reuse data from local (on-chip) memory instead of reading global memory again: tile the computation with the "
+                                    + "KernelContext API."
+                            : "If the kernel does not use local memory yet, reuse data from local (on-chip) memory instead of reading global "
+                                    + "memory again: tile the computation with the KernelContext API. If it already does, compute more outputs per "
+                                    + "thread (e.g. a 2x2 or 4x4 block of results kept in registers) and step through more of the shared dimension "
+                                    + "per tile.")
+                            + (metalMatrix ? " Then use the GPU's matrix units, which the generated kernel does not use yet: KernelContext "
+                                    + "simdgroup matrix operations on Metal (8x8 tiles multiplied in hardware)." : "")
+                            + " Also check that neighbouring threads access neighbouring elements, tune the work-group size, and use float "
+                            + "instead of double." + KERNEL_PROFILER_NOTE)
+                    .ev("kernel share", kernel / tg).ev("kernel time", PyFormat.ms(kernel)).ev("executions", executions)
+                    .evIf(!recorded, "generated kernel", "not recorded")
+                    .evIf(recorded, "local memory", false).evIf(recorded, "matrix units", matrix)
+                    .evIf(!timed.isEmpty(), "kernel times from", timedName)
+                    .snippet("// KernelContext: each work-group copies a TILE x TILE block of a and b into local\n"
+                            + "// memory once and reuses it TILE times (TILE: a static final int; n a multiple of it)\n"
+                            + "float[] ta = context.allocateFloatLocalArray(TILE * TILE);\n"
+                            + "float[] tb = context.allocateFloatLocalArray(TILE * TILE);\n"
+                            + "int row = context.globalIdx, col = context.globalIdy;\n"
+                            + "int lr = context.localIdx, lc = context.localIdy;\n"
+                            + "float sum = 0.0f;\n"
+                            + "for (int t = 0; t < n; t += TILE) {\n"
+                            + "    ta[lr * TILE + lc] = a.get(row * n + t + lc);\n"
+                            + "    tb[lr * TILE + lc] = b.get((t + lr) * n + col);\n"
+                            + "    context.localBarrier();\n"
+                            + "    for (int k = 0; k < TILE; k++) {\n"
+                            + "        sum += ta[lr * TILE + k] * tb[k * TILE + lc];\n"
+                            + "    }\n"
+                            + "    context.localBarrier();\n"
+                            + "}\n"
+                            + "c.set(row * n + col, sum);")
+                    .tasks(taskRefs).docs(DOCS + "programming.html"));
+        }
+    }
 
+    /** 4. The same data is copied in every execution (bytecode log). */
+    static void repeatedTransfers(Ctx ctx, List<Finding> findings) {
+        Session session = ctx.session;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
         // 4. redundant transfers (bytecode log)
         JsonNode repeated = session.summaries().path("tornado-bytecodes").path("repeated_transfers");
         if (repeated.isArray() && !repeated.isEmpty()) {
@@ -412,7 +532,14 @@ public final class Advisor {
                             + "graphs (persist on device / consume from device).")
                     .ev("objects", objects).tasks(taskRefs).docs(DOCS + "programming.html"));
         }
+    }
 
+    /** 12. Wrong default device; 16. energy; plain Java faster (runs on several targets). */
+    static void comparisons(Ctx ctx, List<Finding> findings) {
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
+        List<Session> siblings = ctx.siblings;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
         // 12. wrong default device; 16. energy; plain Java faster (comparisons)
         List<Session> all = new ArrayList<>(List.of(session));
         if (siblings != null) all.addAll(siblings);
@@ -462,7 +589,13 @@ public final class Advisor {
                     .ev("fastest accelerated", PyFormat.fixed(accel.stream().mapToDouble(Session::wallTime).min().getAsDouble(), 3) + " s")
                     .tryIt("size-sweep", "Sweep input sizes to find the crossover point"));
         }
+    }
 
+    /** 11. Double precision on a GPU with weak FP64. */
+    static void fp64(Ctx ctx, List<Finding> findings) {
+        Session session = ctx.session;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
+        JsonNode target = ctx.target;
         // 11. double precision on a GPU with weak FP64
         JsonNode gen = session.summaries().path("tornado-kernels");
         if (gen.path("fp64").asBoolean(false) && "gpu".equals(Json.text(target, "device_type"))) {
@@ -479,7 +612,13 @@ public final class Advisor {
                     .snippet("// before: DoubleArray a, b; double sum\nFloatArray a = new FloatArray(n), b = new FloatArray(n);\nfloat sum = 0.0f;")
                     .tasks(taskRefs));
         }
+    }
 
+    /** 8-10. Vendor kernel metrics: occupancy, idle/stalls, memory-bound. */
+    static void vendorKernelMetrics(Ctx ctx, List<Finding> findings) {
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
+        List<Map<String, String>> taskRefs = ctx.taskRefs;
         // 8-10. vendor kernel metrics: occupancy, idle/stalls, memory-bound
         for (String tool : DEVICE_KERNEL_TOOLS) {
             JsonNode devKernels = session.summaries().path(tool).path("kernels");
@@ -535,7 +674,12 @@ public final class Advisor {
                 }
             }
         }
+    }
 
+    /** 13. Host-side GC. */
+    static void gcPressure(Ctx ctx, List<Finding> findings) {
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
         // 13. host-side GC
         JsonNode jfr = session.summaries().path("jfr").path("metrics");
         double gcMs = num(jfr, "gc_time_ms");
@@ -555,7 +699,12 @@ public final class Advisor {
                             + "    plan.execute();\n"
                             + "}"));
         }
+    }
 
+    /** Java profiling: where the plain-Java program spends its time is what to accelerate. */
+    static void accelerationCandidate(Ctx ctx, List<Finding> findings) {
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
         // Java profiling: where the plain-Java program spends its time = what to accelerate
         if (!session.summaries().path("tornado-profiler").path("metrics").isObject() || session.summaries().path("tornado-profiler").path("metrics").isEmpty()) {
             List<JsonNode> hot = new ArrayList<>();
@@ -593,7 +742,12 @@ public final class Advisor {
                         .tasks(tasks).docs(DOCS + "programming.html"));
             }
         }
+    }
 
+    /** Attach: a recording that was mostly idle; no GC. */
+    static void attachRecording(Ctx ctx, List<Finding> findings) {
+        Session session = ctx.session;
+        JsonNode jfr = ctx.jfr;
         // attach: recording mostly idle; no GC
         JsonNode idleShare = jfr.get("idle_share");
         if (session.kind().equals("attach") && idleShare != null && !idleShare.isNull() && idleShare.asDouble() > 0.9) {
@@ -609,7 +763,12 @@ public final class Advisor {
                             + "accelerated applications often allocate little on the heap.",
                     "Nothing to do.").ev("GC count", 0));
         }
+    }
 
+    /** 15. Noisy measurements; a single measurement. */
+    static void measurementNoise(Ctx ctx, List<Finding> findings) {
+        Map<String, Double> th = ctx.th;
+        Session session = ctx.session;
         // 15. noisy measurements; single measurement
         Double cv = session.wallTimeCv();
         if (cv != null && cv > th.get("noise_cv")) {
@@ -622,18 +781,6 @@ public final class Advisor {
                     "This run was measured once; the variation between runs is unknown.",
                     "Use 3–5 repetitions to get a median and see the noise.").tryIt("repetitions", "Re-run with 5 repetitions"));
         }
-
-        for (Finding f : findings) {
-            String[] next = NEXT_GOAL.get(f.id);
-            if (next != null) {
-                f.next = new LinkedHashMap<>();
-                f.next.put("goal", next[0]);
-                f.next.put("label", next[1]);
-            }
-        }
-        // stable, like Python's sorted
-        findings.sort(Comparator.comparingInt((Finding f) -> SEVERITY.get(f.severity)).thenComparingDouble(f -> -(f.impactShare == null ? 0 : f.impactShare)));
-        return findings;
     }
 
     static Map<String, String> ref(String task, String method, String device) {
