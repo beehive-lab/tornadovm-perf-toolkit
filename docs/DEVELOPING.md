@@ -41,39 +41,30 @@ the user's JDK (`TORNADO_PERF_JAVA_HOME`, `JAVA_HOME`, `java` on the `PATH`), ch
 `update-alternatives` and recommends a JDK 21 package. `TPK_VERSION` sets the version, `TPK_MAINTAINER` the `.deb`
 maintainer. The archives are reproducible for a commit (file dates from the commit).
 
-### Installers
+### Local desktop builds (jpackage, not released)
+
+`java/package.sh` (macOS, Linux) and `java/package.cmd` (Windows) still make a desktop app image, or with
+`installer` a `.deb`, `.dmg` or `.msi`, each with its own trimmed Java runtime and JavaFX. **These are for your own
+machine only and are not part of releases:** they bundle the GPL-2.0-with-Classpath-Exception Java runtime and
+OpenJFX (with WebKit and GStreamer, LGPL), and the toolkit distributes only permissively licensed files. Releases
+have no desktop app until it moves to the operating system's web view (`docs/history/PLAN-2026-12.md`, phase 3);
+until then the window runs from the source tree (`java/run.sh`, where Maven downloads JavaFX on your machine).
 
 | OS | Command | Result in `java/target/dist` | Needs |
 |---|---|---|---|
-| Linux | `./package.sh installer` | `tornadovm-performance-toolkit_0.1.0-<count>.git<commit>_amd64.deb` (`TYPE_LINUX=rpm ./package.sh installer` for `.rpm`) | `fakeroot` (`rpm-build` for `.rpm`) |
+| Linux | `./package.sh installer` | `tornadovm-performance-toolkit_0.1.0-<count>.git<commit>_amd64.deb` | `fakeroot` |
 | macOS | `./package.sh installer` | `TornadoVM Performance Toolkit-0.1.0.dmg` | Xcode command-line tools |
 | Windows | `package.cmd installer` | `TornadoVM Performance Toolkit-0.1.0.msi` | the WiX Toolset on `PATH` |
 
-Without `installer`, the same scripts build an app image (a folder with the app and its runtime). The
-app image and every installer have two launchers: the window, and `tornado-perf` (the command line; in
-`bin/` on Linux, `Contents/MacOS/` on macOS, next to the app's `.exe` on Windows).
-
-- **Linux:** the `.deb` uses the control file and scripts in `java/jpackage/linux`: portable
-  dependencies, `tornado-perf` on the PATH through `update-alternatives`, and it installs on servers
-  without a desktop. Its release is `<commit count>.git<commit>`, so a newer build installs as an
-  upgrade; build from a full clone (a shallow one counts fewer commits). `RELEASE=` sets another.
-- **macOS:** jpackage refuses a version that starts with 0 there, so `package.sh` builds the app with
-  a stand-in version and writes the real one into `Info.plist`, then signs the app ad hoc. Developer ID
-  signing and notarization are not wired up yet: on another Mac, open it the first time with
-  right-click → Open.
-- **Windows:** the `.msi` adds a Start-menu entry and asks about a desktop shortcut.
-
-The icons are in `packaging/` (`packaging/icons/make_icons.py` makes them from `icon.svg`).
+Without `installer`, the same scripts build an app image. The icons are in `packaging/`
+(`packaging/icons/make_icons.py` makes them from `icon.svg`).
 
 ### In CI
 
-`.github/workflows/release.yml` builds the `.deb`, both `.dmg` (`-arm64` for Apple silicon, `-x86_64`
-for Intel) and the `.msi`, each with its own Java runtime, and the TornadoPulse and TornadoViz wheels.
-Before keeping an installer it installs it (`.deb`, `.msi`) or opens it (`.dmg`) and runs its
-`tornado-perf`. It signs the `.msi` when the `WINDOWS_CERTIFICATE_PFX` and
-`WINDOWS_CERTIFICATE_PASSWORD` secrets exist; the macOS app is signed ad hoc (no Developer ID or
-notarization yet, so macOS asks before opening it the first time). It runs on a version tag
-(`v1.2.3`: installers of version 1.2.3 and a draft GitHub release with them and `SHA256SUMS`), with
+`.github/workflows/release.yml` builds the command-line packages (`java/dist.sh`) after the license check of their
+jars, installs the `.deb` with apt and runs it, runs the `.tar.gz` on macOS and the `.zip` on Windows (Temurin 21),
+and builds the TornadoPulse and TornadoViz wheels. It runs on a version tag (`v1.2.3`: packages of version 1.2.3 and
+a draft GitHub release with them, the Homebrew formula, the Scoop manifest and `SHA256SUMS`), with
 **Actions → Release → Run workflow**, or the label `installers` on a pull request (no release).
 
 ### Before a release
@@ -81,14 +72,14 @@ notarization yet, so macOS asks before opening it the first time). It runs on a 
 1. `python3 tools/ci.py` on Linux, and the `javafx` stage on macOS and Windows (CI with "hosted").
 2. `tornado-perf hwcheck` on the machines that have the GPUs (the ROG for CUDA and HIP, the Mac for Metal; see
    [Validating on real hardware](#validating-on-real-hardware)); attach `hwcheck-report.md` to the release.
-3. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. Tags are `v<major>.<minor>.<patch>`
-   (installers need numbers only); the workflow refuses others.
-4. Review the draft release on GitHub (installers, wheels, `SHA256SUMS`, notes) and publish it.
+3. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. Tags are `v<major>.<minor>.<patch>`; the workflow
+   refuses others.
+4. Review the draft release on GitHub (packages, wheels, `SHA256SUMS`, notes) and publish it. Copy
+   `tornado-perf.rb` into the Homebrew tap (`Formula/tornado-perf.rb`); Scoop users install from the release's
+   `tornado-perf.json`.
 
-The installers take their version from the tag (`TPK_VERSION`; `java/package.sh` and `package.cmd`
-use it when set, else the Maven version, `0.1.0`). The `.deb` adds the commit count and commit
-(`1.2.3-412.git0c5a0f7`), so a newer build installs as an upgrade; the `.msi` has a fixed upgrade
-code, so a newer one replaces the installed one.
+The packages take their version from the tag (`TPK_VERSION`; `java/dist.sh` uses it when set, else the Maven
+version, `0.1.0`).
 
 ## Local CI on your own machines (`tools/ci.py`)
 
@@ -164,7 +155,7 @@ the rules still to confirm. This section describes how to check them and how to 
 1. Install TornadoVM with the backends of the machine and make sure `tornado --devices` lists them.
 2. Install a JDK (21 or later recommended) and the vendor tools from the table, following the
    install guidance shown in the app (System page) or `tornado-perf system`.
-3. Install the toolkit: the release `.deb`, `.dmg` or `.msi`, or build it (`java/package.sh installer`; see [Installers](#installers)).
+3. Install the toolkit: a release package (README, *Install*), or from the source tree (`java/tornado-perf`, `java/run.sh`).
 
 ### 3. Run the automatic checks
 

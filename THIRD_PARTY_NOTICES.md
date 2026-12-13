@@ -16,13 +16,13 @@ and `tools/check_licenses.py` (the Python packages) check this, and CI runs both
 No Java runtime is included: `tornado-perf` runs on the JDK 21+ that the user installs (for example Temurin,
 or the JDK that TornadoVM uses), under that JDK's own license.
 
-## The desktop installers (`.deb`, `.dmg`, `.msi` made with jpackage; being retired)
+## Local desktop builds (`java/package.sh`, `package.cmd`; not released)
 
-Until the desktop app moves to the operating system's web view (see `docs/history/PLAN-2026-12.md`), the
-jpackage installers also contain a Java runtime (OpenJDK, GPL-2.0 with the Classpath Exception; notices in the
+Until the desktop app moves to the operating system's web view (see `docs/history/PLAN-2026-12.md`), local
+jpackage builds of it contain a Java runtime (OpenJDK, GPL-2.0 with the Classpath Exception; notices in the
 image's `legal/` folder) and OpenJFX (GPL-2.0 with the Classpath Exception), whose `javafx-web` and `javafx-media`
 jars contain WebKit (LGPL-2.1 and BSD parts), GStreamer (LGPL-2.0+), ICU (Unicode license) and libxml2/libxslt
-(MIT). They leave the releases in the next step of the plan.
+(MIT). Releases do not include them; the window runs from the source tree, where Maven downloads JavaFX.
 
 ## Used from the operating system or the user's machine, never bundled
 
