@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Build the Java/JavaFX edition and package it for this OS with jpackage (JDK 21+).
+# Build the desktop app and package it for this OS with jpackage (JDK 21+), for your own machine. NOT RELEASED: the
+# result bundles a Java runtime and OpenJFX (GPL-2.0 with the Classpath Exception, WebKit and GStreamer LGPL), and
+# releases ship only permissively licensed files (java/dist.sh). See THIRD_PARTY_NOTICES.md.
 #   ./package.sh            app image: a folder with the app and its own Java runtime
-#   ./package.sh installer  macOS .dmg, Linux .deb (or .rpm with TYPE=rpm), Windows: use package.cmd
+#   ./package.sh installer  macOS .dmg, Linux .deb (or .rpm with TYPE_LINUX=rpm), Windows: use package.cmd
 # jpackage builds for the OS it runs on: run it on macOS, Linux and Windows to get all three.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,6 +22,11 @@ if [ -z "${RELEASE:-}" ]; then
 fi
 MODULES=java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.sql,java.xml,jdk.jsobject,jdk.unsupported,jdk.xml.dom,jdk.zipfs,jdk.crypto.ec,jdk.localedata,jdk.charsets
 NAME="TornadoVM Performance Toolkit"
+command -v jpackage >/dev/null || { echo "package.sh needs jpackage (part of the JDK 21+) on the PATH" >&2; exit 2; }
+if [ "${1:-}" = installer ] && [ "$(uname -s)" != Darwin ]; then
+  if [ "${TYPE_LINUX:-deb}" = rpm ]; then need=rpmbuild; hint="sudo dnf install rpm-build"; else need=fakeroot; hint="sudo apt install fakeroot"; fi
+  command -v "$need" >/dev/null || { echo "package.sh installer needs $need: $hint" >&2; exit 2; }
+fi
 mvn -q -B package -DskipTests
 rm -rf target/jpackage && mkdir -p target/jpackage/input
 cp app/target/tornado-perf-app-$JAR_VERSION.jar app/target/lib/*.jar target/jpackage/input/

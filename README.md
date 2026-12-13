@@ -53,7 +53,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 
 | Path | What |
 |---|---|
-| `java` | The toolkit: desktop window (JavaFX), the `tornado-perf` command line and its agent API (MCP), the core (discovery, compatibility matrix, profiler adapters, sessions, runner, advisor) and the installers ([java/README.md](java/README.md)) |
+| `java` | The toolkit: desktop window (JavaFX), the `tornado-perf` command line and its agent API (MCP), the core (discovery, compatibility matrix, profiler adapters, sessions, runner, advisor) and the release packages ([java/README.md](java/README.md)) |
 | `packages/tornadovm-pulse` | TornadoVMPulse: profiler-log analysis library and CLI (`tornadovm-pulse`), a Python package |
 | `packages/tornadoviz` | TornadoViz: bytecode-log analysis library and CLI (`tornadoviz`), a Python package |
 | `packaging` | The app's icons |
@@ -85,7 +85,8 @@ Sessions, projects and settings stay in your data folder (`~/.local/share/tornad
 uninstall. The archives are unsigned: on macOS, a `.tar.gz` downloaded with a browser may need
 `xattr -dr com.apple.quarantine tornado-perf-<version>` before the first run (Homebrew does not need this).
 
-The desktop window, from source (JDK 21 or later and Maven; Maven downloads JavaFX):
+The desktop window is not in the release packages yet (it moves to the system web view first, see
+[the plan](docs/history/PLAN-2026-12.md)); run it from source (JDK 21 or later and Maven; Maven downloads JavaFX):
 
 ```bash
 java/run.sh                 # the window
@@ -141,9 +142,9 @@ Pushing starts nothing.
   again for another run. After merging, use **Actions → CI → Run workflow**. The main job runs
   `tools/ci.py` on our own Linux machine; macOS, Windows and the Python packages on several Pythons
   run with "hosted" or the label `ci-hosted`.
-- **Packages and installers** (command-line `.tar.gz`, `.zip`, `.deb`; desktop `.deb`, `.dmg`, `.msi`; built and self-tested): add the label `installers`
+- **Packages** (`.tar.gz`, `.zip`, `.deb`, built and self-tested on Linux, macOS and Windows): add the label `installers`
   to a pull request, or use **Actions → Release → Run workflow**.
-- **Release:** a version tag (`v1.2.3`) builds the installers and creates a draft GitHub release.
+- **Release:** a version tag (`v1.2.3`) builds the packages and creates a draft GitHub release.
 
 ## Status
 
