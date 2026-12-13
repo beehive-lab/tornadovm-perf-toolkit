@@ -55,27 +55,13 @@ command line; otherwise it opens the window (which also takes `--settings FILE`)
 
 ## Package
 
-`jpackage` builds for the OS it runs on, with its own trimmed Java runtime (no JDK needed by users):
-
 ```bash
-./package.sh                # macOS / Linux: app image in java/target/dist
-./package.sh installer      # macOS .dmg, Linux .deb (needs fakeroot; TYPE_LINUX=rpm for .rpm)
-package.cmd installer       # Windows .msi (needs the WiX Toolset)
+./dist.sh                   # the command-line packages in java/target/dist (.tar.gz, .zip, .deb, Homebrew, Scoop)
 ```
 
-The Linux app image is about 175 MB, most of it JavaFX's WebKit. It has two launchers: the app, and
-`tornado-perf` (the command line; in `bin/` on Linux, `Contents/MacOS/` on macOS, next to the app's
-`.exe` on Windows, where it is a console program).
-
-Each `.deb`/`.rpm` gets the release `<commit count>.git<commit>` (`0.1.0-412.git0c5a0f7`), so a newer build
-installs as an upgrade; set `RELEASE=` to choose one. The count comes from the clone: build from a full clone
-(a shallow one counts fewer commits, and its package would be older to apt).
-
-The `.deb` (`sudo apt install ./tornadovm-performance-toolkit_0.1.0-*_amd64.deb`) installs into
-`/opt/tornadovm-performance-toolkit`, puts `tornado-perf` on the PATH (`/usr/bin`, through
-`update-alternatives`) and the app in the desktop menu (Development). It also installs on servers without
-a desktop. Its dependencies name both the Ubuntu 24.04 packages and the older ones (Ubuntu 22.04, Debian 12),
-including GTK 3 and OpenGL for the window. The control file and scripts are in `jpackage/linux`.
+They hold only permissively licensed files and run on the user's JDK 21+ (see docs/DEVELOPING.md). The desktop app
+is not packaged for release while it depends on JavaFX: `./package.sh` (`package.cmd` on Windows) still builds a
+local jpackage app image or installer with a bundled Java runtime and JavaFX, for your own machine only.
 
 ## Status
 

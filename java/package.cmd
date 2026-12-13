@@ -1,6 +1,8 @@
 @echo off
 rem SPDX-License-Identifier: Apache-2.0
-rem Build the Java/JavaFX edition and package it for Windows with jpackage (JDK 21+).
+rem Build the desktop app and package it for Windows with jpackage (JDK 21+), for your own machine. NOT RELEASED:
+rem it bundles a Java runtime and OpenJFX (GPL-2.0 with the Classpath Exception); releases ship only permissively
+rem licensed files (java\dist.sh). See THIRD_PARTY_NOTICES.md.
 rem   package.cmd            app image (a folder with the app and its own Java runtime)
 rem   package.cmd installer  .msi (needs the WiX Toolset on PATH)
 setlocal
