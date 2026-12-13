@@ -15,7 +15,7 @@ import java.util.List;
 final class WebAssets {
     static final String VERSION = "0.1.0";
     static final List<String> FILES = List.of("index.html", "app.js", "style.css", "logo.png", "icon.png");
-    static final String PLOTLY = "/META-INF/resources/webjars/plotly.js-dist-min/4.3.1/plotly.min.js";
+    static final String PLOTLY = uk.ac.manchester.tornado.perf.cli.Report.PLOTLY;
     static final List<String> EXAMPLES = List.of("sample-profile.json", "sample-bytecodes.log", "MatMul.java");
 
     private WebAssets() {}
