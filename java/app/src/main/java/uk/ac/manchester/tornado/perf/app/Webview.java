@@ -6,6 +6,7 @@ import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
+import uk.ac.manchester.tornado.perf.core.WebViewSupport;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,18 +89,50 @@ final class Webview implements AutoCloseable {
         return out;
     }
 
+    /**
+     * The webview library, loaded. Throws IllegalStateException with a message for people (what is missing, how to install
+     * it on this system, why it is needed) when the system's web engine or the library is missing.
+     */
     static Lib load() {
+        // the check explains a failure; it does not stop a load that works (an engine in a place it does not know)
         for (Path p : candidates()) {
-            if (Files.isRegularFile(p)) return Native.load(p.toAbsolutePath().toString(), Lib.class);
+            if (!Files.isRegularFile(p)) continue;
+            try {
+                return Native.load(p.toAbsolutePath().toString(), Lib.class);
+            } catch (UnsatisfiedLinkError e) {  // found, but what it links to is missing (the system's web engine)
+                WebViewSupport.Status status = WebViewSupport.check();
+                throw new IllegalStateException(status.installed() ? cannotLoad(p.toString(), e, status) : status.message(), e);
+            }
         }
         try {  // a webview library installed on the system (e.g. a distribution package)
             return Native.load("webview", Lib.class);
         } catch (UnsatisfiedLinkError e) {
-            throw new IllegalStateException("The window's web view library (" + System.mapLibraryName("webview") + ") is missing: "
-                    + "build it with java/webview/build.sh, or use a release package. Looked in " + candidates()
-                    + ". On Linux the window also needs WebKitGTK 4.1 (Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-0). "
-                    + "(" + e.getMessage() + ")", e);
+            WebViewSupport.Status status = WebViewSupport.check();
+            throw new IllegalStateException(status.problem().isEmpty() ? cannotLoad(System.mapLibraryName("webview"), e, status) : status.message(), e);
         }
+    }
+
+    static String cannotLoad(String library, UnsatisfiedLinkError e, WebViewSupport.Status status) {
+        List<String> steps = WebViewSupport.installSteps(uk.ac.manchester.tornado.perf.core.Command.os(), "");
+        StringBuilder sb = new StringBuilder("The desktop window's library " + library + " could not be loaded: " + e.getMessage()
+                + "\nThis usually means the system's web engine (" + status.engine() + ") is missing or of another version.");
+        if (!steps.isEmpty()) {
+            sb.append("\n\nTo install it:");
+            steps.forEach(st -> sb.append("\n  ").append(st));
+        }
+        return sb.append("\n\nWhy: ").append(WebViewSupport.WHY).toString();
+    }
+
+    /** Why webview_create gave no window. */
+    static String noWindow() {
+        String os = uk.ac.manchester.tornado.perf.core.Command.os();
+        if (os.equals("linux") && System.getenv("DISPLAY") == null && System.getenv("WAYLAND_DISPLAY") == null) {
+            return "The desktop window needs a display, and there is none here (no DISPLAY or WAYLAND_DISPLAY: an SSH session or a server?). "
+                    + "Use the command line (tornado-perf), or start the window on a desktop (on a server: xvfb-run for tests).";
+        }
+        WebViewSupport.Status s = WebViewSupport.check();
+        return "The web view could not be created. " + (s.problem().isEmpty() ? "Check that " + s.engine() + " works on this system." : "")
+                + "\n\n" + s.message();
     }
 
     final Lib lib;
@@ -116,7 +149,7 @@ final class Webview implements AutoCloseable {
         lib = load();
         owner = Thread.currentThread();
         w = lib.webview_create(debug ? 1 : 0, null);
-        if (w == null) throw new IllegalStateException("The web view could not be created (no display, or the system's web view is missing).");
+        if (w == null) throw new IllegalStateException(noWindow());
         dispatcher = (win, arg) -> {
             Runnable r = pending.remove(Pointer.nativeValue(arg));
             if (r != null) r.run();

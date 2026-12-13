@@ -63,6 +63,7 @@ final class DesktopApp {
         } catch (IllegalStateException e) {
             System.err.println("[tornado-perf] " + e.getMessage());
             if (has("--self-test")) System.out.println("{\"ok\": false, \"error\": " + Bridge.quote(e.getMessage()) + "}");
+            else if (System.console() == null) cannotStart(api, e.getMessage());  // started from a menu: nobody reads stderr
             return 1;
         }
         w.title(TITLE);
@@ -103,6 +104,30 @@ final class DesktopApp {
         bridge.shutdown();
         w.close();
         return exit[0];
+    }
+
+    /**
+     * The window cannot start and there is no terminal (started from the desktop menu or a shortcut): say why in a system
+     * dialog, and offer the newest session as an HTML report in the browser, so the results can still be seen.
+     */
+    static void cannotStart(Api api, String message) {
+        List<uk.ac.manchester.tornado.perf.core.Session> sessions = List.of();
+        try {
+            sessions = api.store().list();
+        } catch (RuntimeException e) {
+            uk.ac.manchester.tornado.perf.core.Log.swallowed(e);
+        }
+        String text = "The window of the TornadoVM Performance Toolkit cannot start.\n\n" + message
+                + (sessions.isEmpty() ? "" : "\n\nYou can still look at your newest session (" + sessions.get(0).name() + ") as a report in your browser.");
+        boolean report = NativeDesktop.problem(TITLE, text, sessions.isEmpty() ? null : "Open the report");
+        if (!report) return;
+        try {
+            java.nio.file.Path file = java.nio.file.Files.createTempFile("tornado-perf-report-", ".html");
+            java.nio.file.Files.writeString(file, uk.ac.manchester.tornado.perf.cli.Report.renderSession(api.store(), sessions.get(0).id(), null));
+            NativeDesktop.openWithSystem(file.toString());
+        } catch (java.io.IOException | RuntimeException e) {
+            System.err.println("[tornado-perf] No report: " + e.getMessage());
+        }
     }
 
     /** Waits for the page, then applies --theme / --view and runs --self-test. */

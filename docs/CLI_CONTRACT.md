@@ -18,7 +18,7 @@ program it started, saves the session as `cancelled` and reports `interrupted`.
 
 | Command | Output fields |
 |---|---|
-| `system` | `environment` (hardware, tornado, jdk, tools, targets), `tools` (availability cards) |
+| `system` | `environment` (hardware, tornado, jdk, tools, targets), `tools` (availability cards), `window` (added, contract 1: can the desktop window run here: `ready`, `engine`, `engine_installed`, `library`, `problem`, `install` (steps for this system), `why`) |
 | `goals` | `goals` (id, name, question, description, targets, mode, code, app, jvm) |
 | `app list` | `apps` (id, name, settings, depths, values, problems, choices) |
 | `app record APP [--depth D] [--set KEY=VALUE]...` | as `trace`; `session.summaries.app` has `metrics` (the app's own numbers) and `steps` (phases, task graphs, steps) |

@@ -49,6 +49,7 @@ import uk.ac.manchester.tornado.perf.core.Target;
 import uk.ac.manchester.tornado.perf.core.Trace;
 import uk.ac.manchester.tornado.perf.core.HwCheck;
 import uk.ac.manchester.tornado.perf.core.Validation;
+import uk.ac.manchester.tornado.perf.core.WebViewSupport;
 import uk.ac.manchester.tornado.perf.cli.ArgParse.Exit;
 import uk.ac.manchester.tornado.perf.cli.ArgParse.UsageError;
 
@@ -65,10 +66,12 @@ final class CliCommands {
     int system() {
         Environment env = cli.discover();
         ArrayNode cards = env.availability();
+        WebViewSupport.Status window = WebViewSupport.check();
         if (cli.json) {
             ObjectNode o = Json.object();
             o.set("environment", env.toJson());
             o.set("tools", cards);
+            o.set("window", window.toJson());
             cli.emit(o, "");
             return 0;
         }
@@ -80,6 +83,13 @@ final class CliCommands {
         cli.print("TornadoVM " + (env.tornado.found ? (env.tornado.version.isEmpty() ? "?" : env.tornado.version) + " at " + env.tornado.sdk : "not found"));
         for (String e : env.tornado.errors) cli.print("          ! " + e);
         cli.print(env.jdk.found() ? "JDK       " + env.jdk.vendor() + " " + env.jdk.version() : "JDK       not found");
+        if (window.ready()) {
+            cli.print("Window    ready (" + window.engine() + ")");
+        } else {
+            cli.print("Window    not ready: " + window.problem());
+            for (String step : window.install()) cli.print("          install: " + step);
+            cli.print("          (the desktop window uses the system's web engine; the command line does not need it)");
+        }
         cli.print("\nTargets");
         for (Target t : env.targets()) {
             cli.print("  " + Cli.ljust(t.key(), 12) + " " + t.label() + "  (" + t.vendor + " " + t.deviceType + (t.runtime.isEmpty() ? "" : ", " + t.runtime) + ")");
