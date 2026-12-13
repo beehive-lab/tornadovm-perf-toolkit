@@ -3,10 +3,13 @@
 """Fail if a jar that the toolkit's packages ship is not permissively licensed.
 
 The packages ship only Apache-2.0, MIT and BSD-style licensed jars (NOTICE, THIRD_PARTY_NOTICES.md). This lists the
-runtime dependencies of the shipped Maven modules (default: cli) with `mvn dependency:list`, reads the <licenses> of
+runtime dependencies of the shipped Maven modules (default: cli,app) with `mvn dependency:list`, reads the <licenses> of
 each artifact's POM (following <parent> POMs in the local Maven repository) and fails on anything else.
 
     python3 tools/check_java_licenses.py [--modules cli,app]
+
+A dependency whose POM offers several licenses (e.g. JNA: LGPL-2.1-or-later or Apache-2.0) passes when one of them is
+permissive: the packages use it under that one (NOTICE says which).
 """
 from __future__ import annotations
 
@@ -71,7 +74,7 @@ def dependencies(modules: str) -> list[tuple[str, str, str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--modules", default="cli", help="the shipped Maven modules (comma-separated; default: cli)")
+    ap.add_argument("--modules", default="cli,app", help="the shipped Maven modules (comma-separated; default: cli,app)")
     args = ap.parse_args()
     if not shutil.which("mvn"):
         print("needs Maven (mvn) on the PATH", file=sys.stderr)

@@ -1,24 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Build (if needed) and start the Java/JavaFX edition from the source tree. Extra arguments are passed on.
+# Build (if needed) and start the desktop window from the source tree. Extra arguments are passed on; with a command
+# (system, run, ...) it is the command line. The window uses the system's web view through java/webview (built on
+# the first start; see java/webview/build.sh for what it needs).
 set -euo pipefail
 cd "$(dirname "$0")"
+JAR=app/target/tornado-perf-app-0.1.0.jar
 # rebuild when the sources changed since the last build (e.g. after git pull)
-if [ ! -f app/target/tornado-perf-app-0.1.0.jar ] || [ -n "$(find . -newer app/target/tornado-perf-app-0.1.0.jar \
+if [ ! -f "$JAR" ] || [ -n "$(find . -newer "$JAR" \
      \( -name '*.java' -o -name 'pom.xml' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.toml' \) \
      -not -path '*/target/*' 2>/dev/null | head -1)" ]; then
-  rm -rf app/target/lib  # JavaFX's version follows the JDK: no jars of another version left behind
   mvn -q -B package -DskipTests
 fi
-OPTS=(--enable-native-access=ALL-UNNAMED)  # JavaFX loads its native libraries
-if [ "$(uname -s)" = Darwin ]; then  # the Dock shows the app's name and icon, not java's
-  OPTS+=("-Xdock:name=TornadoVM Performance Toolkit" "-Xdock:icon=../packaging/macos/icon.icns")
+# the window (no command given) needs the web view library: build it once
+window=1
+for a in "$@"; do case "$a" in -h|--help|--json) window=0 ;; -*) ;; *) window=0; break ;; esac; done
+if [ "$window" = 1 ] && [ -z "$(find webview/target/native -name '*webview*' 2>/dev/null | head -1)" ]; then
+  echo "Building the web view library (java/webview/build.sh), once." >&2
+  webview/build.sh >&2
 fi
-# extra JVM options, e.g. JAVA_OPTS="-Dprism.order=sw" ./run.sh (software rendering)
+OPTS=(--enable-native-access=ALL-UNNAMED)  # JNA loads the web view library
+if [ "$(uname -s)" = Darwin ]; then  # the window runs on the first thread; the Dock shows the app's name
+  OPTS+=(-XstartOnFirstThread "-Xdock:name=TornadoVM Performance Toolkit" "-Xdock:icon=../packaging/macos/icon.icns")
+fi
+# extra JVM options, e.g. JAVA_OPTS="-Xmx4g" ./run.sh
 read -r -a EXTRA <<< "${JAVA_OPTS:-}"
-start() { java "${OPTS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -cp "app/target/tornado-perf-app-0.1.0.jar:app/target/lib/*" \
-  uk.ac.manchester.tornado.perf.app.Launcher "$@"; }
-code=0; start "$@" || code=$?
-# 75: the page did not load and the app set its (damaged) WebView data folder aside: start once more
-if [ "$code" = 75 ]; then code=0; start "$@" || code=$?; fi
-exit "$code"
+exec java "${OPTS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} -cp "$JAR:app/target/lib/*" uk.ac.manchester.tornado.perf.app.Launcher "$@"

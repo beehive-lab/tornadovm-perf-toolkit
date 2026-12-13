@@ -1,6 +1,7 @@
 @echo off
 rem SPDX-License-Identifier: Apache-2.0
-rem tornado-perf, the TornadoVM Performance Toolkit's command line, on the user's own JDK (21 or later).
+rem tornado-perf, the TornadoVM Performance Toolkit's command line, on the user's own JDK (21 or later). Copied as
+rem tornadovm-perf-toolkit.cmd, it opens the desktop window instead (with javaw, without a console window).
 rem The JDK: TORNADO_PERF_JAVA_HOME, else JAVA_HOME, else java on PATH. JVM options: TORNADO_PERF_OPTS (default -Xmx2g).
 setlocal EnableExtensions
 set "HOME_DIR=%~dp0.."
@@ -24,6 +25,11 @@ if %FEATURE% LSS 21 (
   exit /b 1
 )
 if not defined TORNADO_PERF_OPTS set "TORNADO_PERF_OPTS=-Xmx2g"
+set "JAVAW=%JAVA:java.exe=javaw.exe%"
+if /i "%~n0"=="tornadovm-perf-toolkit" (
+  start "" "%JAVAW%" %TORNADO_PERF_OPTS% --enable-native-access=ALL-UNNAMED -cp "%HOME_DIR%\lib\*" uk.ac.manchester.tornado.perf.app.Launcher %*
+  exit /b 0
+)
 "%JAVA%" %TORNADO_PERF_OPTS% -cp "%HOME_DIR%\lib\*" uk.ac.manchester.tornado.perf.cli.TornadoPerf %*
 exit /b %ERRORLEVEL%
 

@@ -53,7 +53,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 
 | Path | What |
 |---|---|
-| `java` | The toolkit: desktop window (JavaFX), the `tornado-perf` command line and its agent API (MCP), the core (discovery, compatibility matrix, profiler adapters, sessions, runner, advisor) and the release packages ([java/README.md](java/README.md)) |
+| `java` | The toolkit: desktop window (the system's web view), the `tornado-perf` command line and its agent API (MCP), the core (discovery, compatibility matrix, profiler adapters, sessions, runner, advisor) and the release packages ([java/README.md](java/README.md)) |
 | `packages/tornadovm-pulse` | TornadoVMPulse: profiler-log analysis library and CLI (`tornadovm-pulse`), a Python package |
 | `packages/tornadoviz` | TornadoViz: bytecode-log analysis library and CLI (`tornadoviz`), a Python package |
 | `packaging` | The app's icons |
@@ -72,26 +72,30 @@ TornadoVM installation uses); it ships no Java runtime. `tornado-perf` takes the
 else `JAVA_HOME`, else `java` on the `PATH`. TornadoVM and the vendor profilers are installed separately
 ([user guide](docs/USER_GUIDE.md#0-install-and-check-the-machine)).
 
-The command line (`tornado-perf`), from the [releases](https://github.com/beehive-lab/tornadovm-perf-toolkit/releases):
+The command line (`tornado-perf`) and the desktop window (`tornadovm-perf-toolkit`), from the
+[releases](https://github.com/beehive-lab/tornadovm-perf-toolkit/releases):
 
 | System | Install | Upgrade | Uninstall |
 |---|---|---|---|
-| Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`) | install the newer `.deb` | `sudo apt remove tornado-perf` |
+| Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`, the window in the desktop menu) | install the newer `.deb` | `sudo apt remove tornado-perf` |
 | macOS | `brew install beehive-lab/tornadovm/tornado-perf` (with the release's `tornado-perf.rb` in that tap), or unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | `brew upgrade tornado-perf`, or unpack the newer archive | `brew uninstall tornado-perf`, or delete the folder |
-| Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json`, or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
+| Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
 | Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
 
-Sessions, projects and settings stay in your data folder (`~/.local/share/tornadovm-perf-toolkit` on Linux) after an
-uninstall. The archives are unsigned: on macOS, a `.tar.gz` downloaded with a browser may need
-`xattr -dr com.apple.quarantine tornado-perf-<version>` before the first run (Homebrew does not need this).
+The window uses the system's own web view: on Linux WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0`; the
+`.deb` recommends it), on Windows the Edge WebView2 runtime (part of Windows 11; for Windows 10 from Microsoft), on
+macOS the system's WebKit. Sessions, projects and settings stay in your data folder
+(`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The archives are unsigned: on macOS, a
+`.tar.gz` downloaded with a browser may need `xattr -dr com.apple.quarantine tornado-perf-<version>` before the first
+run (Homebrew does not need this).
 
-The desktop window is not in the release packages yet (it moves to the system web view first, see
-[the plan](docs/history/PLAN-2026-12.md)); run it from source (JDK 21 or later and Maven; Maven downloads JavaFX):
+From source (JDK 21 or later and Maven; the window also needs the build tools of
+[java/webview/build.sh](java/webview/build.sh)):
 
 ```bash
-java/run.sh                 # the window
-java/tornado-perf system    # the command line from the source tree
-java/dist.sh                # your own command-line packages in java/target/dist
+java/run.sh                 # the window (builds the web view library on the first start)
+java/tornado-perf system    # the command line
+java/dist.sh                # your own packages in java/target/dist
 ```
 
 TornadoPulse and TornadoViz on their own: `pip install ./packages/tornadovm-pulse ./packages/tornadoviz`.

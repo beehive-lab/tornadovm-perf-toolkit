@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  * page shows as a message.
  */
 public final class Api {
-    /** Native dialogs and opening files; JavaFX in the app, stand-ins in tests. */
+    /** Native dialogs and opening files; the system's own programs in the app (NativeDesktop), stand-ins in tests. */
     public interface Desktop {
         String choosePath(String kind, String title);
 
@@ -89,6 +89,9 @@ public final class Api {
     }
 
     public SessionStore store() { return store; }
+
+    /** Adds a bridge method (the window adds its menus). */
+    void method(String name, Method m) { methods.put(name, m); }
 
     public Set<String> ported() { return methods.keySet(); }
 

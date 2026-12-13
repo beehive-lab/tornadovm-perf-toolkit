@@ -139,4 +139,23 @@ class MenusTest {
         menus.get(2).children().get(menus.get(2).children().size() - 1).action().run();
         assertTrue(s.page.calls.get(3).startsWith("toast(\"TornadoVM Performance Toolkit 0.1.0 \\u00b7 Apache-2.0"), s.page.calls.get(3));
     }
+
+    /** The page draws the menus from the bridge method "menus" and runs an item with "menu_action". */
+    @Test
+    void theBridgeDescribesAndRunsTheMenus() throws Exception {
+        Setup s = setup();
+        Menus.register(s.api(), Menus.build(s.actions(), "Linux"));
+        com.fasterxml.jackson.databind.JsonNode menus = s.api().invoke("menus", Json.array()).get("menus");
+        assertEquals(List.of("File", "View", "Help"), List.of(menus.get(0).get("title").asText(), menus.get(1).get("title").asText(),
+                menus.get(2).get("title").asText()));
+        com.fasterxml.jackson.databind.JsonNode help = menus.get(2).get("items");
+        com.fasterxml.jackson.databind.JsonNode about = help.get(help.size() - 1);
+        assertEquals("About", about.get("title").asText());
+        assertTrue(menus.get(0).get("items").get(2).get("separator").asBoolean());
+        assertTrue(menus.get(1).get("items").findValues("items").size() > 0, "the Theme sub-menu");
+        assertTrue(s.api().invoke("menu_action", Json.array().add(about.get("id").asText())).path("ok").asBoolean());
+        for (int i = 0; i < 100 && s.page().calls.isEmpty(); i++) Thread.sleep(20);  // the menu worker runs it
+        assertTrue(s.page().calls.get(0).startsWith("toast(\"TornadoVM Performance Toolkit"), s.page().calls.toString());
+        assertTrue(s.api().invoke("menu_action", Json.array().add("9.9")).path("error").asText().contains("No menu item"));
+    }
 }

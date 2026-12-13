@@ -10,11 +10,12 @@ Stages:
   env       machine facts: OS, CPU, Python, Java, NVIDIA GPU, TornadoVM (always runs)
   licenses  a clean environment with TornadoPulse and TornadoViz: every dependency permissively licensed
   tests     the Python packages' test suites (TornadoPulse, TornadoViz)
-  javafx    the toolkit (java/): build and its tests (Maven, JDK 21+), its tornado-perf (Java profiling
-            of Busy.java, expecting "Candidate for TornadoVM"; on TornadoVM, the MatMul example on the
-            first device and a comparison with plain Java), the window's --self-test, the agent loop of
-            examples/agent over MCP, and the jpackage app image with its two launchers; skipped
-            without a JDK 21+ and Maven
+  java      the toolkit (java/): the window's web view library (java/webview/build.sh), build and tests
+            (Maven, JDK 21+), its tornado-perf (Java profiling of Busy.java, expecting "Candidate for
+            TornadoVM"; on TornadoVM, the MatMul example on the first device and a comparison with plain
+            Java), the window's --self-test, the agent loop of examples/agent over MCP, and the packages
+            of java/dist.sh with both launchers; skipped without a JDK 21+ and Maven ("javafx" is an old
+            name for this stage)
   gpu       TornadoVM profiling on this machine's first TornadoVM device with the toolkit's tornado-perf
             (needs a TornadoVM SDK: TORNADOVM_HOME or `tornado` on PATH): goals quick, kernels and
             breakdown, and energy against plain Java, from the MatMul example; skipped without TornadoVM
@@ -38,7 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["packages/tornadovm-pulse", "packages/tornadoviz"]  # the Python packages: TornadoPulse and TornadoViz
-STAGES = ["env", "licenses", "tests", "javafx", "gpu"]
+STAGES = ["env", "licenses", "tests", "java", "gpu"]
 IS_WIN = sys.platform.startswith("win")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -232,7 +233,7 @@ def _display(cmd: list) -> list:
     return cmd
 
 
-def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
+def stage_java(st: Stage, work: Path, facts: dict) -> None:
     java_dir = ROOT / "java"
     mvn = shutil.which("mvn")
     feature = _java_feature()
@@ -240,6 +241,13 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
         st.status = "SKIPPED"
         st.notes.append(f"needs JDK 21+ and Maven (java: {feature or 'not found'}, mvn: {'found' if mvn else 'not found'})")
         return
+    # 0. the window's native library (webview over the system's web view), when it can be built here
+    natives = java_dir / "webview/target/native"
+    bash = shutil.which("bash")
+    if not any(natives.rglob("*webview*.*")) and bash:
+        out = sh([bash, str(java_dir / "webview/build.sh")], st, timeout=1800, cwd=java_dir, check=False)
+        if not any(natives.rglob("*webview*.*")):
+            st.notes.append("web view library not built: " + (out.strip().splitlines() or ["?"])[-1][:160])
     # 1. build and test
     sh([mvn, "-B", "-q", "package"], st, timeout=3600, cwd=java_dir, check=False)
     counts = [0, 0, 0, 0]
@@ -252,8 +260,8 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     if counts[1] or counts[2] or not jar.exists():
         raise Failed("the Java build or its tests failed")
     cp = os.pathsep.join([str(jar), str(java_dir / "app/target/lib/*")])
-    settings = work / "javafx-settings.json"
-    settings.write_text(json.dumps({"sessions_dir": str(work / "javafx-sessions")}), encoding="utf-8")
+    settings = work / "java-settings.json"
+    settings.write_text(json.dumps({"sessions_dir": str(work / "java-sessions")}), encoding="utf-8")
     launcher = tornado_launcher()
     sdk = ["--tornado-sdk", str(Path(launcher).resolve().parent.parent)] if launcher else []
     java = _java()
@@ -296,8 +304,11 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     else:
         st.notes.append("no TornadoVM: device runs skipped")
     # 4. the window: load the page, call the bridge
-    selftest = _display([java, "-cp", cp, "uk.ac.manchester.tornado.perf.app.Launcher", "--settings", settings, "--self-test"])
-    if selftest:
+    selftest = _display([java, "--enable-native-access=ALL-UNNAMED", *(["-XstartOnFirstThread"] if sys.platform == "darwin" else []),
+                         "-cp", cp, "uk.ac.manchester.tornado.perf.app.Launcher", "--settings", settings, "--self-test"])
+    if not any(natives.rglob("*webview*.*")):
+        st.notes.append("--self-test skipped (no web view library: java/webview/build.sh)")
+    elif selftest:
         out = sh(selftest, st, timeout=300, check=False)
         st.notes.append("--self-test: " + ("ok" if '"ok": true' in out or '"ok":true' in out else "FAILED"))
         if '"ok": true' not in out and '"ok":true' not in out:
@@ -311,8 +322,8 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     if not steps or steps[-1] != "sweep":
         failures.append("agent loop")
     # 6. the command-line package (java/dist.sh) and its launcher on this JDK
-    if not IS_WIN and shutil.which("zip") and shutil.which("tar"):
-        sh(["bash", str(java_dir / "dist.sh")], st, timeout=1800, cwd=java_dir, check=False, env={**os.environ, "SKIP_BUILD": "1"})
+    if not IS_WIN and shutil.which("zip") and shutil.which("tar"):  # (dist.sh is a bash script)
+        sh(["bash", str(java_dir / "dist.sh")], st, timeout=1800, cwd=java_dir, check=False)
         archive = next((java_dir / "target/dist").glob("tornado-perf-*.tar.gz"), None)
         if archive is None:
             failures.append("dist.sh (no .tar.gz)")
@@ -326,22 +337,12 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
             st.notes.append(f"package {archive.name}: lists {len(goals.get('goals', []))} goals")
             if not goals.get("goals"):
                 failures.append("packaged tornado-perf (dist.sh)")
-    # 7. the jpackage app image and its two launchers
-    jpackage = Path(java).with_name("jpackage.exe" if IS_WIN else "jpackage")
-    if jpackage.exists() or shutil.which("jpackage"):
-        script = ["cmd", "/c", str(java_dir / "package.cmd")] if IS_WIN else ["bash", str(java_dir / "package.sh")]
-        sh(script, st, timeout=1800, cwd=java_dir, check=False)
-        image = java_dir / "target/dist"
-        exe = next((p for p in image.rglob("tornado-perf.exe" if IS_WIN else "tornado-perf") if p.is_file()), None)
-        if exe is None:
-            failures.append("jpackage app image (no tornado-perf launcher)")
-        else:
-            goals = _json(sh([exe, "--json", "--settings", settings, "goals"], st, timeout=300, check=False))
-            st.notes.append(f"app image: {exe.relative_to(image)} lists {len(goals.get('goals', []))} goals")
-            if not goals.get("goals"):
-                failures.append("packaged tornado-perf")
-    else:
-        st.notes.append("no jpackage: app image skipped")
+            window = _display([launcher_sh.with_name("tornadovm-perf-toolkit"), "--settings", settings, "--self-test"])
+            if window and any(natives.rglob("*webview*.*")):
+                out = sh(window, st, timeout=300, check=False)
+                st.notes.append("packaged window --self-test: " + ("ok" if '"ok": true' in out else "FAILED"))
+                if '"ok": true' not in out:
+                    failures.append("packaged window (dist.sh)")
     if failures:
         raise Failed("; ".join(failures))
 
@@ -362,7 +363,7 @@ def annotate(facts: dict, results: list[Stage]) -> None:
             print(f"::notice title=ci {s.name}::{_escape(text)}")
 
 
-RUNNERS = {"env": stage_env, "licenses": stage_licenses, "tests": stage_tests, "javafx": stage_javafx, "gpu": stage_gpu}
+RUNNERS = {"env": stage_env, "licenses": stage_licenses, "tests": stage_tests, "java": stage_java, "gpu": stage_gpu}
 
 
 def main() -> int:
@@ -371,7 +372,7 @@ def main() -> int:
     ap.add_argument("--work", type=Path, default=ROOT / ".ci", help="work folder (default: .ci in the repository)")
     ap.add_argument("--report", type=Path, default=None, help="report path without suffix (default: WORK/report)")
     args = ap.parse_args()
-    wanted = [s.strip() for s in args.stages.split(",") if s.strip()]
+    wanted = [("java" if s.strip() == "javafx" else s.strip()) for s in args.stages.split(",") if s.strip()]  # old name
     unknown = [s for s in wanted if s not in RUNNERS]
     if unknown:
         ap.error(f"unknown stages: {', '.join(unknown)}")

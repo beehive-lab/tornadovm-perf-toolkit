@@ -5,23 +5,23 @@ import uk.ac.manchester.tornado.perf.core.PyJson;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
-import javafx.scene.control.Menu;
-import javafx.scene.control.MenuBar;
-import javafx.scene.control.MenuItem;
-import javafx.scene.control.SeparatorMenuItem;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import uk.ac.manchester.tornado.perf.core.Json;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The menu bar: File, View (Go on macOS), Help. On macOS the menus
- * are in the system menu bar, on Windows and Linux in the window. The actions reuse the bridge API
- * and steer the page through its own functions (go, toast, setTheme).
+ * The menu bar: File, View (Go on macOS), Help. The page draws it (app.js, from {@link #describe}) and runs an item
+ * through the bridge ({@code menu_action}); the actions reuse the bridge API and steer the page through its own
+ * functions (go, toast, setTheme).
  */
 final class Menus {
     static final String DOCS = "https://github.com/beehive-lab/tornadovm-perf-toolkit/blob/main/docs/";
@@ -168,37 +168,55 @@ final class Menus {
                         Item.action("About", a::about))));
     }
 
-    /** One worker for the menu actions: they open dialogs and call the bridge, which waits for the JavaFX thread. */
+    /** One worker for the menu actions: they open dialogs and call the bridge, which waits for the page. */
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "menu-actions");
         t.setDaemon(true);
         return t;
     });
 
-    /** The JavaFX menu bar (in the system menu bar on macOS). */
-    static MenuBar menuBar(List<Item> menus) {
-        MenuBar bar = new MenuBar();
-        for (Item m : menus) bar.getMenus().add((Menu) fx(m));
-        bar.setUseSystemMenuBar(true);
-        return bar;
+    /** The menus as the page draws them: {@code [{title, items: [{id, title} | {separator: true} | {title, items}]}]}. */
+    static ArrayNode describe(List<Item> menus, Map<String, Runnable> actions) {
+        ArrayNode out = Json.array();
+        for (Item m : menus) out.add(describe(m, actions, String.valueOf(out.size())));
+        return out;
     }
 
-    private static MenuItem fx(Item item) {
-        if (item.title() == null) return new SeparatorMenuItem();
+    private static ObjectNode describe(Item item, Map<String, Runnable> actions, String id) {
+        ObjectNode o = Json.object();
+        if (item.title() == null) return o.put("separator", true);
+        o.put("title", item.title());
         if (item.children() != null) {
-            Menu menu = new Menu(item.title());
-            for (Item c : item.children()) menu.getItems().add(fx(c));
-            return menu;
+            ArrayNode items = o.putArray("items");
+            for (Item c : item.children()) items.add(describe(c, actions, id + "." + items.size()));
+        } else {
+            o.put("id", id);
+            actions.put(id, item.action());
         }
-        MenuItem mi = new MenuItem(item.title());
-        mi.setMnemonicParsing(false);
-        mi.setOnAction(e -> WORKER.submit(() -> {
-            try {
-                item.action().run();
-            } catch (RuntimeException ex) {
-                System.err.println("[tornado-perf] Menu " + item.title() + ": " + ex);
-            }
-        }));
-        return mi;
+        return o;
+    }
+
+    /** The menu bar's two bridge methods: {@code menus} and {@code menu_action(id)} (which runs on the menu worker). */
+    static void register(Api api, List<Item> menus) {
+        Map<String, Runnable> actions = new LinkedHashMap<>();
+        ArrayNode described = describe(menus, actions);
+        api.method("menus", a -> {
+            ObjectNode o = Json.object();
+            o.set("menus", described);
+            return o;
+        });
+        api.method("menu_action", a -> {
+            String id = a.path(0).asText();
+            Runnable r = actions.get(id);
+            if (r == null) throw new IllegalArgumentException("No menu item " + id + ".");
+            WORKER.submit(() -> {
+                try {
+                    r.run();
+                } catch (RuntimeException ex) {
+                    System.err.println("[tornado-perf] Menu " + id + ": " + ex);
+                }
+            });
+            return Api.ok();
+        });
     }
 }

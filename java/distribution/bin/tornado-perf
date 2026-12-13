@@ -1,9 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# tornado-perf, the TornadoVM Performance Toolkit's command line, on the user's own JDK (21 or later).
+# tornado-perf, the TornadoVM Performance Toolkit's command line, on the user's own JDK (21 or later). Installed as
+# tornadovm-perf-toolkit (the same script under that name), it opens the desktop window instead.
 # The JDK: TORNADO_PERF_JAVA_HOME, else JAVA_HOME, else java on PATH. JVM options: TORNADO_PERF_OPTS (default -Xmx2g).
 set -e
 self=$0
+case "$(basename "$0")" in tornadovm-perf-toolkit*) window=1 ;; *) window=0 ;; esac
 while [ -L "$self" ]; do  # /usr/bin/tornado-perf -> /etc/alternatives/... -> the package's bin/
   link=$(readlink "$self")
   case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
@@ -38,5 +40,12 @@ feature=
 case "$feature" in 1.*|'') feature=0 ;; esac
 [ "$feature" -ge 21 ] 2>/dev/null || fail "$JAVA is Java ${feature:-of an unknown version}; tornado-perf needs Java 21 or later. Set JAVA_HOME or TORNADO_PERF_JAVA_HOME to a JDK 21+."
 
+if [ "$window" = 1 ]; then
+  # the window: the system web view through JNA (lib/native); on macOS on the process's first thread
+  set -- --enable-native-access=ALL-UNNAMED uk.ac.manchester.tornado.perf.app.Launcher "$@"
+  [ "$(uname -s)" = Darwin ] && set -- -XstartOnFirstThread "-Xdock:name=TornadoVM Performance Toolkit" "$@"
+else
+  set -- uk.ac.manchester.tornado.perf.cli.TornadoPerf "$@"
+fi
 # shellcheck disable=SC2086  # TORNADO_PERF_OPTS holds several options
-exec "$JAVA" ${TORNADO_PERF_OPTS:--Xmx2g} -cp "$HOME_DIR/lib/*" uk.ac.manchester.tornado.perf.cli.TornadoPerf "$@"
+exec "$JAVA" ${TORNADO_PERF_OPTS:--Xmx2g} -cp "$HOME_DIR/lib/*" "$@"

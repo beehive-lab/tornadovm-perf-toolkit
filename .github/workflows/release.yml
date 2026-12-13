@@ -2,11 +2,10 @@
 name: Release
 
 # Builds what a release contains, all of it permissively licensed and without a Java runtime (users install a JDK
-# 21+): the command-line packages (java/dist.sh: .tar.gz, .zip, .deb, the Homebrew formula and the Scoop manifest)
-# and the wheels of the TornadoPulse and TornadoViz Python packages. The .deb is installed and the archives are run
-# on Linux, macOS and Windows before they are kept. The desktop window runs from the source tree (java/run.sh) until
-# it moves to the system web view (docs/history/PLAN-2026-12.md); java/package.sh still makes local jpackage builds,
-# which are not released because they bundle a GPL Java runtime and JavaFX.
+# 21+): the packages (java/dist.sh: .tar.gz, .zip, .deb, the Homebrew formula and the Scoop manifest) with the
+# command line and the desktop window, whose native library (java/webview) is built on each system; and the wheels
+# of the TornadoPulse and TornadoViz Python packages. The .deb is installed and the archives are run, command line
+# and window, on Linux, macOS and Windows before they are kept.
 # Runs only when asked: a version tag (v1.2.3: packages of version 1.2.3 and a draft release with them and
 # SHA256SUMS), "Run workflow" on the Actions page, or the label "installers" on a pull request (builds and
 # self-tests, no release). macOS minutes count 10x.
@@ -49,10 +48,32 @@ jobs:
           name: python-packages
           path: dist/wheels/*.whl
 
-  cli-packages:
-    # The command line on the user's own JDK (java/dist.sh): .tar.gz, .zip, .deb, the Homebrew formula and the Scoop
-    # manifest. Only permissively licensed files: the license check runs first.
+  webview:
+    # The window's native library (java/webview/build.sh: webview, MIT) on each system
     if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]  # macOS: one universal library (arm64 and x86_64)
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Build
+        shell: bash
+        run: java/webview/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webview-${{ runner.os }}
+          path: java/webview/target/native/
+
+  packages:
+    # The packages on the user's own JDK (java/dist.sh): .tar.gz, .zip, .deb, the Homebrew formula and the Scoop
+    # manifest, with the command line and the window. Only permissively licensed files: the license check runs first.
+    if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
+    needs: webview
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,27 +91,38 @@ jobs:
             exit 1
           fi
           echo "TPK_VERSION=$v" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: webview-*
+          path: java/webview/target/native
+          merge-multiple: true
       - name: License check of the shipped jars
         run: python3 tools/check_java_licenses.py
       - name: Build the packages
         env:
           TPK_MAINTAINER: ${{ vars.TPK_MAINTAINER }}
-        run: java/dist.sh
-      - name: Self-test the .deb (installed with apt, on the runner's JDK)
         run: |
-          sudo apt-get install -y ./java/target/dist/tornado-perf_*_all.deb
+          java/dist.sh
+          for lib in linux-x86-64/libwebview.so darwin/libwebview.dylib win32-x86-64/webview.dll; do
+            tar tzf java/target/dist/tornado-perf-*.tar.gz | grep -q "lib/native/$lib" || { echo "::error::$lib missing"; exit 1; }
+          done
+      - name: Self-test the .deb (installed with apt, on the runner's JDK; the window under Xvfb)
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb ./java/target/dist/tornado-perf_*_all.deb
           tornado-perf system
           tornado-perf --json goals > /dev/null
+          xvfb-run -a tornadovm-perf-toolkit --self-test | tee selftest.json
+          grep -q '"ok": true' selftest.json
           sudo apt-get remove -y tornado-perf
           ! command -v tornado-perf
       - uses: actions/upload-artifact@v4
         with:
-          name: cli-packages
+          name: packages
           path: java/target/dist/*
 
-  cli-selftest:
-    # The archives on the other systems, on a JDK installed the way users do
-    needs: cli-packages
+  package-selftest:
+    # The archives on the other systems, on a JDK installed the way users do: the command line and the window
+    needs: packages
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +135,7 @@ jobs:
           java-version: "21"
       - uses: actions/download-artifact@v4
         with:
-          name: cli-packages
+          name: packages
           path: dist
       - name: Unpack and run (macOS)
         if: runner.os == 'macOS'
@@ -111,21 +143,27 @@ jobs:
           tar xzf dist/tornado-perf-*.tar.gz
           ./tornado-perf-*/bin/tornado-perf system
           ./tornado-perf-*/bin/tornado-perf --json goals > /dev/null
+          ./tornado-perf-*/bin/tornadovm-perf-toolkit --self-test | tee selftest.json
+          grep -q '"ok": true' selftest.json
       - name: Unpack and run (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $zip = (Get-ChildItem dist\tornado-perf-*.zip | Select-Object -First 1).FullName
           Expand-Archive $zip -DestinationPath .
-          $cmd = (Get-ChildItem tornado-perf-*\bin\tornado-perf.cmd | Select-Object -First 1).FullName
-          & $cmd system
+          $home_ = (Get-ChildItem -Directory tornado-perf-* | Select-Object -First 1).FullName
+          & "$home_\bin\tornado-perf.cmd" system
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $cmd --json goals | Out-Null
-          exit $LASTEXITCODE
+          & "$home_\bin\tornado-perf.cmd" --json goals | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # the window (the .cmd starts it without a console, so here java runs it directly)
+          $out = & java --enable-native-access=ALL-UNNAMED -cp "$home_\lib\*" uk.ac.manchester.tornado.perf.app.Launcher --self-test
+          $out
+          if (-not ($out -match '"ok": true')) { exit 1 }
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [python-packages, cli-packages, cli-selftest]
+    needs: [python-packages, packages, package-selftest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
