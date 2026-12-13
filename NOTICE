@@ -1,0 +1,23 @@
+TornadoVM Performance Toolkit
+Copyright The TornadoVM Performance Toolkit authors (Beehive Lab, The University of Manchester).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The command-line packages (tornado-perf-<version>.tar.gz, .zip, .deb) also contain, unmodified:
+
+  Jackson (jackson-core, jackson-databind, jackson-annotations, jackson-dataformat-toml) 2.18.2
+    Copyright 2007-, Tatu Saloranta. Apache License 2.0.
+    jackson-core includes FastDoubleParser, Copyright 2023-2024 Werner Randelshofer (MIT License), with parts
+    derived from fast_double_parser (Daniel Lemire, Boost Software License 1.0), fast_float (the fast_float
+    authors, MIT License) and bigint (Tim Buktu, BSD 2-Clause License). Their notices and licence texts are in
+    META-INF/ of jackson-core-2.18.2.jar.
+
+  plotly.js (plotly.js-dist-min) 4.3.1
+    Copyright 2016-2024 Plotly Technologies Inc. MIT License (in the jar, and in THIRD_PARTY_NOTICES.md).
+
+The packages contain no Java runtime: tornado-perf runs on the JDK installed by the user.
+
+Trademarks: TornadoVM and the TornadoVM logo are marks of the TornadoVM project. Forks and redistributions
+that change the software should use another name and icon. NVIDIA, Nsight, Intel, VTune, AMD, Radeon, ROCm,
+uProf, Apple, Metal, Java and other product names belong to their owners; they are named only to say which
+tools and platforms the toolkit works with, which implies no endorsement.

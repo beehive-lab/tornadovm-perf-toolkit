@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# tornado-perf, the TornadoVM Performance Toolkit's command line, on the user's own JDK (21 or later).
+# The JDK: TORNADO_PERF_JAVA_HOME, else JAVA_HOME, else java on PATH. JVM options: TORNADO_PERF_OPTS (default -Xmx2g).
+set -e
+self=$0
+while [ -L "$self" ]; do  # /usr/bin/tornado-perf -> /etc/alternatives/... -> the package's bin/
+  link=$(readlink "$self")
+  case "$link" in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+HOME_DIR=$(cd "$(dirname "$self")/.." && pwd)
+
+json=0
+for a in "$@"; do
+  case "$a" in --json) json=1 ;; -*) ;; *) break ;; esac
+done
+fail() {  # a usable message, and with --json the contract's error document (docs/CLI_CONTRACT.md)
+  if [ "$json" = 1 ]; then
+    msg=$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    printf '{\n  "contract": 1,\n  "error": "%s",\n  "error_code": "java-missing"\n}\n' "$msg"
+  fi
+  printf 'tornado-perf: %s\n' "$1" >&2
+  exit 1
+}
+
+JAVA=
+for home in "${TORNADO_PERF_JAVA_HOME:-}" "${JAVA_HOME:-}"; do
+  if [ -n "$home" ] && [ -x "$home/bin/java" ]; then JAVA=$home/bin/java; break; fi
+done
+[ -n "$JAVA" ] || JAVA=$(command -v java 2>/dev/null || true)
+[ -n "$JAVA" ] || fail "no Java found. Install a JDK 21 or later (e.g. Temurin: https://adoptium.net) and set JAVA_HOME, or set TORNADO_PERF_JAVA_HOME."
+
+# the version: the JDK's release file (fast), else ask the JVM
+release=$(dirname "$JAVA")/../release
+feature=
+[ -f "$release" ] && feature=$(sed -n 's/^JAVA_VERSION="\{0,1\}\([0-9.]*\).*/\1/p' "$release" | head -n 1 | cut -d. -f1)
+[ -n "$feature" ] || feature=$("$JAVA" -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p' | head -n 1)
+case "$feature" in 1.*|'') feature=0 ;; esac
+[ "$feature" -ge 21 ] 2>/dev/null || fail "$JAVA is Java ${feature:-of an unknown version}; tornado-perf needs Java 21 or later. Set JAVA_HOME or TORNADO_PERF_JAVA_HOME to a JDK 21+."
+
+# shellcheck disable=SC2086  # TORNADO_PERF_OPTS holds several options
+exec "$JAVA" ${TORNADO_PERF_OPTS:--Xmx2g} -cp "$HOME_DIR/lib/*" uk.ac.manchester.tornado.perf.cli.TornadoPerf "$@"

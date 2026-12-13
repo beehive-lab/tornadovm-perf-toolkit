@@ -122,6 +122,12 @@ def stage_licenses(st: Stage, work: Path, facts: dict) -> None:
     sh([py, "-m", "pip", "install", "--quiet", *PACKAGES], st)
     out = sh([py, "tools/check_licenses.py"], st)
     st.notes.append(out.strip().splitlines()[-1])
+    # the jars the command-line packages ship (java/dist.sh): permissive licenses only
+    if shutil.which("mvn") and _java_feature() >= 21:
+        out = sh([sys.executable, "tools/check_java_licenses.py"], st, timeout=1800)
+        st.notes.append(next((ln for ln in reversed(out.splitlines()) if "licensed" in ln), "Java dependencies checked"))
+    else:
+        st.notes.append("Java dependencies not checked (needs JDK 21+ and Maven)")
 
 
 def stage_tests(st: Stage, work: Path, facts: dict) -> None:
@@ -142,16 +148,16 @@ def stage_tests(st: Stage, work: Path, facts: dict) -> None:
 def _java_cli(st: Stage, work: Path) -> list:
     """The Java edition's tornado-perf (built when needed), with sessions in the work folder."""
     java_dir = ROOT / "java"
-    jar = java_dir / "app/target/tornado-perf-app-0.1.0.jar"
+    jar = java_dir / "cli/target/tornado-perf-cli-0.1.0.jar"
     if not jar.exists():
         mvn = shutil.which("mvn")
         if not mvn:
             raise Failed("needs Maven to build the Java edition")
-        sh([mvn, "-B", "-q", "package", "-DskipTests"], st, timeout=3600, cwd=java_dir)
+        sh([mvn, "-B", "-q", "-pl", "cli", "-am", "package", "-DskipTests"], st, timeout=3600, cwd=java_dir)
     settings = work / "settings.json"
     settings.write_text(json.dumps({"sessions_dir": str(work / "sessions")}), encoding="utf-8")
-    cp = os.pathsep.join([str(jar), str(java_dir / "app/target/lib/*")])
-    return [_java(), "-cp", cp, "uk.ac.manchester.tornado.perf.app.TornadoPerf", "--json", "--settings", settings]
+    cp = os.pathsep.join([str(jar), str(java_dir / "cli/target/lib/*")])
+    return [_java(), "-cp", cp, "uk.ac.manchester.tornado.perf.cli.TornadoPerf", "--json", "--settings", settings]
 
 
 def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
@@ -251,7 +257,8 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     launcher = tornado_launcher()
     sdk = ["--tornado-sdk", str(Path(launcher).resolve().parent.parent)] if launcher else []
     java = _java()
-    cli = [java, "-cp", cp, "uk.ac.manchester.tornado.perf.app.TornadoPerf", "--json", "--settings", settings, *sdk]
+    cli_cp = os.pathsep.join([str(java_dir / "cli/target/tornado-perf-cli-0.1.0.jar"), str(java_dir / "cli/target/lib/*")])
+    cli = [java, "-cp", cli_cp, "uk.ac.manchester.tornado.perf.cli.TornadoPerf", "--json", "--settings", settings, *sdk]
     failures = []
     # 2. the command line: Java profiling of a plain Java program
     system = _json(sh([*cli, "system"], st, timeout=300))
@@ -303,7 +310,23 @@ def stage_javafx(st: Stage, work: Path, facts: dict) -> None:
     st.notes.append(f"agent loop (examples/agent/mcp_loop.py): {len(steps)} steps" + (f", last: {steps[-1]}" if steps else ""))
     if not steps or steps[-1] != "sweep":
         failures.append("agent loop")
-    # 6. the jpackage app image and its two launchers
+    # 6. the command-line package (java/dist.sh) and its launcher on this JDK
+    if not IS_WIN and shutil.which("zip") and shutil.which("tar"):
+        sh(["bash", str(java_dir / "dist.sh")], st, timeout=1800, cwd=java_dir, check=False, env={**os.environ, "SKIP_BUILD": "1"})
+        archive = next((java_dir / "target/dist").glob("tornado-perf-*.tar.gz"), None)
+        if archive is None:
+            failures.append("dist.sh (no .tar.gz)")
+        else:
+            unpacked = work / "dist"
+            shutil.rmtree(unpacked, ignore_errors=True)
+            unpacked.mkdir(parents=True)
+            sh(["tar", "xzf", str(archive), "-C", str(unpacked)], st)
+            launcher_sh = next(unpacked.glob("tornado-perf-*/bin/tornado-perf"))
+            goals = _json(sh([launcher_sh, "--json", "--settings", settings, "goals"], st, timeout=300, check=False))
+            st.notes.append(f"package {archive.name}: lists {len(goals.get('goals', []))} goals")
+            if not goals.get("goals"):
+                failures.append("packaged tornado-perf (dist.sh)")
+    # 7. the jpackage app image and its two launchers
     jpackage = Path(java).with_name("jpackage.exe" if IS_WIN else "jpackage")
     if jpackage.exists() or shutil.which("jpackage"):
         script = ["cmd", "/c", str(java_dir / "package.cmd")] if IS_WIN else ["bash", str(java_dir / "package.sh")]

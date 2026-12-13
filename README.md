@@ -67,19 +67,30 @@ toolkit also had a Python edition (`app`, `packages/tornado-perf-core`); it was 
 
 ## Install
 
-Release builds are attached to GitHub releases, each with its own Java runtime:
+The toolkit runs on **your own JDK 21 or later** (for example [Temurin](https://adoptium.net), or the JDK your
+TornadoVM installation uses); it ships no Java runtime. `tornado-perf` takes the JDK from `TORNADO_PERF_JAVA_HOME`,
+else `JAVA_HOME`, else `java` on the `PATH`. TornadoVM and the vendor profilers are installed separately
+([user guide](docs/USER_GUIDE.md#0-install-and-check-the-machine)).
 
-- **Linux:** `tornadovm-performance-toolkit_<version>_amd64.deb`: `sudo apt install ./tornadovm-performance-toolkit_*.deb`
-  puts `tornado-perf` on the PATH and the app in the desktop menu.
-- **macOS:** `TornadoVM Performance Toolkit-<version>.dmg`.
-- **Windows:** `TornadoVM Performance Toolkit-<version>.msi`.
+The command line (`tornado-perf`), from the [releases](https://github.com/beehive-lab/tornadovm-perf-toolkit/releases):
 
-From source (JDK 21 or later and Maven):
+| System | Install | Upgrade | Uninstall |
+|---|---|---|---|
+| Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`) | install the newer `.deb` | `sudo apt remove tornado-perf` |
+| macOS | `brew install beehive-lab/tornadovm/tornado-perf` (with the release's `tornado-perf.rb` in that tap), or unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | `brew upgrade tornado-perf`, or unpack the newer archive | `brew uninstall tornado-perf`, or delete the folder |
+| Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json`, or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
+| Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
+
+Sessions, projects and settings stay in your data folder (`~/.local/share/tornadovm-perf-toolkit` on Linux) after an
+uninstall. The archives are unsigned: on macOS, a `.tar.gz` downloaded with a browser may need
+`xattr -dr com.apple.quarantine tornado-perf-<version>` before the first run (Homebrew does not need this).
+
+The desktop window, from source (JDK 21 or later and Maven; Maven downloads JavaFX):
 
 ```bash
 java/run.sh                 # the window
-java/tornado-perf system    # the command line
-java/package.sh installer   # your own .deb or .dmg (see java/README.md)
+java/tornado-perf system    # the command line from the source tree
+java/dist.sh                # your own command-line packages in java/target/dist
 ```
 
 TornadoPulse and TornadoViz on their own: `pip install ./packages/tornadovm-pulse ./packages/tornadoviz`.
@@ -120,8 +131,9 @@ python3 tools/ci.py              # the local CI: tests, the window's self-test, 
 
 The Python packages: `pip install -e packages/tornadovm-pulse -e packages/tornadoviz pytest && python -m pytest`.
 
-Dependencies must be permissively licensed (MIT, BSD, Apache, PSF). `python tools/check_licenses.py`
-enforces this for the Python packages, and CI runs it. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Everything the packages ship must be permissively licensed (MIT, BSD, Apache, PSF). `python3 tools/check_java_licenses.py`
+enforces this for the jars of the command-line packages and `python tools/check_licenses.py` for the Python packages;
+CI runs both. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 CI runs only when asked, since GitHub Actions minutes are limited (macOS counts 10x, Windows 2x).
 Pushing starts nothing.
@@ -129,7 +141,7 @@ Pushing starts nothing.
   again for another run. After merging, use **Actions → CI → Run workflow**. The main job runs
   `tools/ci.py` on our own Linux machine; macOS, Windows and the Python packages on several Pythons
   run with "hosted" or the label `ci-hosted`.
-- **Installers** (`.deb`, `.dmg`, `.msi`, built and self-tested): add the label `installers`
+- **Packages and installers** (command-line `.tar.gz`, `.zip`, `.deb`; desktop `.deb`, `.dmg`, `.msi`; built and self-tested): add the label `installers`
   to a pull request, or use **Actions → Release → Run workflow**.
 - **Release:** a version tag (`v1.2.3`) builds the installers and creates a draft GitHub release.
 

@@ -25,6 +25,22 @@ mvn package                 # build and test (on Linux without a display: xvfb-r
 The tests' stand-in TornadoVM launcher, `nvidia-smi`, `nsys`, `rocprofv3` and applications are small Python 3
 scripts in `java/testdata`; without Python those tests are skipped.
 
+### Command-line packages
+
+```bash
+java/dist.sh                # java/target/dist: tornado-perf-<v>.tar.gz, .zip, tornado-perf_<v>_all.deb,
+                            # tornado-perf.rb (Homebrew formula), tornado-perf.json (Scoop manifest)
+python3 tools/check_java_licenses.py   # every shipped jar permissively licensed
+```
+
+The packages hold the `cli` module and its runtime jars (the toolkit, Jackson, Plotly.js), `LICENSE`, `NOTICE`,
+`THIRD_PARTY_NOTICES.md`, and the launchers `bin/tornado-perf` (POSIX shell) and `bin/tornado-perf.cmd`, which find
+the user's JDK (`TORNADO_PERF_JAVA_HOME`, `JAVA_HOME`, `java` on the `PATH`), check it is 21 or later, and with
+`--json` report a missing one as the contract error `java-missing`. No Java runtime is included. The `.deb` needs
+`dpkg-deb` (Debian, Ubuntu); it installs into `/usr/share/tornado-perf`, puts `tornado-perf` on the PATH through
+`update-alternatives` and recommends a JDK 21 package. `TPK_VERSION` sets the version, `TPK_MAINTAINER` the `.deb`
+maintainer. The archives are reproducible for a commit (file dates from the commit).
+
 ### Installers
 
 | OS | Command | Result in `java/target/dist` | Needs |
