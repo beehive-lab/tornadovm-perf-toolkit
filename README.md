@@ -129,6 +129,8 @@ tornadoviz bytecodes.log --html report.html
 
 ## Development
 
+How to build, test and extend the toolkit (a profiler, a finding, a command, a backend): [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ```bash
 cd java && mvn -q package        # build and test the toolkit (JDK 21+; the tests' stand-in tools need Python 3)
 python3 tools/ci.py              # the local CI: tests, the window's self-test, the agent loop, the app image, and TornadoVM runs when it is installed
