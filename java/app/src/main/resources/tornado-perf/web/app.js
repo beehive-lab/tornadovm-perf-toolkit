@@ -1574,6 +1574,64 @@ async function viewSettings() {
       state.system = await call("save_settings", draft); toast("Saved. System re-scanned.", "info"); } }, "Save and re-scan")));
 }
 
+// ---------- menu bar ---------------------------------------------------------------------------
+
+// The window's menus come from Java (api.menus: [{title, items: [{id, title} | {separator} | {title, items}]}]);
+// choosing an item runs it in Java (api.menu_action). Without them (an older bridge) the bar stays hidden.
+let openMenu = null;
+function closeMenus() {
+  document.querySelectorAll(".menu-pop").forEach((p) => p.remove());
+  document.querySelectorAll(".menubar > button.open").forEach((b) => b.classList.remove("open"));
+  openMenu = null;
+}
+function menuPopup(items, x, y) {
+  const pop = el("div", { class: "menu-pop", role: "menu" });
+  for (const it of items) {
+    if (it.separator) { pop.append(el("hr")); continue; }
+    const b = el("button", { role: "menuitem" }, it.title, it.items ? el("span", { class: "muted" }, "›") : "");
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (it.items) {
+        const r = b.getBoundingClientRect();
+        document.querySelectorAll(".menu-pop.sub").forEach((p) => p.remove());
+        menuPopup(it.items, r.right + 2, r.top).classList.add("sub");
+        return;
+      }
+      closeMenus();
+      window.pywebview.api.menu_action(it.id).then((r) => { if (r && r.error) toast(r.error); });
+    });
+    pop.append(b);
+  }
+  pop.style.left = `${x}px`; pop.style.top = `${y}px`;
+  document.body.append(pop);
+  return pop;
+}
+async function buildMenus() {
+  const api = window.pywebview.api;
+  let menus;
+  try { menus = (await api.menus()).menus; } catch (e) { return; }
+  if (!Array.isArray(menus) || !menus.length) return;
+  const bar = document.getElementById("menubar");
+  bar.replaceChildren();
+  for (const m of menus) {
+    const b = el("button", { role: "menuitem", "aria-haspopup": "true" }, m.title);
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const again = openMenu === m.title;
+      closeMenus();
+      if (again) return;
+      const r = b.getBoundingClientRect();
+      b.classList.add("open");
+      openMenu = m.title;
+      menuPopup(m.items, r.left, r.bottom + 2);
+    });
+    bar.append(b);
+  }
+  bar.hidden = false;
+  document.addEventListener("click", closeMenus);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+}
+
 // ---------- boot ------------------------------------------------------------------------------
 
 function boot() {
@@ -1588,6 +1646,7 @@ function boot() {
   // Deep link from the command line (e.g. TornadoInsight): index.html#sessions=<id>
   const m = /^#(sessions|compare)=([\w.-]+)$/.exec(location.hash);
   if (m) go(m[1], m[2]); else go("home");
+  buildMenus();
 }
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener("pywebviewready", boot, { once: true });

@@ -3,7 +3,7 @@ Copyright The TornadoVM Performance Toolkit authors (Beehive Lab, The University
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The command-line packages (tornado-perf-<version>.tar.gz, .zip, .deb) also contain, unmodified:
+The packages (tornado-perf-<version>.tar.gz, .zip, .deb) also contain, unmodified:
 
   Jackson (jackson-core, jackson-databind, jackson-annotations, jackson-dataformat-toml) 2.18.2
     Copyright 2007-, Tatu Saloranta. Apache License 2.0.
@@ -15,7 +15,15 @@ The command-line packages (tornado-perf-<version>.tar.gz, .zip, .deb) also conta
   plotly.js (plotly.js-dist-min) 4.3.1
     Copyright 2016-2024 Plotly Technologies Inc. MIT License (in the jar, and in THIRD_PARTY_NOTICES.md).
 
-The packages contain no Java runtime: tornado-perf runs on the JDK installed by the user.
+  JNA (Java Native Access) 5.15.0
+    Copyright Timothy Wall and the JNA contributors. Offered under LGPL-2.1-or-later or Apache License 2.0;
+    distributed here under the Apache License 2.0.
+
+  webview 0.12.0 (lib/native)
+    Copyright 2017 Serge Zaitsev and the webview contributors. MIT License (lib/native/LICENSE-webview.txt).
+
+The packages contain no Java runtime and no web engine: they use the JDK installed by the user and the operating
+system's own web view.
 
 Trademarks: TornadoVM and the TornadoVM logo are marks of the TornadoVM project. Forks and redistributions
 that change the software should use another name and icon. NVIDIA, Nsight, Intel, VTune, AMD, Radeon, ROCm,

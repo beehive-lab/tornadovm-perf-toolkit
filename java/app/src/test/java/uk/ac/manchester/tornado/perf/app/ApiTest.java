@@ -237,16 +237,20 @@ class ApiTest {
         return out;
     }
 
-    /** The real window: JavaFX WebView loads the UI and the page talks to Java (needs a display, e.g. Xvfb). */
+    /** The real window: the system web view loads the UI and the page talks to Java (needs a display, e.g. Xvfb, and java/webview/build.sh). */
     @Test
     void windowSelfTest() throws Exception {
         boolean display = System.getenv("DISPLAY") != null || System.getProperty("os.name").toLowerCase().matches(".*(mac|win).*");
         assumeTrue(display, "no display (run under xvfb-run on Linux)");
+        assumeTrue(Webview.candidates().stream().anyMatch(Files::isRegularFile), "no web view library (java/webview/build.sh)");
         Path settings = tmp.resolve("settings.json");
         Files.writeString(settings, "{\"sessions_dir\": " + Json.compact(tmp.resolve("sessions").toString()) + "}");
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Process p = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "uk.ac.manchester.tornado.perf.app.Launcher",
-                "--self-test", "--settings", settings.toString()).redirectErrorStream(true).start();
+        List<String> cmd = new ArrayList<>(List.of(java, "--enable-native-access=ALL-UNNAMED"));
+        if (NativeDesktop.MAC) cmd.add("-XstartOnFirstThread");  // the window runs on the first thread there
+        cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), "uk.ac.manchester.tornado.perf.app.Launcher",
+                "--self-test", "--settings", settings.toString()));
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         assertTrue(p.waitFor(120, TimeUnit.SECONDS), "the window did not close");
         String out = new String(p.getInputStream().readAllBytes());
         assertTrue(out.contains("\"ok\": true"), out);

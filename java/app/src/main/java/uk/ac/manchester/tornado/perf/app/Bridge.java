@@ -1,37 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 package uk.ac.manchester.tornado.perf.app;
 
-import javafx.application.Platform;
-import javafx.scene.web.WebEngine;
+import com.fasterxml.jackson.databind.JsonNode;
 import uk.ac.manchester.tornado.perf.core.Json;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The page's link to Java. app.js talks to window.pywebview.api (the name the page was written with);
- * the shim below gives it the same surface: every call returns a Promise, the Java side runs on
- * a worker thread (never blocking the UI) and resolves it with the JSON result.
+ * The page's link to Java. app.js talks to window.pywebview.api (the name the page was written with); the shim below
+ * gives it that surface on top of one bound function, {@code window.__tpkCall(name, args)}: every call returns a
+ * Promise, the Java side runs on a worker thread (never blocking the window) and resolves it with the JSON result.
  */
-public final class Bridge {
+final class Bridge {
     static final String SHIM = """
             (function () {
-              const pending = new Map();
-              let next = 1;
-              window.__javaResolve = (id, json) => {
-                const p = pending.get(id); pending.delete(id);
-                if (p) p(JSON.parse(json));
-              };
-              const api = new Proxy({}, { get: (_, name) => (...args) => new Promise((resolve) => {
-                const id = next++; pending.set(id, resolve);
-                window.javaBridge.call(id, String(name), JSON.stringify(args));
-              }) });
+              const api = new Proxy({}, { get: (_, name) => (...args) => window.__tpkCall(String(name), args) });
               window.pywebview = { api, java: true };
-              window.dispatchEvent(new Event("pywebviewready"));
+              const ready = () => window.dispatchEvent(new Event("pywebviewready"));
+              if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true });
+              else ready();
             })();
             """;
 
-    private final WebEngine engine;
+    private final Webview window;
     private final Api api;
     private final ExecutorService workers = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "bridge");
@@ -39,18 +31,31 @@ public final class Bridge {
         return t;
     });
 
-    Bridge(WebEngine engine, Api api) {
-        this.engine = engine;
+    Bridge(Webview window, Api api) {
+        this.window = window;
         this.api = api;
     }
 
-    /** Called from JavaScript. */
-    public void call(int id, String name, String argsJson) {
-        workers.submit(() -> {
-            String result = Json.compact(api.invoke(name, Json.parse(argsJson)));
-            Platform.runLater(() -> engine.executeScript("window.__javaResolve(" + id + ", " + Json.compact(result) + ")"));
+    void install() {
+        window.bind("__tpkCall", (id, request) -> {
+            JsonNode req = Json.parse(request);  // [name, [args...]]
+            String name = req.path(0).asText();
+            JsonNode args = req.path(1).isArray() ? req.path(1) : Json.array();
+            workers.submit(() -> window.answer(id, 0, Json.compact(api.invoke(name, args))));
+            return null;  // answered by the worker
         });
+        window.init(SHIM);
     }
 
     void shutdown() { workers.shutdownNow(); }
+
+    /** The arguments of a bound call ({@code ["a", 2, null]}) as text; null for JSON null. */
+    static String[] args(String request) {
+        JsonNode n = Json.parse(request);
+        String[] out = new String[n.size()];
+        for (int i = 0; i < n.size(); i++) out[i] = n.get(i).isNull() ? null : n.get(i).asText();
+        return out;
+    }
+
+    static String quote(String s) { return Json.compact(Json.MAPPER.getNodeFactory().textNode(s)); }
 }
