@@ -17,7 +17,7 @@ Stages:
             of java/dist.sh with both launchers; skipped without a JDK 21+ and Maven ("javafx" is an old
             name for this stage)
   gpu       TornadoVM profiling on this machine's first TornadoVM device with the toolkit's tornado-perf
-            (needs a TornadoVM SDK: TORNADOVM_HOME or `tornado` on PATH): goals quick, kernels and
+            (needs a TornadoVM SDK: TORNADO_SDK, also TORNADOVM_HOME, or `tornado` on PATH): goals quick, kernels and
             breakdown, and energy against plain Java, from the MatMul example; skipped without TornadoVM
 
 Work happens in .ci/ (ignored by git) unless --work is given. Nothing is installed for the
@@ -85,7 +85,7 @@ def venv(path: Path, stage: Stage) -> Path:
 
 
 def tornado_launcher() -> str:
-    home = os.environ.get("TORNADOVM_HOME") or os.environ.get("TORNADO_SDK") or ""
+    home = os.environ.get("TORNADO_SDK") or os.environ.get("TORNADOVM_HOME") or ""  # the toolkit's name first
     cand = Path(home) / "bin" / "tornado" if home else None
     if cand and cand.exists():
         return str(cand)
@@ -166,7 +166,7 @@ def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
     launcher = tornado_launcher()
     if not launcher:
         st.status = "SKIPPED"
-        st.notes.append("no TornadoVM (set TORNADOVM_HOME or put tornado on PATH)")
+        st.notes.append("no TornadoVM (set TORNADO_SDK or put tornado on PATH)")
         return
     if _java_feature() < 21:
         st.status = "SKIPPED"
