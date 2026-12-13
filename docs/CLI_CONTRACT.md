@@ -9,8 +9,8 @@ the others are always there. Fields may be added in later versions; existing fie
 their meaning until the contract number changes. Errors are `{"contract": 1, "error": "...",
 "error_code": "..."}` with exit code 1. `error` is for people; `error_code` is stable, for programs:
 `unknown-target`, `unknown-session`, `unknown-project`, `unknown-goal`, `goal-needs-command`,
-`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, or `error`
-(anything else). Usage errors (unknown options, missing values) are reported by the argument parser
+`app-missing`, `nothing-to-compare`, `untrusted-session`, `file-not-found`, `interrupted`, `java-missing` (added,
+contract 1: the packaged launcher found no JDK 21 or later), or `error` (anything else). Usage errors (unknown options, missing values) are reported by the argument parser
 on stderr with exit code 2, before any JSON.
 
 When `tornado-perf` is interrupted (Ctrl-C, SIGTERM, SIGHUP) while a run is going, it stops the

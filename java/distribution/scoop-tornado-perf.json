@@ -1,0 +1,14 @@
+{
+    "version": "@VERSION@",
+    "description": "TornadoVM Performance Toolkit: profile TornadoVM applications (command line)",
+    "homepage": "https://github.com/beehive-lab/tornadovm-perf-toolkit",
+    "license": "Apache-2.0",
+    "url": "https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v@VERSION@/tornado-perf-@VERSION@.zip",
+    "hash": "@SHA256@",
+    "extract_dir": "tornado-perf-@VERSION@",
+    "bin": [["bin\\tornado-perf.cmd", "tornado-perf"]],
+    "suggest": {
+        "JDK 21 or later": ["java/temurin21-jdk"]
+    },
+    "notes": "tornado-perf runs on the JDK in JAVA_HOME (21 or later), else java on the PATH."
+}

@@ -1,26 +1,34 @@
 # Third-party software
 
-The TornadoVM Performance Toolkit is licensed under the Apache License 2.0 (see `LICENSE`).
+The TornadoVM Performance Toolkit is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`).
+Only permissively licensed software is distributed with it; `tools/check_java_licenses.py` (the Java packages)
+and `tools/check_licenses.py` (the Python packages) check this, and CI runs both.
 
-## Bundled in the installers (`.deb`, `.rpm`, `.dmg`, `.msi`)
+## The command-line packages (`tornado-perf-<version>.tar.gz`, `.zip`, `.deb`, Homebrew, Scoop)
 
-The installers are made with `jpackage` (`java/package.sh`, `java/package.cmd`) and contain:
+| Component | Version | License | Notes |
+|---|---|---|---|
+| The toolkit (`tornado-perf-cli`, `-core`, `-pulse`, `-viz`) | | Apache-2.0 | |
+| Jackson (core, databind, annotations, dataformat-toml) | 2.18.2 | Apache-2.0 | JSON and TOML. Each jar keeps its `META-INF/LICENSE` and `NOTICE` |
+| FastDoubleParser (inside jackson-core) | | MIT, with parts under BSL-1.0, MIT and BSD-2-Clause | Notices in `META-INF/` of `jackson-core-2.18.2.jar` |
+| plotly.js (`plotly.js-dist-min`, through WebJars) | 4.3.1 | MIT | The charts of HTML reports; license below and in the jar |
+
+No Java runtime is included: `tornado-perf` runs on the JDK 21+ that the user installs (for example Temurin,
+or the JDK that TornadoVM uses), under that JDK's own license.
+
+## The desktop installers (`.deb`, `.dmg`, `.msi` made with jpackage; being retired)
+
+Until the desktop app moves to the operating system's web view (see `docs/history/PLAN-2026-12.md`), the
+jpackage installers also contain a Java runtime (OpenJDK, GPL-2.0 with the Classpath Exception; notices in the
+image's `legal/` folder) and OpenJFX (GPL-2.0 with the Classpath Exception), whose `javafx-web` and `javafx-media`
+jars contain WebKit (LGPL-2.1 and BSD parts), GStreamer (LGPL-2.0+), ICU (Unicode license) and libxml2/libxslt
+(MIT). They leave the releases in the next step of the plan.
+
+## Used from the operating system or the user's machine, never bundled
 
 | Component | License | Notes |
 |---|---|---|
-| Java runtime (OpenJDK, trimmed with jlink) | GPL-2.0 with Classpath Exception | The runtime of the JDK that built the installer; its legal notices are in the image's `legal/` folder |
-| OpenJFX 21 (base, graphics, controls, media, web) | GPL-2.0 with Classpath Exception | The window and its WebView; javafx-web contains WebKit (LGPL-2.1 and BSD-licensed parts) and its own third-party notices |
-| Jackson (core, databind, annotations, dataformat-toml) | Apache-2.0 | JSON and TOML |
-| plotly.js (`plotly.js-dist-min`, through WebJars) | MIT | The charts |
-
-The JDK and OpenJFX are under GPL-2.0 with the Classpath Exception, which allows linking them with
-an application under any license; they are the platform the toolkit runs on, not part of its code.
-
-## Used from the operating system, never bundled
-
-| Component | License | Notes |
-|---|---|---|
-| GTK 3, OpenGL and the other system libraries of the `.deb`'s dependencies | Various (mostly LGPL) | Linux: installed from the distribution's packages |
+| The JDK | GPL-2.0 with the Classpath Exception (OpenJDK builds) | Installed by the user |
 | TornadoVM | Apache-2.0 and GPL-2.0-CE | Installed by the user |
 
 ## The Python packages (TornadoPulse, TornadoViz)
@@ -46,4 +54,30 @@ Apache-2.0. Their `LICENSE` and `CITATION.cff` files are kept in place.
 
 The application icon (`packaging/icons/icon.svg`) combines the TornadoVM mark, redrawn as a
 vector from the logo in the TornadoVM repository, with a stopwatch. The TornadoVM name and mark
-belong to the TornadoVM project.
+belong to the TornadoVM project (see `NOTICE`).
+
+## plotly.js license
+
+```
+MIT License
+
+Copyright (c) 2016-2024 Plotly Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```

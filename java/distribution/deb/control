@@ -1,0 +1,16 @@
+Package: tornado-perf
+Version: @VERSION@
+Section: devel
+Priority: optional
+Architecture: all
+Maintainer: @MAINTAINER@
+Recommends: java21-sdk-headless | java-sdk-headless
+Homepage: https://github.com/beehive-lab/tornadovm-perf-toolkit
+Installed-Size: @SIZE@
+Description: TornadoVM Performance Toolkit, command line (tornado-perf)
+ Profiles TornadoVM applications on GPUs and multi-core CPUs: discovers the
+ TornadoVM devices and the profilers of the machine, runs the application under
+ them and reports findings. Includes the agent API (MCP over stdio).
+ .
+ Runs on the JDK 21 or later installed on the machine (JAVA_HOME, or java on
+ the PATH); no Java runtime is included.

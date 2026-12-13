@@ -39,7 +39,11 @@ file or `-cp CLASSES com.example.Main` work too. In the app: **Java code → Pro
 
 ### 0. Install and check the machine
 
-Follow the install steps in the [README](../README.md), then check what the toolkit finds:
+Install a JDK 21 or later and the toolkit (the [README](../README.md#install) lists the packages for each system),
+and TornadoVM with the backends of your machine
+([TornadoVM installation](https://tornadovm.readthedocs.io/en/latest/installation.html)). The toolkit uses the JDK
+in `TORNADO_PERF_JAVA_HOME`, else `JAVA_HOME`, else `java` on the `PATH`; the programs it profiles run on the JDK
+you give them (or TornadoVM's). Then check what the toolkit finds:
 
 ```bash
 tornado-perf system

@@ -31,10 +31,11 @@ retired after `868faff`, and this is now the only one.
 
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `viz` (TornadoViz: bytecode log
 parser and charts), `core` (discovery, settings,
-sessions, cleanup, baselines), `app` (JavaFX window, bridge API, the `tornado-perf` command line).
+sessions, cleanup, baselines), `cli` (the `tornado-perf` command line, its agent API and HTML reports; no JavaFX),
+`app` (JavaFX window and bridge API).
 
-Dependencies (runtime): OpenJFX 21 (GPLv2 with the Classpath Exception), Jackson (Apache-2.0),
-Plotly.js (MIT). Tests: JUnit 5 (EPL-2.0, not shipped).
+Dependencies (runtime): Jackson (Apache-2.0) and Plotly.js (MIT) for the command line; the window adds
+OpenJFX (GPLv2 with the Classpath Exception), which the packages do not ship. Tests: JUnit 5 (EPL-2.0, not shipped).
 
 ## Build, test, run
 

@@ -4,10 +4,10 @@
 # Its --json documents are the contract in docs/CLI_CONTRACT.md.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-JAR="$HERE/app/target/tornado-perf-app-0.1.0.jar"
+JAR="$HERE/cli/target/tornado-perf-cli-0.1.0.jar"
 # rebuild when the sources changed since the last build (e.g. after git pull or checkout), as run.sh does
 if [ ! -f "$JAR" ] || [ -n "$(cd "$HERE" && find . -newer "$JAR" \( -name '*.java' -o -name 'pom.xml' -o -name '*.js' -o -name '*.css' \
      -o -name '*.html' -o -name '*.toml' -o -name '*.json' \) -not -path '*/target/*' -not -path '*/src/test/*' 2>/dev/null | head -1)" ]; then
-  (cd "$HERE" && rm -rf app/target/lib && mvn -q -B package -DskipTests >&2)
+  (cd "$HERE" && rm -rf cli/target/lib && mvn -q -B -pl cli -am package -DskipTests >&2)
 fi
-exec java ${JAVA_OPTS:-} -cp "$JAR:$HERE/app/target/lib/*" uk.ac.manchester.tornado.perf.app.TornadoPerf "$@"
+exec java ${JAVA_OPTS:-} -cp "$JAR:$HERE/cli/target/lib/*" uk.ac.manchester.tornado.perf.cli.TornadoPerf "$@"
