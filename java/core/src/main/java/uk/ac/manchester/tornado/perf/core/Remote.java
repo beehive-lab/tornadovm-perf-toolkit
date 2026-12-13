@@ -86,6 +86,7 @@ public final class Remote {
             child.origin("remote:" + host);
             store.save(child);
         } catch (IOException | RuntimeException ignored) {
+            Log.swallowed(ignored);
             // not a session
         }
     }
@@ -99,6 +100,7 @@ public final class Remote {
             try (InputStream in = p.getErrorStream()) {
                 in.transferTo(err);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // process gone
             }
         });

@@ -12,7 +12,8 @@
 # v1.2.3), else the Maven version.
 set -euo pipefail
 cd "$(dirname "$0")"
-JAR_VERSION=0.1.0  # the Maven version: names the jars
+# the Maven version (names the jars), read from the POM
+JAR_VERSION=$(sed -n 's:.*<artifactId>tornado-perf-parent</artifactId>.*<version>\([^<]*\)</version>.*:\1:p; /<artifactId>tornado-perf-parent<\/artifactId>/{n;s:.*<version>\([^<]*\)</version>.*:\1:p}' pom.xml | head -n 1)
 VERSION=${TPK_VERSION:-$JAR_VERSION}
 case "$VERSION" in *[!0-9.]*|.*|*.|*..*) echo "version must be numbers and dots (e.g. 1.2.3): $VERSION" >&2; exit 2 ;; esac
 # the .deb Maintainer: "Name <email>"; set TPK_MAINTAINER in the release workflow (repository variable)
@@ -23,7 +24,7 @@ done
 
 # a fresh lib/ folder: copy-dependencies never removes jars that are no longer dependencies
 rm -rf cli/target/lib app/target/lib
-mvn -q -B -pl cli,app -am package -DskipTests
+mvn -q -B -pl cli,app -am package -DskipTests "-Dtornado.perf.version=$VERSION"  # the version the toolkit shows
 NAME=tornado-perf-$VERSION
 OUT=target/dist
 STAGE=target/dist-stage/$NAME

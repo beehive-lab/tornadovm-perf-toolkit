@@ -149,12 +149,13 @@ def stage_tests(st: Stage, work: Path, facts: dict) -> None:
 def _java_cli(st: Stage, work: Path) -> list:
     """The Java edition's tornado-perf (built when needed), with sessions in the work folder."""
     java_dir = ROOT / "java"
-    jar = java_dir / "cli/target/tornado-perf-cli-0.1.0.jar"
-    if not jar.exists():
+    jar = _jar(java_dir / "cli/target", "tornado-perf-cli")
+    if jar is None:
         mvn = shutil.which("mvn")
         if not mvn:
             raise Failed("needs Maven to build the Java edition")
         sh([mvn, "-B", "-q", "-pl", "cli", "-am", "package", "-DskipTests"], st, timeout=3600, cwd=java_dir)
+        jar = _jar(java_dir / "cli/target", "tornado-perf-cli")
     settings = work / "settings.json"
     settings.write_text(json.dumps({"sessions_dir": str(work / "sessions")}), encoding="utf-8")
     cp = os.pathsep.join([str(jar), str(java_dir / "cli/target/lib/*")])
@@ -203,6 +204,11 @@ def stage_gpu(st: Stage, work: Path, facts: dict) -> None:
         raise Failed("goals without TornadoVM profiler data: " + ", ".join(failures))
 
 
+def _jar(folder: Path, name: str) -> Path | None:
+    """The module's jar (tornado-perf-cli-<version>.jar), not its tests jar; None before the build."""
+    return next((p for p in sorted(folder.glob(f"{name}-*.jar")) if not p.name.endswith("-tests.jar")), None)
+
+
 def _json(out: str) -> dict:
     """The JSON document in a command's output (the JVM may print notes such as "Picked up ..." around it)."""
     try:
@@ -249,15 +255,17 @@ def stage_java(st: Stage, work: Path, facts: dict) -> None:
         if not any(natives.rglob("*webview*.*")):
             st.notes.append("web view library not built: " + (out.strip().splitlines() or ["?"])[-1][:160])
     # 1. build and test
-    sh([mvn, "-B", "-q", "package"], st, timeout=3600, cwd=java_dir, check=False)
+    # strict: a test skipped for a missing prerequisite (Python, a display) fails here; the window's test needs a display
+    build = [mvn, "-B", "-q", "package", "-Dtornado.perf.strict=true"]
+    sh(_display(build) or build, st, timeout=3600, cwd=java_dir, check=False)
     counts = [0, 0, 0, 0]
     for report in java_dir.glob("*/target/surefire-reports/*.txt"):
         m = re.search(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)", report.read_text(errors="replace"))
         if m:
             counts = [a + int(b) for a, b in zip(counts, m.groups())]
     st.notes.append(f"tests: {counts[0]} run, {counts[1]} failed, {counts[2]} errors, {counts[3]} skipped")
-    jar = java_dir / "app/target/tornado-perf-app-0.1.0.jar"
-    if counts[1] or counts[2] or not jar.exists():
+    jar = _jar(java_dir / "app/target", "tornado-perf-app")
+    if counts[1] or counts[2] or jar is None:
         raise Failed("the Java build or its tests failed")
     cp = os.pathsep.join([str(jar), str(java_dir / "app/target/lib/*")])
     settings = work / "java-settings.json"
@@ -265,7 +273,7 @@ def stage_java(st: Stage, work: Path, facts: dict) -> None:
     launcher = tornado_launcher()
     sdk = ["--tornado-sdk", str(Path(launcher).resolve().parent.parent)] if launcher else []
     java = _java()
-    cli_cp = os.pathsep.join([str(java_dir / "cli/target/tornado-perf-cli-0.1.0.jar"), str(java_dir / "cli/target/lib/*")])
+    cli_cp = os.pathsep.join([str(_jar(java_dir / "cli/target", "tornado-perf-cli")), str(java_dir / "cli/target/lib/*")])
     cli = [java, "-cp", cli_cp, "uk.ac.manchester.tornado.perf.cli.TornadoPerf", "--json", "--settings", settings, *sdk]
     failures = []
     # 2. the command line: Java profiling of a plain Java program

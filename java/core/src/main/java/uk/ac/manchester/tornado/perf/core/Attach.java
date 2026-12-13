@@ -191,6 +191,7 @@ public final class Attach {
             try (var in = p.getInputStream()) {
                 sink.append(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // the process went away
             }
         }, "asprof-output");

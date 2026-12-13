@@ -42,6 +42,7 @@ final class AgentGuard {
             o.put("pid", ProcessHandle.current().pid()).put("host", MeasureLock.host());
             Files.writeString(api.sessions.path(sid).resolve(AgentApi.OWNER_FILE), Json.compact(o));
         } catch (IOException ignored) {
+            Log.swallowed(ignored);
             // only for other processes' status reports
         }
     }

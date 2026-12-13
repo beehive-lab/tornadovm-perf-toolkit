@@ -70,6 +70,7 @@ public final class AgentBuild {
                 String line;
                 while ((line = r.readLine()) != null) lines.add(line);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // the build ended
             }
         }, "build-output");

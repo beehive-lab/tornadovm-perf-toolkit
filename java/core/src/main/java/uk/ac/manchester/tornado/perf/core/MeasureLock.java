@@ -121,6 +121,7 @@ public final class MeasureLock {
             try {
                 Files.setPosixFilePermissions(p, PosixFilePermissions.fromString("rw-rw-rw-"));
             } catch (IOException | UnsupportedOperationException | SecurityException ignored) {
+                Log.swallowed(ignored);
                 // only its creator can change the mode
             }
         }
@@ -216,6 +217,7 @@ public final class MeasureLock {
                 Files.writeString(info, Json.compact(o));
                 share(info);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // who holds it is only for messages
             }
             return true;
@@ -226,12 +228,14 @@ public final class MeasureLock {
             try {
                 if (holder().path("pid").asLong(-1) == ProcessHandle.current().pid()) Files.deleteIfExists(info);
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // only for messages
             }
             try {
                 lock.release();
                 channel.close();
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // closing the channel releases the lock anyway
             }
             channel = null;
@@ -310,6 +314,7 @@ public final class MeasureLock {
                     return n.startsWith(stem + "-") && n.endsWith(suffix) && n.length() > stem.length() + 1 + suffix.length();
                 }).forEach(f -> candidates.add(f));
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // nothing to look at
             }
         }
@@ -355,6 +360,7 @@ public final class MeasureLock {
             }
             Files.writeString(path, Json.compact(entry) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException | RuntimeException ignored) {
+            Log.swallowed(ignored);
             // the log only adds notes; a measurement never fails for it
         }
     }

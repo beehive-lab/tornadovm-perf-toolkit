@@ -91,6 +91,7 @@ public final class SessionStore {
                 path(id);
                 out.add(id);
             } catch (IllegalArgumentException ignored) {
+                Log.swallowed(ignored);
                 // a crafted or broken id
             }
         }
@@ -150,6 +151,7 @@ public final class SessionStore {
                     JsonNode data = Json.read(meta);
                     if (data.isObject() && !Json.text(data, "id").isEmpty()) out.add(checked(new Session((ObjectNode) data)));
                 } catch (IOException | RuntimeException ignored) {
+                    Log.swallowed(ignored);
                     // a broken session.json must not break the list
                 }
             }

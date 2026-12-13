@@ -32,10 +32,7 @@ final class AgentCli {
         return new AgentApi(cli.settings, policy, waitForever);
     }
 
-    static String version() {
-        String v = Cli.class.getPackage().getImplementationVersion();
-        return v == null ? "0.1.0" : v;
-    }
+    static String version() { return uk.ac.manchester.tornado.perf.core.Version.TOOLKIT; }
 
     /** MCP server for AI agents on stdin/stdout (no network port); anything else printed goes to stderr. */
     static int mcp(Cli cli) throws IOException {

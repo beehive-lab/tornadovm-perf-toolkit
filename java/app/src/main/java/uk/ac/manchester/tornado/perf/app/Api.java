@@ -680,6 +680,7 @@ public final class Api {
             projects.learnTasks(s.project(), s);
             for (String c : store.validIds(s.children())) projects.learnTasks(s.project(), store.get(c));
         } catch (IOException | IllegalArgumentException ignored) {
+            uk.ac.manchester.tornado.perf.core.Log.swallowed(ignored);
             // traces group by name, not by a saved project
         }
     }

@@ -186,6 +186,7 @@ public final class Apps {
             try {
                 if (Files.isRegularFile(p)) files.add(p.toRealPath());
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // vanished or unreadable
             }
         }
@@ -232,6 +233,7 @@ public final class Apps {
                         return (!n.startsWith(".") || part.startsWith(".")) && m.matches(p.getFileName());
                     }).sorted().forEach(next::add);
                 } catch (IOException ignored) {
+                    Log.swallowed(ignored);
                     // unreadable folder
                 }
             }

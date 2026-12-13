@@ -75,6 +75,7 @@ public final class Projects {
                     if (found.size() >= limit) return found;
                 }
             } catch (IOException ignored) {
+                Log.swallowed(ignored);
                 // unreadable folder
             }
         }
@@ -232,6 +233,7 @@ public final class Projects {
                     JsonNode n = Json.read(f);
                     if (n.isObject()) out.add(upgrade((ObjectNode) n));
                 } catch (IOException | RuntimeException ignored) {
+                    Log.swallowed(ignored);
                     // a broken project file
                 }
             }
