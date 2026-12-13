@@ -6,8 +6,11 @@ retired after `868faff`, and this is now the only one.
 
 ## Design
 
-- **The UI.** The window is a JavaFX `WebView` showing HTML/CSS/JS from
-  `app/src/main/resources/tornado-perf/web`. The page talks to its backend only through
+- **The UI.** The window is the operating system's own web view (WebKitGTK on Linux, WKWebView on macOS, Edge
+  WebView2 on Windows) through [webview](https://github.com/webview/webview) (MIT; `webview/build.sh`) and JNA
+  (`Webview`, `DesktopApp`), showing HTML/CSS/JS from `app/src/main/resources/tornado-perf/web`. The menus (File,
+  View, Help) are drawn by the page from `Menus`; file dialogs and opening files use the system's own programs
+  (`NativeDesktop`). The page talks to its backend only through
   `window.pywebview.api` (the name it was written with); a small shim gives it those calls, backed by
   Java (`Bridge`, `Api`). Every call runs on a worker thread and returns a Promise, so the window never
   blocks. No server, no network.
@@ -31,11 +34,11 @@ retired after `868faff`, and this is now the only one.
 
 Modules: `pulse` (TornadoPulse analysis and charts as Plotly JSON), `viz` (TornadoViz: bytecode log
 parser and charts), `core` (discovery, settings,
-sessions, cleanup, baselines), `cli` (the `tornado-perf` command line, its agent API and HTML reports; no JavaFX),
-`app` (JavaFX window and bridge API).
+sessions, cleanup, baselines), `cli` (the `tornado-perf` command line, its agent API and HTML reports; no GUI code),
+`app` (the desktop window and its bridge API).
 
-Dependencies (runtime): Jackson (Apache-2.0) and Plotly.js (MIT) for the command line; the window adds
-OpenJFX (GPLv2 with the Classpath Exception), which the packages do not ship. Tests: JUnit 5 (EPL-2.0, not shipped).
+Dependencies (runtime): Jackson (Apache-2.0) and Plotly.js (MIT); the window adds JNA (used under Apache-2.0) and
+the webview library (MIT). No Java runtime is shipped. Tests: JUnit 5 (EPL-2.0, not shipped).
 
 ## Build, test, run
 
@@ -43,6 +46,7 @@ Needs JDK 21 or later and Maven.
 
 ```bash
 cd java
+webview/build.sh            # once: the window's native library (run.sh also builds it when missing)
 mvn package                 # build and test (on Linux without a display: xvfb-run -a mvn package)
 ./run.sh                    # start the app from the build
 ./run.sh --self-test        # load the UI, call the bridge, print {"ok": true, ...}
@@ -51,17 +55,17 @@ mvn package                 # build and test (on Linux without a display: xvfb-r
 ```
 
 The launcher also takes a command (`./run.sh system`): with a command, `-h` or `--json` it is the
-command line; otherwise it opens the window (which also takes `--settings FILE`).
+command line; otherwise it opens the window (which also takes `--settings FILE`, `--verbose`, `--devtools`,
+`--view VIEW`, `--theme light|dark`).
 
 ## Package
 
 ```bash
-./dist.sh                   # the command-line packages in java/target/dist (.tar.gz, .zip, .deb, Homebrew, Scoop)
+./dist.sh                   # the packages in java/target/dist (.tar.gz, .zip, .deb, Homebrew, Scoop)
 ```
 
-They hold only permissively licensed files and run on the user's JDK 21+ (see docs/DEVELOPING.md). The desktop app
-is not packaged for release while it depends on JavaFX: `./package.sh` (`package.cmd` on Windows) still builds a
-local jpackage app image or installer with a bundled Java runtime and JavaFX, for your own machine only.
+They hold only permissively licensed files, the command line and the window, and run on the user's JDK 21+ (see
+docs/DEVELOPING.md).
 
 ## Status
 

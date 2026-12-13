@@ -3,7 +3,7 @@
 # Put it in a tap (e.g. a repository named homebrew-tornadovm, as Formula/tornado-perf.rb); users then run:
 #   brew install beehive-lab/tornadovm/tornado-perf
 class TornadoPerf < Formula
-  desc "TornadoVM Performance Toolkit: profile TornadoVM applications (command line)"
+  desc "TornadoVM Performance Toolkit: profile TornadoVM applications"
   homepage "https://github.com/beehive-lab/tornadovm-perf-toolkit"
   url "https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v@VERSION@/tornado-perf-@VERSION@.tar.gz"
   sha256 "@SHA256@"
@@ -13,7 +13,9 @@ class TornadoPerf < Formula
 
   def install
     libexec.install Dir["*"]
-    (bin/"tornado-perf").write_env_script libexec/"bin/tornado-perf", Language::Java.overridable_java_home_env("21")
+    env = Language::Java.overridable_java_home_env("21")
+    (bin/"tornado-perf").write_env_script libexec/"bin/tornado-perf", env
+    (bin/"tornadovm-perf-toolkit").write_env_script libexec/"bin/tornadovm-perf-toolkit", env  # the window
   end
 
   test do

@@ -1,6 +1,6 @@
 # Developing the toolkit
 
-The toolkit is the Java/JavaFX application in `java/` (its design is in [java/README.md](../java/README.md));
+The toolkit is the Java application in `java/` (its design is in [java/README.md](../java/README.md));
 TornadoPulse and TornadoViz are also Python packages in `packages/`.
 
 1. [Build, test and package](#build-test-and-package)
@@ -10,22 +10,29 @@ TornadoPulse and TornadoViz are also Python packages in `packages/`.
 
 ## Build, test and package
 
-The toolkit is built from `java/` with JDK 21 or later and Maven. `jpackage` (part of the JDK) makes
-the installers, each with its own trimmed Java runtime, so users need no JDK. It builds for the OS it
-runs on: build on macOS, Linux and Windows to get all three.
+The toolkit is built from `java/` with JDK 21 or later and Maven. The desktop window uses the operating system's own
+web view through a small native library, [webview](https://github.com/webview/webview) (MIT), which
+`java/webview/build.sh` builds for the system it runs on. The packages (`java/dist.sh`) contain no Java runtime:
+users run them on their own JDK 21+.
 
 ### Build and test
 
 ```bash
 cd java
+webview/build.sh            # once: the window's native library in webview/target/native (see below)
 mvn package                 # build and test (on Linux without a display: xvfb-run -a mvn package)
-./run.sh --self-test        # load the UI, call the bridge, print {"ok": true, ...}
+./run.sh --self-test        # open the window, load the UI, call the bridge, print {"ok": true, ...}
 ```
+
+`webview/build.sh` clones webview 0.12.0 (checked against its commit) and builds it with CMake: on Linux it needs
+`cmake g++ libgtk-3-dev libwebkit2gtk-4.1-dev`, on macOS the Xcode command-line tools (one universal library), on
+Windows Visual Studio 2022 with C++ (run it from Git Bash). `run.sh` builds it on the first start of the window.
+Without it, the window's self-test in `mvn package` is skipped; the command line does not need it.
 
 The tests' stand-in TornadoVM launcher, `nvidia-smi`, `nsys`, `rocprofv3` and applications are small Python 3
 scripts in `java/testdata`; without Python those tests are skipped.
 
-### Command-line packages
+### Packages
 
 ```bash
 java/dist.sh                # java/target/dist: tornado-perf-<v>.tar.gz, .zip, tornado-perf_<v>_all.deb,
@@ -33,43 +40,29 @@ java/dist.sh                # java/target/dist: tornado-perf-<v>.tar.gz, .zip, t
 python3 tools/check_java_licenses.py   # every shipped jar permissively licensed
 ```
 
-The packages hold the `cli` module and its runtime jars (the toolkit, Jackson, Plotly.js), `LICENSE`, `NOTICE`,
-`THIRD_PARTY_NOTICES.md`, and the launchers `bin/tornado-perf` (POSIX shell) and `bin/tornado-perf.cmd`, which find
-the user's JDK (`TORNADO_PERF_JAVA_HOME`, `JAVA_HOME`, `java` on the `PATH`), check it is 21 or later, and with
+The packages hold the toolkit's jars and their runtime dependencies (Jackson, Plotly.js, JNA), the window's native
+libraries from `java/webview/target/native` (`lib/native/<platform>/`; the release workflow builds them on Linux,
+macOS and Windows and packs all three), `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, and the launchers:
+`bin/tornado-perf` (POSIX shell) and `bin/tornado-perf.cmd` for the command line, and the same scripts as
+`bin/tornadovm-perf-toolkit(.cmd)` for the window. They find the user's JDK (`TORNADO_PERF_JAVA_HOME`, `JAVA_HOME`, `java` on the `PATH`), check it is 21 or later, and with
 `--json` report a missing one as the contract error `java-missing`. No Java runtime is included. The `.deb` needs
 `dpkg-deb` (Debian, Ubuntu); it installs into `/usr/share/tornado-perf`, puts `tornado-perf` on the PATH through
-`update-alternatives` and recommends a JDK 21 package. `TPK_VERSION` sets the version, `TPK_MAINTAINER` the `.deb`
+`update-alternatives` and `tornadovm-perf-toolkit` in `/usr/bin` and the desktop menu, and recommends a JDK 21
+package and WebKitGTK 4.1 (the window). `TPK_VERSION` sets the version, `TPK_MAINTAINER` the `.deb`
 maintainer. The archives are reproducible for a commit (file dates from the commit).
-
-### Local desktop builds (jpackage, not released)
-
-`java/package.sh` (macOS, Linux) and `java/package.cmd` (Windows) still make a desktop app image, or with
-`installer` a `.deb`, `.dmg` or `.msi`, each with its own trimmed Java runtime and JavaFX. **These are for your own
-machine only and are not part of releases:** they bundle the GPL-2.0-with-Classpath-Exception Java runtime and
-OpenJFX (with WebKit and GStreamer, LGPL), and the toolkit distributes only permissively licensed files. Releases
-have no desktop app until it moves to the operating system's web view (`docs/history/PLAN-2026-12.md`, phase 3);
-until then the window runs from the source tree (`java/run.sh`, where Maven downloads JavaFX on your machine).
-
-| OS | Command | Result in `java/target/dist` | Needs |
-|---|---|---|---|
-| Linux | `./package.sh installer` | `tornadovm-performance-toolkit_0.1.0-<count>.git<commit>_amd64.deb` | `fakeroot` |
-| macOS | `./package.sh installer` | `TornadoVM Performance Toolkit-0.1.0.dmg` | Xcode command-line tools |
-| Windows | `package.cmd installer` | `TornadoVM Performance Toolkit-0.1.0.msi` | the WiX Toolset on `PATH` |
-
-Without `installer`, the same scripts build an app image. The icons are in `packaging/`
-(`packaging/icons/make_icons.py` makes them from `icon.svg`).
 
 ### In CI
 
-`.github/workflows/release.yml` builds the command-line packages (`java/dist.sh`) after the license check of their
-jars, installs the `.deb` with apt and runs it, runs the `.tar.gz` on macOS and the `.zip` on Windows (Temurin 21),
-and builds the TornadoPulse and TornadoViz wheels. It runs on a version tag (`v1.2.3`: packages of version 1.2.3 and
+`.github/workflows/release.yml` builds the window's native library on Linux, macOS and Windows, then the packages
+(`java/dist.sh`) after the license check of their jars; it installs the `.deb` with apt and runs it (the window under
+Xvfb), runs the `.tar.gz` on macOS and the `.zip` on Windows (Temurin 21; command line and window), and builds the
+TornadoPulse and TornadoViz wheels. It runs on a version tag (`v1.2.3`: packages of version 1.2.3 and
 a draft GitHub release with them, the Homebrew formula, the Scoop manifest and `SHA256SUMS`), with
 **Actions → Release → Run workflow**, or the label `installers` on a pull request (no release).
 
 ### Before a release
 
-1. `python3 tools/ci.py` on Linux, and the `javafx` stage on macOS and Windows (CI with "hosted").
+1. `python3 tools/ci.py` on Linux, and the `java` stage on macOS and Windows (CI with "hosted").
 2. `tornado-perf hwcheck` on the machines that have the GPUs (the ROG for CUDA and HIP, the Mac for Metal; see
    [Validating on real hardware](#validating-on-real-hardware)); attach `hwcheck-report.md` to the release.
 3. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. Tags are `v<major>.<minor>.<patch>`; the workflow
@@ -95,14 +88,14 @@ python3 tools/ci.py
 | `env` | OS, CPU, Python, Java, NVIDIA GPU (`nvidia-smi`), TornadoVM and its devices |
 | `licenses` | a clean environment with TornadoPulse and TornadoViz: their dependencies are permissively licensed |
 | `tests` | the Python packages' test suites (TornadoPulse, TornadoViz) |
-| `javafx` | the toolkit (`java/`): Maven build and its tests, its `tornado-perf` (Java profiling of a plain Java program, expecting *Candidate for TornadoVM*; with TornadoVM, the MatMul example on the first device and a comparison with plain Java), the window's `--self-test` (under `xvfb-run` on Linux without a display), the agent loop of `examples/agent` over MCP, and the jpackage app image with both launchers; skipped without JDK 21+ and Maven |
+| `java` | the toolkit (`java/`): the window's web view library (`java/webview/build.sh`, when its build tools are there), Maven build and its tests, its `tornado-perf` (Java profiling of a plain Java program, expecting *Candidate for TornadoVM*; with TornadoVM, the MatMul example on the first device and a comparison with plain Java), the window's `--self-test` (under `xvfb-run` on Linux without a display), the agent loop of `examples/agent` over MCP, and the packages of `java/dist.sh` (command line and window); skipped without JDK 21+ and Maven. `javafx` is its old name |
 | `gpu` | TornadoVM profiling with the toolkit's `tornado-perf` on the machine's first TornadoVM device (MatMul example): goals quick, kernels and breakdown with profiler data, and an energy comparison; skipped without TornadoVM |
 
 - `--stages tests,gpu` runs only some stages; `env` always runs.
 - Work happens in `.ci/` (ignored by git); nothing is installed for the user.
 - The report is `.ci/report.md` (and `.json`); the exit code is 1 when a stage failed.
 
-Needs Python 3.10+ and git; JDK 21+ (`JAVA_HOME` or `java` on `PATH`) and Maven for `javafx` and `gpu`
+Needs Python 3.10+ and git; JDK 21+ (`JAVA_HOME` or `java` on `PATH`) and Maven for `java` and `gpu`
 (the tests' stand-in tools are small Python scripts). For `gpu`: a TornadoVM SDK (`TORNADOVM_HOME` or
 `tornado` on `PATH`).
 
@@ -112,8 +105,9 @@ Needs Python 3.10+ and git; JDK 21+ (`JAVA_HOME` or `java` on `PATH`) and Maven 
 `self-hosted, linux, x64`; ours is called *thunder*), so it uses no Actions minutes. It starts
 only when asked: **Actions → CI → Run workflow**, or the label `ci` on a pull request. The report
 appears on the run's summary page. Ticking *hosted* (or the label `ci-hosted`) also runs the
-billed jobs on GitHub's macOS and Windows machines: the `javafx` stage there (the toolkit's build,
-tests, window self-test and app image) and the Python packages' tests on several Pythons.
+billed jobs on GitHub's macOS and Windows machines: the `java` stage there (the web view library, the toolkit's build,
+tests and window self-test) and the Python packages' tests on several Pythons. For the window's self-test on the
+self-hosted runner, install `cmake g++ libgtk-3-dev libwebkit2gtk-4.1-dev xvfb` there.
 
 Setting up a runner, in its folder after `config.sh`:
 

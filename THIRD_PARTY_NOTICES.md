@@ -4,31 +4,26 @@ The TornadoVM Performance Toolkit is licensed under the Apache License 2.0 (see 
 Only permissively licensed software is distributed with it; `tools/check_java_licenses.py` (the Java packages)
 and `tools/check_licenses.py` (the Python packages) check this, and CI runs both.
 
-## The command-line packages (`tornado-perf-<version>.tar.gz`, `.zip`, `.deb`, Homebrew, Scoop)
+## The packages (`tornado-perf-<version>.tar.gz`, `.zip`, `.deb`, Homebrew, Scoop)
 
 | Component | Version | License | Notes |
 |---|---|---|---|
-| The toolkit (`tornado-perf-cli`, `-core`, `-pulse`, `-viz`) | | Apache-2.0 | |
+| The toolkit (`tornado-perf-app`, `-cli`, `-core`, `-pulse`, `-viz`) | | Apache-2.0 | |
 | Jackson (core, databind, annotations, dataformat-toml) | 2.18.2 | Apache-2.0 | JSON and TOML. Each jar keeps its `META-INF/LICENSE` and `NOTICE` |
 | FastDoubleParser (inside jackson-core) | | MIT, with parts under BSL-1.0, MIT and BSD-2-Clause | Notices in `META-INF/` of `jackson-core-2.18.2.jar` |
-| plotly.js (`plotly.js-dist-min`, through WebJars) | 4.3.1 | MIT | The charts of HTML reports; license below and in the jar |
+| plotly.js (`plotly.js-dist-min`, through WebJars) | 4.3.1 | MIT | The charts; license below and in the jar |
+| JNA (`jna`) | 5.15.0 | Apache-2.0 (offered as LGPL-2.1-or-later **or** Apache-2.0; distributed under Apache-2.0) | The window's link to the webview library. The jar contains JNA's own native dispatch libraries (same licenses) |
+| webview (`lib/native/*/libwebview.so`, `libwebview.dylib`, `webview.dll`) | 0.12.0 | MIT | The window, on the system's web view; built by `java/webview/build.sh`; license in `lib/native/LICENSE-webview.txt` |
 
 No Java runtime is included: `tornado-perf` runs on the JDK 21+ that the user installs (for example Temurin,
 or the JDK that TornadoVM uses), under that JDK's own license.
-
-## Local desktop builds (`java/package.sh`, `package.cmd`; not released)
-
-Until the desktop app moves to the operating system's web view (see `docs/history/PLAN-2026-12.md`), local
-jpackage builds of it contain a Java runtime (OpenJDK, GPL-2.0 with the Classpath Exception; notices in the
-image's `legal/` folder) and OpenJFX (GPL-2.0 with the Classpath Exception), whose `javafx-web` and `javafx-media`
-jars contain WebKit (LGPL-2.1 and BSD parts), GStreamer (LGPL-2.0+), ICU (Unicode license) and libxml2/libxslt
-(MIT). Releases do not include them; the window runs from the source tree, where Maven downloads JavaFX.
 
 ## Used from the operating system or the user's machine, never bundled
 
 | Component | License | Notes |
 |---|---|---|
 | The JDK | GPL-2.0 with the Classpath Exception (OpenJDK builds) | Installed by the user |
+| The web view: WebKitGTK (Linux), WKWebView (macOS), Edge WebView2 (Windows) | LGPL-2.1 and BSD (WebKitGTK); the vendors' terms | Part of the operating system or installed from its packages |
 | TornadoVM | Apache-2.0 and GPL-2.0-CE | Installed by the user |
 
 ## The Python packages (TornadoPulse, TornadoViz)

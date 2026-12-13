@@ -211,3 +211,15 @@ nav button.active .stage-n { background: var(--accent-text); color: var(--accent
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 button.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
 button.btn.danger-solid:hover { filter: brightness(1.08); }
+
+/* The menu bar (File, View, Help): menus from Java (Menus.java), drawn by the page */
+.menubar { display: flex; gap: 2px; margin: -6px 0 10px; flex-wrap: wrap; }
+.menubar > button { font: inherit; font-size: 13px; background: none; border: 0; color: var(--text); padding: 3px 8px;
+  border-radius: 5px; cursor: pointer; }
+.menubar > button:hover, .menubar > button.open { background: var(--panel-2); }
+.menu-pop { position: fixed; z-index: 50; min-width: 220px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.menu-pop button { display: flex; justify-content: space-between; width: 100%; font: inherit; font-size: 13px; text-align: left;
+  background: none; border: 0; color: var(--text); padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+.menu-pop button:hover, .menu-pop button:focus { background: var(--accent-soft); outline: none; }
+.menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }

@@ -25,28 +25,19 @@
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- Runtime dependencies: Apache-2.0, except OpenJFX (GPLv2 with the Classpath Exception) -->
-    <javafx.version>21.0.13</javafx.version>
+    <!-- Runtime dependencies: all permissively licensed (tools/check_java_licenses.py) -->
+    <jna.version>5.15.0</jna.version>      <!-- the window's link to webview: LGPL-2.1 OR Apache-2.0, used under Apache-2.0 -->
     <jackson.version>2.18.2</jackson.version>
     <plotly.version>4.3.1</plotly.version>  <!-- MIT, the same charts as the Python app -->
     <junit.version>5.11.4</junit.version>   <!-- tests only -->
   </properties>
 
-  <profiles>
-    <!-- JavaFX matching the JDK: 25 on JDK 23 and later (macOS 26, JDK 25 runtimes), 21 on JDK 21.
-         A WebView of JavaFX 21 on a recent JDK/macOS can stay blank. -->
-    <profile>
-      <id>javafx-25</id>
-      <activation><jdk>[23,)</jdk></activation>
-      <properties><javafx.version>25.0.5</javafx.version></properties>
-    </profile>
-  </profiles>
 
   <dependencyManagement>
     <dependencies>
       <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
       <dependency><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-toml</artifactId><version>${jackson.version}</version></dependency>
-      <dependency><groupId>org.openjfx</groupId><artifactId>javafx-web</artifactId><version>${javafx.version}</version></dependency>
+      <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna</artifactId><version>${jna.version}</version></dependency>
       <dependency><groupId>org.webjars.npm</groupId><artifactId>plotly.js-dist-min</artifactId><version>${plotly.version}</version></dependency>
       <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${junit.version}</version><scope>test</scope></dependency>
       <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter-params</artifactId><version>${junit.version}</version><scope>test</scope></dependency>
