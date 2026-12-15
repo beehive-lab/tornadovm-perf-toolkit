@@ -13,7 +13,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # the Maven version (names the jars), read from the POM
-JAR_VERSION=$(sed -n 's:.*<artifactId>tornado-perf-parent</artifactId>.*<version>\([^<]*\)</version>.*:\1:p; /<artifactId>tornado-perf-parent<\/artifactId>/{n;s:.*<version>\([^<]*\)</version>.*:\1:p}' pom.xml | head -n 1)
+# (one command per -e: BSD sed, as on macOS, rejects GNU's "{n;s:...:p}" on one line)
+JAR_VERSION=$(sed -n -e 's:.*<artifactId>tornado-perf-parent</artifactId>.*<version>\([^<]*\)</version>.*:\1:p' \
+  -e '/<artifactId>tornado-perf-parent<\/artifactId>/{' -e 'n' -e 's:.*<version>\([^<]*\)</version>.*:\1:p' -e '}' pom.xml | head -n 1)
 VERSION=${TPK_VERSION:-$JAR_VERSION}
 case "$VERSION" in *[!0-9.]*|.*|*.|*..*) echo "version must be numbers and dots (e.g. 1.2.3): $VERSION" >&2; exit 2 ;; esac
 # the .deb Maintainer: "Name <email>"; set TPK_MAINTAINER in the release workflow (repository variable)
