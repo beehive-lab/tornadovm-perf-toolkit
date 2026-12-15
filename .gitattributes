@@ -1,0 +1,5 @@
+# Text files are checked out with LF on every OS: expected-results files and scripts are compared byte for byte
+* text=auto eol=lf
+# Windows batch files need CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf

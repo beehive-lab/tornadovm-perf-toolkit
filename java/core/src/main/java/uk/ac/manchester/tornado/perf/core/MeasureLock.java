@@ -142,7 +142,7 @@ public final class MeasureLock {
                     return null;
                 } catch (IOException | RuntimeException e) {
                     ObjectNode h = holder();
-                    return h.isEmpty() ? null : h;
+                    return h.isEmpty() ? null : live(h);
                 }
                 try (ch) {
                     FileLock fl;
@@ -155,13 +155,23 @@ public final class MeasureLock {
                         fl.release();
                         return null;
                     }
-                    return holder();
+                    return live(holder());
                 }
             } catch (IOException e) {
-                return holder();
+                return live(holder());
             } finally {
                 tl.release();
             }
+        }
+
+        /**
+         * The holder, or null when it is a process of this machine that has exited: Windows frees a dead process's file
+         * locks some time after it ends, and until then the lock only looks held.
+         */
+        static ObjectNode live(ObjectNode holder) {
+            long pid = holder.path("pid").asLong(-1);
+            if (pid <= 0 || !holder.path("host").asText().equals(host())) return holder;
+            return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) ? holder : null;
         }
 
         boolean acquire(String sessionId, boolean wait, Consumer<ObjectNode> onWait, BooleanSupplier cancelled) {

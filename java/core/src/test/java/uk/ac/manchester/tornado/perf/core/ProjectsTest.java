@@ -48,7 +48,7 @@ class ProjectsTest {
         Files.createDirectories(tmp.resolve("out/lib"));
         ObjectNode c = Projects.detect(classes, false);
         assertEquals("classes", c.get("source").asText());
-        assertTrue(c.get("config").get("classpath").asText().contains(Path.of("lib", "*").toString()));
+        assertTrue(c.get("config").get("classpath").asText().contains("lib" + java.io.File.separator + "*"));
     }
 
     @Test

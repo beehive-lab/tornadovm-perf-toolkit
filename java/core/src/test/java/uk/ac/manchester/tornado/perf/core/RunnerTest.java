@@ -38,6 +38,13 @@ class RunnerTest {
         runner = new Runner(new SessionStore(tmp.resolve("sessions")));
     }
 
+    /** The same machine, seen as Linux: where the support matrix expects every vendor tool, whatever OS runs the test. */
+    static Environment asLinux(Environment e) {
+        Probes.Hardware h = e.hardware;
+        return new Environment(new Probes.Hardware("linux", h.osRelease(), h.arch(), h.cpuModel(), h.cpuVendor(), h.coresLogical(),
+                h.coresPhysical(), h.gpus()), e.tornado, e.jdk, e.tools);
+    }
+
     RunConfig app(String... args) {
         RunConfig c = new RunConfig();
         c.name = "demo";
@@ -239,7 +246,7 @@ class RunnerTest {
         assumeTrue(nsys != null, "no nsight-systems tool entry");
         nsys.installed = true;
         nsys.path = DATA.resolve("fake_nsys.py").toString();
-        Session s = runner.start(env, app(), env.target("ptx:2:0"), List.of("tornado-profiler", "nsight-systems"), true);
+        Session s = runner.start(asLinux(env), app(), env.target("ptx:2:0"), List.of("tornado-profiler", "nsight-systems"), true);
         assertEquals(Session.COMPLETED, s.status(), s.message());
         assertEquals("matrixMultiplication", s.summaries().at("/nsight-systems/kernels/0/name").asText());
         assertTrue(s.passes().get(1).get("command").toString().contains("\"--wait=primary\""), s.passes().get(1).toString());

@@ -449,7 +449,10 @@ public final class Trace {
 
     /** The shell that runs a command string: sh on POSIX, cmd.exe on Windows. */
     static List<String> shell(String command) {
-        return Command.IS_WINDOWS ? List.of("cmd.exe", "/d", "/s", "/c", command) : List.of("/bin/sh", "-c", command);
+        // cmd /s /c drops the first and last quote of what follows: wrapped in one more pair, a command that starts with a
+        // quoted program ("C:\Program Files\...\python.exe" "app.py") reaches cmd intact, and Java passes an argument that
+        // is already quoted as it is
+        return Command.IS_WINDOWS ? List.of("cmd.exe", "/d", "/s", "/c", "\"" + command + "\"") : List.of("/bin/sh", "-c", command);
     }
 
     // -- start and stop ---------------------------------------------------------------------------

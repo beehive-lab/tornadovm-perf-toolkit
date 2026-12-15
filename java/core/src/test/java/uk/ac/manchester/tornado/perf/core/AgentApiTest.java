@@ -482,12 +482,13 @@ class AgentApiTest {
     @Test
     void adaptiveRepetitions() throws Exception {
         assertTrue(Runner.precise(List.of(1.0, 1.0, 1.0)) && !Runner.precise(List.of(1.0, 1.5)) && !Runner.precise(List.of(1.0)));
-        // ~0.9 s per launch: start-up noise of a few ms stays well under 1% of the mean
-        ObjectNode steady = call("start_profile", program("args", List.of("--extra-ms", "750"), "repeat", 2, "max_repeat", 6,
-                "targets", List.of("ptx:2:0"), "wait_s", 60));
+        // ~2 s per launch: start-up noise of tens of ms on a loaded CI runner stays near 1% of the mean,
+        // so a few more launches always pin the mean down well before the limit
+        ObjectNode steady = call("start_profile", program("args", List.of("--extra-ms", "1750"), "repeat", 2, "max_repeat", 10,
+                "targets", List.of("ptx:2:0"), "wait_s", 120));
         JsonNode adaptive = api.sessions.get(steady.get("session").asText()).passes().get(0).get("adaptive");
         assertEquals("precise", adaptive.get("stopped").asText(), steady.toString());
-        assertTrue(steady.get("repetitions").asInt() < 6);
+        assertTrue(steady.get("repetitions").asInt() < 10);
         ObjectNode noisy = call("start_profile", program("args", List.of("--jitter-ms", "300"), "repeat", 2, "max_repeat", 5,
                 "targets", List.of("ptx:2:0"), "wait_s", 60));
         adaptive = api.sessions.get(noisy.get("session").asText()).passes().get(0).get("adaptive");

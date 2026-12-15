@@ -90,6 +90,7 @@ class HwCheckTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void kernelTimesAgreeWithinFivePercentOrTheCheckFails() throws Exception {
+        env = RunnerTest.asLinux(env);  // Nsight Systems' platforms: the stand-in runs anywhere
         // the stand-in TornadoVM gives 240 us per call on ptx:2:0 (five calls)
         fakeNsys(1_210_000);  // 242 us per call: within 5%
         ObjectNode r = run(List.of("kernel-times"), null, app());
@@ -206,6 +207,7 @@ class HwCheckTest {
 
     @Test
     void jmhWithoutABenchmarkAndPerfBlockedByTheKernelAreNotCountedAgainstTheMatrix() throws Exception {
+        env = RunnerTest.asLinux(env);  // perf is Linux's
         env.tools.values().forEach(t -> t.installed = false);
         env.tools.get("jmh").installed = true;
         Tools.Status perf = env.tools.get("perf");

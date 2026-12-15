@@ -192,7 +192,7 @@ public final class Projects {
         } else if (Files.isDirectory(path)) {
             p.put("source", "classes");
             Path lib = Files.isDirectory(path.resolve("lib")) ? path.resolve("lib") : path.getParent().resolve("lib");
-            cfg.classpath = Files.isDirectory(lib) ? path + java.io.File.pathSeparator + lib.resolve("*") : path.toString();
+            cfg.classpath = Files.isDirectory(lib) ? path + java.io.File.pathSeparator + lib + java.io.File.separator + "*" : path.toString();
             mains.addAll(findMainClasses(List.of(path), 50));  // sources next to classes, if any
         } else {
             throw new IllegalArgumentException(path + " is not a JAR or a folder");
