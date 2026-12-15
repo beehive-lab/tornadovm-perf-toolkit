@@ -147,6 +147,7 @@ tornadoviz bytecodes.log --html report.html
 ## Development
 
 How to build, test and extend the toolkit (a profiler, a finding, a command, a backend): [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions need a signed [Contributor License Agreement](https://cla-assistant.io/beehive-lab/tornadovm-perf-toolkit), as for TornadoVM.
 
 ```bash
 cd java && mvn -q package        # build and test the toolkit (JDK 21+; the tests' stand-in tools need Python 3)

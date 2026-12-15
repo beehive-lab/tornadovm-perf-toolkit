@@ -5,6 +5,14 @@ step, where the code changes for the four most common extensions: a profiler, an
 backend. How the code is organised is in [java/README.md](java/README.md); building, packaging, local CI and hardware
 validation are in [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
+## Contributor License Agreement
+
+Like TornadoVM, this project asks every contributor to sign a Contributor License Agreement (CLA) once, before a pull
+request can be merged. When you open your first pull request, the **license/cla** check links to the agreement on
+[CLA Assistant](https://cla-assistant.io/beehive-lab/tornadovm-perf-toolkit); read it and sign with your GitHub account.
+Sign with the same email address you commit with (`git config user.email`), so the check can match your commits; if a
+commit was made with another address, the check lists it.
+
 ## Build and test
 
 ```bash
@@ -103,6 +111,7 @@ All in `java/core` unless said otherwise. `ToolInfoTest` fails until the first t
 
 ## Pull requests
 
+- Sign the [CLA](#contributor-license-agreement) once; the **license/cla** check on your pull request turns green.
 - One topic per pull request, with tests. Say what changed for users and, for golden data, why it changed.
 - CI runs when a maintainer adds the label `ci` (and `ci-hosted` for macOS and Windows, `installers` for the
   packages); `python3 tools/ci.py` gives the same answers on your own machine.
