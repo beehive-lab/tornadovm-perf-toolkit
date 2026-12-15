@@ -59,7 +59,7 @@ TornadoInsight (the IDE plugin) remains a separate project and can hand results 
 | `packaging` | The app's icons |
 | `examples` | [MatMul](examples/matmul) to start with, and an [agent API loop](examples/agent) |
 | `tools` | Local CI (`tools/ci.py`) and the license check of the Python packages |
-| `docs` | [User guide](docs/USER_GUIDE.md) (getting started, pages and options, CI and GPU servers), [developing](docs/DEVELOPING.md) (build, test, package, validate on hardware), [compatibility](docs/COMPATIBILITY.md) (backends, tools, what is confirmed), [agent API](docs/AGENT_API.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md), [history](docs/history/BUNDLE_PLAN.md) |
+| `docs` | [User guide](docs/USER_GUIDE.md) (getting started, pages and options, CI and GPU servers), [developing](docs/DEVELOPING.md) (build, test, package, validate on hardware), [compatibility](docs/COMPATIBILITY.md) (backends, tools, what is confirmed), [agent API](docs/AGENT_API.md), [session format](docs/SESSION_FORMAT.md), [CLI contract](docs/CLI_CONTRACT.md) |
 
 TornadoVMPulse and TornadoViz were imported with their full Git history. Until December 2026 the
 toolkit also had a Python edition (`app`, `packages/tornado-perf-core`); it was retired after
