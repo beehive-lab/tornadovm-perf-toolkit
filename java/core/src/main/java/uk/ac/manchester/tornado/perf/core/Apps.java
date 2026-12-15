@@ -171,10 +171,13 @@ public final class Apps {
     // -- settings ---------------------------------------------------------------------------------------------------
 
     static Path expand(String path) {
-        if (path.equals("~") || path.startsWith("~/") || path.startsWith("~\\")) {
-            return Path.of(System.getProperty("user.home") + path.substring(1));
-        }
-        return Path.of(path);
+        return Path.of(expandText(path));
+    }
+
+    /** {@link #expand} as text: a glob pattern is not a valid Windows path ('*' is reserved there). */
+    static String expandText(String path) {
+        if (path.equals("~") || path.startsWith("~/") || path.startsWith("~\\")) return System.getProperty("user.home") + path.substring(1);
+        return path;
     }
 
     /** Files a "file" setting can choose from (e.g. the models in ~/models), smallest first. */
@@ -205,16 +208,16 @@ public final class Apps {
 
     /** glob.glob(os.path.expanduser(pattern)): wildcards in any segment; '*' does not match names starting with a dot. */
     static List<Path> glob(String pattern) {
-        String expanded = expand(pattern).toString();
-        String sep = expanded.contains("\\") && !expanded.contains("/") ? "\\\\" : "/";
-        String[] parts = expanded.split(sep.equals("/") ? "/" : "\\\\", -1);
+        String expanded = expandText(pattern);
+        // Windows takes either separator, also mixed (C:\Users\me/models/*.gguf); elsewhere a backslash is part of a name
+        String[] parts = expanded.split(Command.IS_WINDOWS ? "[/\\\\]" : "/", -1);
         int first = 0;
         while (first < parts.length && !hasMagic(parts[first])) first++;
         if (first == parts.length) {
             Path p = Path.of(expanded);
             return Files.exists(p) ? List.of(p) : List.of();
         }
-        String base = String.join(sep.equals("/") ? "/" : "\\", java.util.Arrays.copyOfRange(parts, 0, first));
+        String base = String.join("/", java.util.Arrays.copyOfRange(parts, 0, first));
         List<Path> current = new ArrayList<>(List.of(base.isEmpty() ? Path.of(expanded.startsWith("/") ? "/" : ".") : Path.of(base)));
         for (int i = first; i < parts.length; i++) {
             String part = parts[i];

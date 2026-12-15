@@ -20,7 +20,7 @@ class GoldenTest {
         List<Path> files;
         try (Stream<Path> w = Files.walk(java)) {
             files = w.filter(p -> List.of("expected.json", "compat.json").contains(p.getFileName().toString())
-                    && p.toString().contains("src/test/resources")).toList();
+                    && p.toString().replace('\\', '/').contains("src/test/resources")).toList();  // Windows separates with backslashes
         }
         assertTrue(files.size() >= 7, files.toString());
         for (Path f : files) {

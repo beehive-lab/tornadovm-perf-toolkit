@@ -99,7 +99,8 @@ class MeasureLockTest {
         }
         assertNull(new MeasureLock(tmp).busy(), "the lock goes with the process");
         MeasureLock mine = new MeasureLock(tmp);
-        assertTrue(mine.acquire("from-this-process", false, null, () -> false));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);  // Windows frees a killed process's locks a little later
+        assertTrue(mine.acquire("from-this-process", true, h -> { }, () -> System.nanoTime() > deadline));
         try {
             Process p = otherProcess("busy", tmp.toString()).start();
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
