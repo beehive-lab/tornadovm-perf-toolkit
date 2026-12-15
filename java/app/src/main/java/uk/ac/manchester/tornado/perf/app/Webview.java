@@ -61,8 +61,10 @@ final class Webview implements AutoCloseable {
     }
 
     interface BindFn extends Callback {
-        void invoke(String id, String request, Pointer arg);
+        void invoke(Pointer id, Pointer request, Pointer arg);  // UTF-8 C strings (read with utf8)
     }
+
+    static String utf8(Pointer p) { return p == null ? null : p.getString(0, "UTF-8"); }
 
     static final int HINT_NONE = 0, HINT_MIN = 1;
 
@@ -93,19 +95,25 @@ final class Webview implements AutoCloseable {
      * The webview library, loaded. Throws IllegalStateException with a message for people (what is missing, how to install
      * it on this system, why it is needed) when the system's web engine or the library is missing.
      */
+    /**
+     * webview takes and gives UTF-8; JNA's default is the platform's encoding, which on Windows is a code page (cp1252):
+     * a '·' in a result then reaches the page as invalid UTF-8, and the call is never answered.
+     */
+    static final java.util.Map<String, Object> UTF8 = java.util.Map.of(Library.OPTION_STRING_ENCODING, "UTF-8");
+
     static Lib load() {
         // the check explains a failure; it does not stop a load that works (an engine in a place it does not know)
         for (Path p : candidates()) {
             if (!Files.isRegularFile(p)) continue;
             try {
-                return Native.load(p.toAbsolutePath().toString(), Lib.class);
+                return Native.load(p.toAbsolutePath().toString(), Lib.class, UTF8);
             } catch (UnsatisfiedLinkError e) {  // found, but what it links to is missing (the system's web engine)
                 WebViewSupport.Status status = WebViewSupport.check();
                 throw new IllegalStateException(status.installed() ? cannotLoad(p.toString(), e, status) : status.message(), e);
             }
         }
         try {  // a webview library installed on the system (e.g. a distribution package)
-            return Native.load("webview", Lib.class);
+            return Native.load("webview", Lib.class, UTF8);
         } catch (UnsatisfiedLinkError e) {
             WebViewSupport.Status status = WebViewSupport.check();
             throw new IllegalStateException(status.problem().isEmpty() ? cannotLoad(System.mapLibraryName("webview"), e, status) : status.message(), e);
@@ -182,7 +190,8 @@ final class Webview implements AutoCloseable {
 
     /** {@code window.name(...)}: the handler runs on the window's thread; its JSON result resolves the page's Promise. */
     void bind(String name, Handler h) {
-        BindFn fn = (id, request, arg) -> {
+        BindFn fn = (idPtr, requestPtr, arg) -> {
+            String id = utf8(idPtr), request = utf8(requestPtr);
             String result;
             int status = 0;
             try {

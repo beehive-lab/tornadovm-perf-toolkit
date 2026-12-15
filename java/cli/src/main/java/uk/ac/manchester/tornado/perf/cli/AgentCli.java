@@ -39,7 +39,10 @@ final class AgentCli {
         AgentApi api = api(cli, false);
         System.setOut(System.err);
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        return new McpServer(api, cli.out, version()).serve(in);
+        // MCP is UTF-8 both ways; a console's own encoding (e.g. a Windows code page: '·' as byte 0xb7) breaks clients
+        java.io.PrintStream out = cli.out.charset().equals(StandardCharsets.UTF_8) ? cli.out
+                : new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8);
+        return new McpServer(api, out, version()).serve(in);
     }
 
     /** The agent API's tools from the command line: one call; a run it starts is waited for. */

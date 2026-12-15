@@ -41,7 +41,13 @@ final class Bridge {
             JsonNode req = Json.parse(request);  // [name, [args...]]
             String name = req.path(0).asText();
             JsonNode args = req.path(1).isArray() ? req.path(1) : Json.array();
-            workers.submit(() -> window.answer(id, 0, Json.compact(api.invoke(name, args))));
+            workers.submit(() -> {
+                try {
+                    window.answer(id, 0, Json.compact(api.invoke(name, args)));
+                } catch (RuntimeException | Error e) {  // the page's Promise must settle, or it waits forever
+                    window.answer(id, 1, quote(name + ": " + e));
+                }
+            });
             return null;  // answered by the worker
         });
         window.init(SHIM);
