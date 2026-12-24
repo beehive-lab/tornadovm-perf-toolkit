@@ -3,20 +3,21 @@
 24 December 2026, on a Mac (M4 Pro, macOS 26.7.3, JDK 25.0.2, TornadoVM 8.3.0 Metal), starting from `d77ff43` on
 `main`. The programs ran with the package that `java/dist.sh` builds, not from the source tree.
 
-**Result:** the toolkit and its agent API do their job on this Mac. What is still open is the release workflow itself:
-in its current form it has never run to the end.
+**Result:** the toolkit and its agent API do their job on this Mac. CI and the Release workflow pass on
+`release/0.1.0-prep`, and the packages start on Ubuntu, macOS and Windows. Still open: the rules for hardware we have not
+tried (last section), and the `publish` job, which runs only on a version tag.
 
 ## Why the workflows failed
 
 | Run | Cause | Solved? |
 |---|---|---|
-| [Release, 13 Dec](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49121262268) | GitHub started no job: "recent account payments have failed or your spending limit needs to be increased". No code ran. | **Likely.** GitHub-hosted jobs ran again on 15 December. The Release workflow itself has not run since. |
+| [Release, 13 Dec](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49121262268) | GitHub started no job: "recent account payments have failed or your spending limit needs to be increased". No code ran. | **Proven**: the workflow [ran to the end](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/51584155343) on 24 December. |
 | [CI, 15 Dec](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49515907773) | First run of the hosted macOS and Windows `java` jobs. macOS: 3 failed tests, 1 error (tests that assumed Linux, one sensitive to timing). Windows: 7 failed, 2 errors, some of them real bugs (quoted commands, `*` in paths, a lock that outlived its process). Linux passed. | **Proven**, by pull request 25. Its last commit `c04a448` passed on [macOS and Windows](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49530359078) and on [Linux](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49532258042), and `main` has exactly the same files. |
 
 The skipped jobs on that pull request are by design: each label starts only its own jobs.
 
 The last Release run that succeeded (1 December) built other packages. The workflow was rewritten after it
-(system web view, `.deb`, `.tar.gz`, `.zip`, Homebrew, Scoop), so its packaging, `.deb` and `publish` jobs are untested.
+(system web view, `.deb`, `.tar.gz`, `.zip`, Homebrew, Scoop), so its packaging jobs ran for the first time on 24 December (below).
 
 ## Local CI (`tools/ci.py`)
 
@@ -32,7 +33,23 @@ The stages ran as separate commands, some at the same time. The hardware check p
 The manual install check is only partly done: the unpacked archive runs, Homebrew was not tried.
 
 Not possible on this Mac: the `.deb` (needs `dpkg-deb`), the Linux and Windows window libraries, and any NVIDIA, AMD or
-Intel tool. The fixes below have not run on Linux or Windows yet.
+Intel tool. Those ran on GitHub's machines instead (next section).
+
+## The workflows on `release/0.1.0-prep` (24 December)
+
+| Workflow | Result |
+|---|---|
+| [CI](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/51582312153), `c2ac2f2` | Passed: Linux with an NVIDIA GPU (thunder, CUDA), macOS with Metal (our M4 Pro), Windows and Ubuntu (no GPU). 169 Java and 17 Python tests, 0 failed. The window was not tested on thunder: GTK and WebKitGTK development packages are missing there. |
+| [Release](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/51584155343), `ab5420e` | Passed: the `.deb` (install, command line, window, removal), the `.tar.gz` on macOS and the `.zip` on Windows (command line and window). `publish` was skipped, since there is no tag. |
+
+It took four attempts:
+
+- GitHub had no Mac free, so the macOS jobs now run on our own M4 Pro.
+- The check after removing the `.deb` was wrong; the package leaves nothing behind.
+- **Real bug, fixed:** `tornado-perf.cmd` could not read the Java version, so neither the command line nor the window
+  started from the Windows package. The workflow now also checks the message for a missing JDK.
+
+Not tested: the Homebrew formula and the Scoop manifest, and the Windows shortcut that opens the window.
 
 ## Real programs
 
