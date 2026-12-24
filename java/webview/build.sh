@@ -55,7 +55,9 @@ cp "$SRC/LICENSE" target/native/LICENSE-webview.txt
 echo "webview $VERSION: java/webview/target/native/$PLATFORM/$LIB"
 # Windows: also the small .exe that the installer puts into the Start menu (java/distribution/windows)
 if [ "$PLATFORM" = win32-x86-64 ]; then
-  cmake -S ../distribution/windows -B target/build-launcher -A x64 > target/build-launcher.log
+  # its version: TPK_VERSION (the release workflow sets it from the tag), else the Maven version, as in java/dist.sh
+  LAUNCHER_VERSION=${TPK_VERSION:-$(grep -A1 '<artifactId>tornado-perf-parent</artifactId>' ../pom.xml | sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' | head -n 1)}
+  cmake -S ../distribution/windows -B target/build-launcher -A x64 "-DTPK_VERSION=$LAUNCHER_VERSION" > target/build-launcher.log
   cmake --build target/build-launcher --config Release >> target/build-launcher.log || { cat target/build-launcher.log >&2; exit 1; }
   cp target/build-launcher/Release/launcher.exe "target/native/$PLATFORM/launcher.exe"
   echo "launcher: java/webview/target/native/$PLATFORM/launcher.exe"

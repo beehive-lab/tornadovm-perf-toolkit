@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SignPath artifact configuration "windows-parts": the two programs that the installer puts on the disk
+     (java/setup.sh, "parts"). Entered in the SignPath project; this is the copy under review. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="launcher.exe" product-name="TornadoVM Performance Toolkit" product-version="${version}">
+      <authenticode-sign description="TornadoVM Performance Toolkit" description-url="https://github.com/beehive-lab/tornadovm-perf-toolkit" />
+    </pe-file>
+    <pe-file path="uninstall.exe" product-name="TornadoVM Performance Toolkit" product-version="${version}">
+      <authenticode-sign description="TornadoVM Performance Toolkit" description-url="https://github.com/beehive-lab/tornadovm-perf-toolkit" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
