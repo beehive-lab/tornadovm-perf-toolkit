@@ -1,0 +1,111 @@
+# Evaluation before release 0.1.0
+
+24 December 2026, on a Mac (M4 Pro, macOS 26.7.3, JDK 25.0.2, TornadoVM 8.3.0 Metal), starting from `d77ff43` on
+`main`. The programs ran with the package that `java/dist.sh` builds, not from the source tree.
+
+**Result:** the toolkit and its agent API do their job on this Mac. What is still open is the release workflow itself:
+in its current form it has never run to the end.
+
+## Why the workflows failed
+
+| Run | Cause | Solved? |
+|---|---|---|
+| [Release, 13 Dec](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49121262268) | GitHub started no job: "recent account payments have failed or your spending limit needs to be increased". No code ran. | **Likely.** GitHub-hosted jobs ran again on 15 December. The Release workflow itself has not run since. |
+| [CI, 15 Dec](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49515907773) | First run of the hosted macOS and Windows `java` jobs. macOS: 3 failed tests, 1 error (tests that assumed Linux, one sensitive to timing). Windows: 7 failed, 2 errors, some of them real bugs (quoted commands, `*` in paths, a lock that outlived its process). Linux passed. | **Proven**, by pull request 25. Its last commit `c04a448` passed on [macOS and Windows](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49530359078) and on [Linux](https://github.com/beehive-lab/tornadovm-perf-toolkit/actions/runs/49532258042), and `main` has exactly the same files. |
+
+The skipped jobs on that pull request are by design: each label starts only its own jobs.
+
+The last Release run that succeeded (1 December) built other packages. The workflow was rewritten after it
+(system web view, `.deb`, `.tar.gz`, `.zip`, Homebrew, Scoop), so its packaging, `.deb` and `publish` jobs are untested.
+
+## Local CI (`tools/ci.py`)
+
+| Stage | First run | After the fixes |
+|---|---|---|
+| licenses | **failed**: did not recognise NumPy's license on Python 3.10 | passed (Python 3.10 and 3.12) |
+| tests | passed, 17 | passed, 17 |
+| java | **failed**: 1 test that depends on whether jitLLM is installed | passed: 169 tests, 0 failed, 5 skipped (Linux only) |
+| gpu (Metal) | passed | passed |
+
+The stages ran as separate commands, some at the same time. The hardware check passed: 2 passed, 0 failed, 3 skipped
+(they need NVIDIA or AMD), 2 manual ([hwcheck-mac.md](hwcheck-mac.md)). The manual Metal check gave the expected advice.
+The manual install check is only partly done: the unpacked archive runs, Homebrew was not tried.
+
+Not possible on this Mac: the `.deb` (needs `dpkg-deb`), the Linux and Windows window libraries, and any NVIDIA, AMD or
+Intel tool. The fixes below have not run on Linux or Windows yet.
+
+## Real programs
+
+**MatMul** (`examples/matmul`):
+
+- 4096 × 20: the kernel takes 98% of the TornadoVM time. The advice is tiling, then Metal's matrix units, which is right.
+- 1024 × 50, inputs copied once instead of every time: copy-in −86%, wall time −2.1%. The toolkit correctly says this is
+  not distinguishable from noise (p = 0.064).
+- Sweep: the GPU beats plain Java at size 1024 (0.48 s against 9.44 s), and loses at 64 and 256.
+
+**KMeans** (from `beehive-lab/tornadovm-examples`), a program no agent had tried with the toolkit.
+
+## Agent API: can an agent decide what to change?
+
+**Yes.** An AI agent drove `tornado-perf mcp` through a small script client on KMeans:
+
+1. The first profile failed. The program's output named the cause: `KMeans.INIT_VALUE`, a static field that is not
+   final, at `KMeans.java:153`. The agent made it `final`, and the kernel ran on the GPU.
+2. With 8 million points, TornadoVM accounted for only 0.28 s of the 3.31 s. The goal `java` named `calculateCentroid`,
+   a loop on the host (62% of samples).
+3. The agent computed the centroids in parallel. **3.31 s → 1.84 s (−44%, p = 0.002)**, with an identical digest of the
+   whole result.
+
+| | |
+|---|---|
+| **Worked** | Ready-made next actions; the statistical before/after verdict; errors with codes, valid values and often the corrected call; refusal of programs outside the allowed folder; `busy` while another profile runs; `cancel` and closing the server left no program running |
+| **Confusing** | See the smaller problems below: 2, 3 and 5 |
+| **Missing** | A finding for time spent outside TornadoVM (problem 1). In step 2 the agent chose the goal `java` on its own; the findings pointed only to the first-run cost |
+
+Not tested: an MCP host with the server registered in it, remote hosts, and other AI agents.
+
+## Fixed on this branch
+
+1. `tornado-perf run … -- MatMul.java` in the program's own folder crashed (also `.class` files, `hwcheck`, the agent API).
+2. With `--json`, a bug in the toolkit printed a stack trace and no JSON. It is now an error document (`internal`).
+3. The finding for a kernel that does not compile left out TornadoVM's reason and source line.
+4. After repairing a failed program, the first suggested action compared with the failed run again, for ever.
+5. `diff` said that kernel and copy times got "100% better" when one of the runs had not recorded them.
+6. Java profiles named TornadoVM's array types instead of the program's own loop.
+7. The license check failed on Python 3.10.
+8. One contract test failed on machines with jitLLM installed.
+9. `hwcheck` told people to open a `.dmg` that no longer exists.
+
+## Smaller problems, not fixed
+
+1. No finding says that most of the time is outside TornadoVM (KMeans: 92%).
+2. A run is compared with the previous run of the same program even when its arguments differ: 4 against 8 million points
+   was reported as "regressed by 86.3%", without mentioning the arguments.
+3. A TornadoVM run that failed, or that used the goal `java`, gets the finding "Candidate for TornadoVM" with advice to
+   port code that is already ported.
+4. `output_tail` in agent results contains terminal colour codes.
+5. The agent tool `findings` takes `sources` as one string, although the name suggests a list; the error gives no example.
+6. The energy goal gives no numbers on Metal, and the comparison does not say why.
+7. The user guide says MatMul reports *Data transfers dominate*. On Apple silicon it does not (shared memory).
+8. GitHub warns that `setup-java@v4` and Node.js 20 actions are deprecated.
+9. The README's `brew install beehive-lab/tornadovm/tornado-perf` needs a tap repository
+   (`beehive-lab/homebrew-tornadovm`) that was not found on GitHub.
+
+## Rules still to confirm
+
+[COMPATIBILITY.md](../../COMPATIBILITY.md) lists 21 of 34 rules as not confirmed. None was marked as confirmed here. In
+the commands, `APP` is a program that keeps the device busy for a few seconds, for example
+`examples/matmul/MatMul.java 4096 20`. The command syntax was checked on the Mac; the vendor tools were not run.
+
+| Hardware | Rules | Command |
+|---|---|---|
+| Any machine (4) | `tornado-kernels`, `jfr`, `async-profiler` | `tornado-perf validate --out validation-any --tool tornado-kernels --tool jfr --tool async-profiler -- APP` |
+| | `jmh` | `tornado-perf validate --out validation-jmh --tool jmh --jmh benchmarks.jar` |
+| NVIDIA GPU, Linux or Windows (3) | `nsight-systems`: PTX/CUDA, OpenCL on NVIDIA, host side only | `tornado-perf hwcheck --out hwcheck-nvidia --expect cuda -- APP`, once per TornadoVM SDK (CUDA, PTX, OpenCL) |
+| AMD GPU or CPU (7) | `rocprofv3` on OpenCL; `uprof` on an AMD CPU, on plain Java, host side only; `vtune` on an AMD CPU | `tornado-perf validate --out validation-amd --tool rocprofv3 --tool uprof --tool vtune -- APP` |
+| | `rgp` on OpenCL and on HIP | By hand, with the Radeon Developer Panel ([manual checks](../../DEVELOPING.md#4-manual-checks)) |
+| Intel GPU and CPU (5) | `vtune` on an Intel GPU, an Intel CPU, plain Java, host side only; `uprof` on an Intel CPU | `tornado-perf validate --out validation-intel --tool vtune --tool uprof -- APP` |
+| Linux, any CPU (2) | `perf` on a CPU, and host side only | `tornado-perf validate --out validation-perf --tool perf -- APP`, with `kernel.perf_event_paranoid` at 1 or lower |
+
+On this Mac, `tornado-kernels` (Metal) and `jfr` (Metal and plain Java) worked. Their rules cover every target, so one Mac
+does not confirm them. The ROG (NVIDIA and AMD GPUs, AMD CPU, Linux) could cover most of the NVIDIA, AMD and `perf` rows.

@@ -265,7 +265,7 @@ Claude Code (`.mcp.json` in the project, or `claude mcp add tornado-perf -- torn
 Implemented and tested: `AgentApiTest`, `MeasureLockTest` and `CliTest`; the loop in
 `examples/agent/` runs against the server. (Until December 2026 a Python edition served the same
 tools; it was retired, and the results below name the edition they were measured with.) Not yet:
-Windows (not run; the lock uses `LockFileEx` there),
+Windows with a real TornadoVM (CI runs the loop there against the stand-in),
 and more sessions with a real agent host (one so far, below).
 
 On real hardware (December 2026), with the command line and the example in `examples/matmul`
@@ -351,11 +351,11 @@ Then: adaptive repetitions within one run (`max_repeat`, the 1% rule above) and 
 
 Still open:
 
-1. **Windows**: not run yet (the locks use `msvcrt` / `LockFileEx`; the machine lock lives in
-   `%ProgramData%`).
+1. **Windows**: the tests and the example loop pass in CI against the stand-in TornadoVM; not run with a real one yet
+   (the locks use `LockFileEx`; the machine lock lives in `%ProgramData%`).
 2. **More real agent sessions**: three sessions (two on Metal, one on CUDA, section 8) led to good
-   changes; a session that uses Nsight Systems' kernel metrics, and programs other than matrix
-   multiplication, are not tried yet. The agent compared
+   changes, and KMeans was the first program other than matrix multiplication
+   ([evaluation](releases/0.1.0/EVALUATION.md)); a session that uses Nsight Systems' kernel metrics is not tried yet. The agent compared
    design variants by hand; a sweep already does this for variants the program selects with an
    argument (`args: ["--kernel={kernel}"]`, `sweep.param: "kernel"`, `values: ["simd", "tiled"]`), and
    the `start_profile` description now says so.
