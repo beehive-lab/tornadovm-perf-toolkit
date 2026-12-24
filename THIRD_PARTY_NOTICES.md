@@ -4,7 +4,7 @@ The TornadoVM Performance Toolkit is licensed under the Apache License 2.0 (see 
 Only permissively licensed software is distributed with it; `tools/check_java_licenses.py` (the Java packages)
 and `tools/check_licenses.py` (the Python packages) check this, and CI runs both.
 
-## The packages (`tornado-perf-<version>.tar.gz`, `.zip`, `.deb`, Homebrew, Scoop)
+## The packages (`tornado-perf-<version>.tar.gz`, `.zip`, `.deb`, `.dmg`, `-setup.exe`, Homebrew, Scoop)
 
 | Component | Version | License | Notes |
 |---|---|---|---|
@@ -14,6 +14,7 @@ and `tools/check_licenses.py` (the Python packages) check this, and CI runs both
 | plotly.js (`plotly.js-dist-min`, through WebJars) | 4.3.1 | MIT | The charts; license below and in the jar |
 | JNA (`jna`) | 5.15.0 | Apache-2.0 (offered as LGPL-2.1-or-later **or** Apache-2.0; distributed under Apache-2.0) | The window's link to the webview library. The jar contains JNA's own native dispatch libraries (same licenses) |
 | webview (`lib/native/*/libwebview.so`, `libwebview.dylib`, `webview.dll`) | 0.12.0 | MIT | The window, on the system's web view; built by `java/webview/build.sh`; license in `lib/native/LICENSE-webview.txt` |
+| NSIS (the installer program in `-setup.exe` and `uninstall.exe`) | 3 | zlib/libpng | Only the Windows setup; the files are compressed with zlib, not with the LZMA module (CPL) |
 
 No Java runtime is included: `tornado-perf` runs on the JDK 21+ that the user installs (for example Temurin,
 or the JDK that TornadoVM uses), under that JDK's own license.

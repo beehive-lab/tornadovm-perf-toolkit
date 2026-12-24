@@ -78,8 +78,8 @@ The command line (`tornado-perf`) and the desktop window (`tornadovm-perf-toolki
 | System | Install | Upgrade | Uninstall |
 |---|---|---|---|
 | Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`, the window in the desktop menu) | install the newer `.deb` | `sudo apt remove tornado-perf` |
-| macOS | unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | unpack the newer archive | delete the folder |
-| Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
+| macOS | open `tornado-perf-<version>.dmg` and drag the app to Applications (from 0.2.0), or unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | the same with the newer file | delete the app or the folder |
+| Windows | run `tornado-perf-<version>-setup.exe` (from 0.2.0; no administrator rights, a Start-menu entry, `tornado-perf` on the PATH), or `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | run the newer setup, `scoop update tornado-perf`, or unpack the newer archive | Settings → Apps, `scoop uninstall tornado-perf`, or delete the folder |
 | Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
 
 **The desktop window and the system web view.** The window shows the toolkit's pages with the web engine that is part
@@ -102,9 +102,16 @@ install it). When the window cannot start, it says the same, in a dialog if it w
 offers your newest session as an HTML report in the browser.
 
 Sessions, projects and settings stay in your data folder
-(`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The archives are unsigned: on macOS, a
-`.tar.gz` downloaded with a browser may need `xattr -dr com.apple.quarantine tornado-perf-<version>` before the first
-run.
+(`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The packages are not signed with a
+certificate, so the system asks before the first run: on macOS, open the app once, then choose **Open Anyway** in
+System Settings → Privacy & Security (for a `.tar.gz` downloaded with a browser:
+`xattr -dr com.apple.quarantine tornado-perf-<version>`); on Windows, choose **More info → Run anyway**.
+
+The macOS app also contains the command line. To use it in a terminal:
+
+```bash
+export PATH="/Applications/TornadoVM Performance Toolkit.app/Contents/Resources/tornado-perf/bin:$PATH"
+```
 
 From source (JDK 21 or later and Maven; the window also needs the build tools of
 [java/webview/build.sh](java/webview/build.sh)):

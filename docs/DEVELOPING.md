@@ -36,7 +36,8 @@ scripts in `java/testdata`; without Python those tests are skipped.
 
 ```bash
 java/dist.sh                # java/target/dist: tornado-perf-<v>.tar.gz, .zip, tornado-perf_<v>_all.deb,
-                            # tornado-perf.rb (Homebrew formula), tornado-perf.json (Scoop manifest)
+                            # tornado-perf-<v>-setup.exe, tornado-perf.rb (Homebrew formula), tornado-perf.json (Scoop manifest)
+java/dmg.sh                 # on macOS, after dist.sh: tornado-perf-<v>.dmg
 python3 tools/check_java_licenses.py   # every shipped jar permissively licensed
 ```
 
@@ -51,11 +52,24 @@ macOS and Windows and packs all three), `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICE
 package and WebKitGTK 4.1 (the window). `TPK_VERSION` sets the version, `TPK_MAINTAINER` the `.deb`
 maintainer. The archives are reproducible for a commit (file dates from the commit).
 
+**The installers** hold the same files as the archives, and no Java runtime either:
+
+- **macOS** (`java/dmg.sh`, `java/distribution/macos`): *TornadoVM Performance Toolkit.app*. Finder gives an app almost
+  no environment, so `start.sh` takes `JAVA_HOME`, `PATH` and `TORNADO_SDK` from the user's login shell, else the newest
+  JDK 21+ in macOS's own JDK folders. Without one, a dialog says so. `TPK_SIGN_IDENTITY` signs with a Developer ID;
+  without it the signature is ad hoc and macOS asks the user to allow the app. Notarization is not set up; it also
+  needs the libraries inside the JNA jar signed.
+- **Windows** (`java/distribution/windows`): an NSIS installer for the current user. `java/dist.sh` builds it where
+  `makensis` (`apt install nsis`) and `launcher.exe` are; `java/webview/build.sh` builds that one on Windows. The
+  launcher runs `tornadovm-perf-toolkit.cmd` without a console window and shows its message when there is no JDK.
+  `/S` installs silently. The installer is not signed, so SmartScreen warns.
+
 ### In CI
 
 `.github/workflows/release.yml` builds the window's native library on Linux, macOS and Windows, then the packages
 (`java/dist.sh`) after the license check of their jars; it installs the `.deb` with apt and runs it (the window under
-Xvfb), runs the `.tar.gz` on macOS and the `.zip` on Windows (Temurin 21; command line and window), and builds the
+Xvfb), runs the `.tar.gz` on macOS and the `.zip` on Windows (Temurin 21; command line and window), builds the `.dmg` on
+macOS and opens its app, installs, upgrades and uninstalls the Windows setup, and builds the
 TornadoPulse and TornadoViz wheels. It runs on a version tag (`v1.2.3`: packages of version 1.2.3 and
 a draft GitHub release with them, the Homebrew formula, the Scoop manifest and `SHA256SUMS`), with
 **Actions → Release → Run workflow**, or the label `installers` on a pull request (no release).
@@ -72,7 +86,7 @@ a draft GitHub release with them, the Homebrew formula, the Scoop manifest and `
    `tornado-perf.json`.
 
 The packages take their version from the tag (`TPK_VERSION`; `java/dist.sh` uses it when set, else the Maven
-version, `0.1.0`).
+version, `0.2.0`).
 
 ## Local CI on your own machines (`tools/ci.py`)
 

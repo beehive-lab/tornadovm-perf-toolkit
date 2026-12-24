@@ -111,10 +111,16 @@ public final class Command {
 
     public static Optional<Path> which(String name) { return which(name, List.of(), true); }
 
-    private static List<Path> candidates(Path dir, String name) {
-        List<Path> out = new ArrayList<>(List.of(dir.resolve(name)));
-        if (IS_WINDOWS) for (String ext : List.of(".exe", ".cmd", ".bat")) out.add(dir.resolve(name + ext));
-        return out;
+    private static List<Path> candidates(Path dir, String name) { return candidates(dir, name, IS_WINDOWS); }
+
+    /**
+     * The files that may be {@code name} in a folder. Windows runs only files with an extension, and SDKs ship the scripts of
+     * other systems next to them (TornadoVM's bin has {@code tornado} and {@code tornado.exe}, Maven's {@code mvn} and
+     * {@code mvn.cmd}), so there the plain name is not an answer.
+     */
+    static List<Path> candidates(Path dir, String name, boolean windows) {
+        if (!windows || name.contains(".")) return List.of(dir.resolve(name));
+        return List.of(dir.resolve(name + ".exe"), dir.resolve(name + ".cmd"), dir.resolve(name + ".bat"));
     }
 
     public static String os() { return IS_WINDOWS ? "windows" : IS_MAC ? "macos" : "linux"; }

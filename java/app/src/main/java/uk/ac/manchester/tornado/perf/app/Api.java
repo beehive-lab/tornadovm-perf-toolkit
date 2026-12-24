@@ -408,8 +408,9 @@ public final class Api {
         });
         methods.put("run_status", a -> {
             String id = arg(a, 0, "");
-            Session s = store.get(id);
+            // the handle first: a run that ends in between is then reported as running once more, never as ended with its old state
             Runner.Handle h = runner.handles.get(id);
+            Session s = store.get(id);
             List<String> log = h == null ? List.of() : (h.child() != null ? h.child().tail(200) : h.tail(200));
             if (h == null && !s.project().isEmpty()) learn(s);
             ObjectNode o = Json.object();

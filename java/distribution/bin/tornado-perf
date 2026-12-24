@@ -22,6 +22,14 @@ fail() {  # a usable message, and with --json the contract's error document (doc
     printf '{\n  "contract": 1,\n  "error": "%s",\n  "error_code": "java-missing"\n}\n' "$msg"
   fi
   printf 'tornado-perf: %s\n' "$1" >&2
+  if [ "${TORNADO_PERF_DIALOG:-0}" = 1 ] && [ "$(uname -s)" = Darwin ]; then  # started as an app: no terminal shows the message
+    osascript - "$1" >/dev/null 2>&1 <<'APPLESCRIPT' || true
+on run argv
+  set answer to display dialog (item 1 of argv) with title "TornadoVM Performance Toolkit" buttons {"Close", "Get a JDK"} default button "Get a JDK" cancel button "Close" with icon caution
+  open location "https://adoptium.net"
+end run
+APPLESCRIPT
+  fi
   exit 1
 }
 
@@ -30,6 +38,8 @@ for home in "${TORNADO_PERF_JAVA_HOME:-}" "${JAVA_HOME:-}"; do
   if [ -n "$home" ] && [ -x "$home/bin/java" ]; then JAVA=$home/bin/java; break; fi
 done
 [ -n "$JAVA" ] || JAVA=$(command -v java 2>/dev/null || true)
+# macOS always has /usr/bin/java; without a JDK it only prints an error
+if [ "$JAVA" = /usr/bin/java ] && [ -x /usr/libexec/java_home ]; then /usr/libexec/java_home >/dev/null 2>&1 || JAVA=; fi
 [ -n "$JAVA" ] || fail "no Java found. Install a JDK 21 or later (e.g. Temurin: https://adoptium.net) and set JAVA_HOME, or set TORNADO_PERF_JAVA_HOME."
 
 # the version: the JDK's release file (fast), else ask the JVM
