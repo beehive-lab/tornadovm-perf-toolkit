@@ -1518,7 +1518,7 @@ async function viewViz(arg) {
   const body = el("div");
   async function load() {
     if (!src.path && !src.session) { body.replaceChildren(el("div", { class: "empty" },
-      "Open a TornadoVM bytecode log (output of a run with --printBytecodes).")); return; }
+      "Open a TornadoVM bytecode log (output of a run with --printBytecodes; from TornadoVM 8.3.1, --printBytecodes=legacy).")); return; }
     body.replaceChildren(el("div", { class: "loading" }, "Analyzing…"));
     let r;
     try { r = await call("viz_view", src.path || "", src.session || "", theme()); } catch (e) {

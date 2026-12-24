@@ -34,6 +34,7 @@ final class Viz {
         String text = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
         TornadoViz v = TornadoViz.load(text);
         if (v.taskGraphs.isEmpty()) {
+            if (TornadoViz.isTable(text)) throw new IllegalArgumentException(TornadoViz.TABLE_HINT);
             List<String> sample = Arrays.stream(TornadoViz.ANSI.matcher(text).replaceAll("").split("\\R"))
                     .filter(l -> l.contains("bc:") || l.toLowerCase().contains("bytecode")).limit(3).toList();
             throw new IllegalArgumentException("No TornadoVM bytecode sections were found in " + path.getFileName() + ". "

@@ -81,6 +81,8 @@ Run your TornadoVM application with bytecode printing enabled and save the outpu
 tornado --printBytecodes -cp app.jar com.example.Main > bytecodes.log
 ```
 
+From TornadoVM 8.3.1, use `--printBytecodes=legacy`: the default is a table that TornadoViz does not read.
+
 ### Command line
 
 ```bash

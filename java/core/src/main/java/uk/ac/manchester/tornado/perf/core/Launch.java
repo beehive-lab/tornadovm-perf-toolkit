@@ -233,7 +233,7 @@ public final class Launch {
         Path build = AppDirs.cache().resolve("classes").resolve(sha1(src.toAbsolutePath().normalize().toString()).substring(0, 12));
         Path stamp = build.resolve(".compiled");
         String key = String.join("\n", String.join(java.io.File.pathSeparator, compileCp), javac, String.valueOf(compiler),
-                String.valueOf(runtime), String.join(" ", release));
+                String.valueOf(runtime), String.join(" ", release), "-g");
         long newest = 0;
         for (Path p : sources) newest = Math.max(newest, Files.getLastModifiedTime(p).toMillis());
         boolean fresh = Files.isRegularFile(stamp) && Files.getLastModifiedTime(stamp).toMillis() >= newest
@@ -242,7 +242,7 @@ public final class Launch {
             Files.createDirectories(build);
             List<String> cmd = new ArrayList<>(List.of(javac));
             cmd.addAll(release);
-            cmd.addAll(List.of("-d", build.toString()));
+            cmd.addAll(List.of("-g", "-d", build.toString()));  // -g: older TornadoVM (5.2.0) runs a kernel without local variable names on the CPU
             if (!compileCp.isEmpty()) cmd.addAll(List.of("-cp", String.join(java.io.File.pathSeparator, compileCp)));
             sources.forEach(p -> cmd.add(p.toString()));
             Command.Result r = Command.run(cmd, Duration.ofMinutes(10), null, null);

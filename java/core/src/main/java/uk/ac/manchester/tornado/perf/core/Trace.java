@@ -137,7 +137,7 @@ public final class Trace {
         }
         if (sources.contains("tornado-bytecodes")) {
             // To a file (not the application's output, which a long run would flood).
-            opts.add("-Dtornado.dump.bytecodes.dir=" + outDir.resolve("bytecodes"));
+            opts.addAll(List.of("-Dtornado.dump.bytecodes.dir=" + outDir.resolve("bytecodes"), Adapters.BYTECODE_STYLE));
         }
         if (sources.contains("tornado-kernels")) {
             opts.addAll(List.of("-Dtornado.printKernel=True", "-Dtornado.print.kernel.dir=" + outDir.resolve("kernels.txt")));

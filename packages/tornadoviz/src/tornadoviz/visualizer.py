@@ -106,6 +106,16 @@ MEMORY_TIMELINE_HELP = (
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
 
+TABLE_HINT = ("This bytecode log is in the table layout of TornadoVM 8.3.1 and later, which TornadoViz cannot read. "
+              "Run again with --printBytecodes=legacy.")
+
+
+def is_table(log_content: str) -> bool:
+    """A log in the table layout that TornadoVM prints by default from 8.3.1 (and none in the one read here)."""
+    text = ANSI.sub("", log_content)
+    return "TornadoVM bytecodes \u00b7 plan " in text and not re.search(r"running\s+bytecodes\s+for", text, re.IGNORECASE)
+
+
 def load_log(log_content: str) -> "TornadoVisualizer":
     """Parse a TornadoVM bytecode log (``--printBytecodes`` output) and return the analysis.
     Terminal colour codes (printed by some TornadoVM builds) are ignored."""

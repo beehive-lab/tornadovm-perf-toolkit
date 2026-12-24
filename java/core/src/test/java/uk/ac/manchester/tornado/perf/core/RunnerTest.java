@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -66,11 +67,19 @@ class RunnerTest {
         assertEquals(2, pass.get("wall_times").size());
         assertEquals(1, pass.get("warmup_runs").asInt());
         assertTrue(Json.strings(pass.get("command")).contains("--params=1024"));
+        assertTrue(pass.get("command").toString().contains("-Dtornado.print.bytecodes.style=legacy"), pass.get("command").toString());
         List<String> kinds = new ArrayList<>();
         s.artifacts().forEach(a -> kinds.add(a.get("kind").asText()));
         assertTrue(kinds.containsAll(List.of("profile", "bytecodes", "kernels", "log")), kinds.toString());
         assertTrue(Files.exists(runner.store.path(s.id()).resolve("pass-1/profile.launch-1.json")));  // earlier launches set aside
         assertEquals(false, s.summaries().get("tornado-kernels").get("fp64").asBoolean());
+    }
+
+    @Test
+    void aBytecodeLogInTheTableLayoutSaysHowToGetTheOther(@TempDir Path dir) throws Exception {
+        Path log = Files.writeString(dir.resolve("table.log"), "\u001b[2m\u256d\u2500 \u001b[0m\u001b[1mTornadoVM bytecodes\u001b[0m\u001b[2m \u00b7 plan 1 \u00b7 \u001b[0ms0\n");
+        String message = assertThrows(IllegalArgumentException.class, () -> runner.store.importFile(log, "", "")).getMessage();
+        assertTrue(message.contains("--printBytecodes=legacy"), message);
     }
 
     @Test
@@ -366,6 +375,8 @@ class RunnerTest {
             assertEquals(stem, out.mainClass);
             Path compiled = Path.of(out.classpath.split(java.io.File.pathSeparator)[0]).resolve(cls);
             assertTrue(Files.isRegularFile(compiled), out.classpath);
+            // older TornadoVM needs the names of local variables to compile a kernel (javac -g)
+            assertTrue(new String(Files.readAllBytes(compiled), java.nio.charset.StandardCharsets.ISO_8859_1).contains("LocalVariableTable"));
             Files.copy(compiled, cls);
             c.javaFile = cls.toString();
             out = Launch.prepareJavaFile(c, env);

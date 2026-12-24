@@ -84,6 +84,9 @@ public final class Adapters {
         }
     };
 
+    /** One "bc:" line per bytecode, which TornadoViz reads: from 8.3.1, TornadoVM prints a table by default (older ones ignore this). */
+    static final String BYTECODE_STYLE = "-Dtornado.print.bytecodes.style=legacy";
+
     static final Pattern BYTECODE_HEADER = Pattern.compile("(?i)running\\s+bytecodes\\s+for");
 
     public static boolean hasBytecodes(String text) { return BYTECODE_HEADER.matcher(Devices.stripAnsi(text)).find(); }
@@ -94,6 +97,8 @@ public final class Adapters {
         public String name() { return "TornadoVM bytecode log"; }
 
         public List<String> tornadoFlags(Context ctx) { return List.of("--printBytecodes"); }
+
+        public List<String> jvmOptions(Context ctx) { return List.of(BYTECODE_STYLE); }
 
         public List<ObjectNode> collect(Context ctx) throws IOException {
             for (String name : List.of("bytecodes.log", "stdout.log")) {  // the tornado launcher prints them

@@ -10,8 +10,9 @@ repository = "https://github.com/beehive-lab/jitllm"
 working_dir = "{home}"
 command = ["{home}/jitllm", "run", "-m", "{model}", "--gpu", "--prompt", "{prompt}",
            "--max-new-tokens", "{max_new_tokens}", "--seed", "42"]
-# jitLLM's own performance numbers (prefill and decode tokens/s), as JSON
-jvm_options = ["-Djitllm.metrics.format=json", "-Djitllm.metrics.output=file",
+# jitLLM's own performance numbers (prefill and decode tokens/s), as JSON; and the bytecode log in the layout TornadoViz
+# reads (TornadoVM prints a table by default from 8.3.1)
+jvm_options = ["-Dtornado.print.bytecodes.style=legacy", "-Djitllm.metrics.format=json", "-Djitllm.metrics.output=file",
                "-Djitllm.metrics.file={out}/app-metrics.json"]
 metrics = "jitllm"
 

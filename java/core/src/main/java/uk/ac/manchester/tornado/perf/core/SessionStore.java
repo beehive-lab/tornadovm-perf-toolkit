@@ -33,6 +33,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import uk.ac.manchester.tornado.perf.viz.TornadoViz;
+
 /**
  * Sessions on disk: one folder per session with a session.json (the same layout as the Python
  * edition). Session files can come from others (zips, GPU servers), so ids must be plain names
@@ -356,6 +358,12 @@ public final class SessionStore {
     /** Add an existing profiler output to a (new) session and summarize it. */
     public Session importFile(Path src, String tool, String sessionId) throws IOException {
         String t = tool == null || tool.isEmpty() ? detectTool(src) : tool;
+        if ((t.isEmpty() || t.equals("tornado-bytecodes")) && Files.isRegularFile(src)) {
+            try (InputStream in = Files.newInputStream(src)) {
+                String head = new String(in.readNBytes(200_000), StandardCharsets.UTF_8);
+                if (TornadoViz.isTable(head)) throw new IllegalArgumentException(TornadoViz.TABLE_HINT);
+            }
+        }
         if (t.isEmpty()) throw new IllegalArgumentException("Cannot tell which tool produced " + src.getFileName() + "; choose it explicitly.");
         String stem = src.getFileName().toString().replaceFirst("\\.[^.]*$", "");
         Session s = sessionId == null || sessionId.isEmpty() ? create(stem, "import", Session.IMPORTED) : get(sessionId);

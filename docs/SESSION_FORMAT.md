@@ -7,7 +7,7 @@ TornadoInsight IDE plugin) can create or read sessions, or hand results to the d
 
 ```bash
 tornadovm-perf-toolkit --import profile.json        # TornadoVM profiler dump (--dumpProfiler)
-tornadovm-perf-toolkit --import bytecodes.log       # output of a run with --printBytecodes
+tornadovm-perf-toolkit --import bytecodes.log       # output of a run with --printBytecodes (from TornadoVM 8.3.1: --printBytecodes=legacy)
 tornadovm-perf-toolkit --import session.zip         # exported session
 tornadovm-perf-toolkit --session <session-id>       # open an existing session
 ```

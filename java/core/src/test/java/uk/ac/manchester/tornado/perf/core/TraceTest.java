@@ -82,6 +82,7 @@ class TraceTest {
         List<String> opts = Trace.jvmOptions(List.of("tornado-profiler", "tornado-bytecodes", "jfr"), tmp);
         assertTrue(opts.contains("-Dtornado.profiler=True") && opts.contains("-Dtornado.log.profiler=True"));
         assertTrue(opts.contains("-Dtornado.dump.bytecodes.dir=" + tmp.resolve("bytecodes")));  // to a file, not the app output
+        assertTrue(opts.contains("-Dtornado.print.bytecodes.style=legacy"));  // TornadoVM 8.3.1 prints a table by default
         assertTrue(opts.stream().anyMatch(o -> o.contains("recording-%p.jfr") && o.contains("dumponexit=true")));
         assertEquals("-Dexisting=1 -Da=b", Trace.injectedEnv(Map.of("JAVA_TOOL_OPTIONS", "-Dexisting=1"), List.of("-Da=b")).get("JAVA_TOOL_OPTIONS"));
         assertThrows(IllegalArgumentException.class, () -> cfg("command", "x", "stop", "after-workload").validate());
