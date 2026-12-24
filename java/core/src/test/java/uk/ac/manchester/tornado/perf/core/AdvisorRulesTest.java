@@ -78,4 +78,31 @@ class AdvisorRulesTest {
         assertEquals("rerun", AgentResults.moreLaunches(Json.parse("{\"before\": \"a\", \"after\": \"b\", \"test\": {\"n\": [1, 1]}}"))
                 .get("tool").asText());
     }
+
+    /** A run without TornadoVM's profiler (goal java) has no kernel time; it did not get "100% better". */
+    @Test
+    void aMissingToolIsNotAnImprovement() {
+        Session profiled = gpuRun(9e6, 4e5, 4e5, 2e5);
+        Session javaOnly = gpuRun(9e6, 4e5, 4e5, 2e5);
+        ((ObjectNode) javaOnly.json().get("summaries")).remove("tornado-profiler");
+        for (com.fasterxml.jackson.databind.JsonNode row : Comparison.diff(profiled, javaOnly).get("rows")) {
+            assertEquals("null", row.get("after").toString(), row.toString());
+            assertEquals("null", row.get("change").toString(), row.toString());
+            assertEquals("null", row.get("verdict").toString(), row.toString());
+        }
+        assertEquals("better", Comparison.diff(profiled, gpuRun(5e6, 4e5, 4e5, 2e5)).at("/rows/1/verdict").asText());
+        assertEquals("Kernel time", Comparison.diff(profiled, gpuRun(5e6, 4e5, 4e5, 2e5)).at("/rows/1/metric").asText());
+    }
+
+    /** Reading a TornadoVM array inside a hot loop: the loop is the application's code to accelerate, not the array type. */
+    @Test
+    void javaProfilesNameTheLoopNotTheArrayType() {
+        String frames = "{\"method\": {\"type\": {\"name\": \"%s\"}, \"name\": \"%s\"}}";
+        ObjectNode s = Adapters.Jfr.summarize(Json.parse("{\"recording\": {\"events\": [{\"type\": \"jdk.ExecutionSample\", \"values\": "
+                + "{\"stackTrace\": {\"frames\": [" + frames.formatted("uk/ac/manchester/tornado/api/types/arrays/TornadoMemorySegment", "getFloatAtIndex")
+                + "," + frames.formatted("uk/ac/manchester/tornado/api/types/collections/VectorFloat2", "get") + ","
+                + frames.formatted("demo/KMeans", "calculateCentroid") + "]}}}]}}"));
+        assertEquals("demo.KMeans.calculateCentroid", s.at("/app_methods/0/method").asText(), s.toString());
+        assertEquals("uk.ac.manchester.tornado.api.types.arrays.TornadoMemorySegment.getFloatAtIndex", s.at("/hot_methods/0/method").asText());
+    }
 }

@@ -308,7 +308,12 @@ public final class Adapters {
             return owner.isEmpty() ? name : owner + "." + name;
         }
 
-        static boolean isApp(String name) { return JDK.stream().noneMatch(name::startsWith); }
+        /** TornadoVM's array types and math: called by the application's loops, which are what takes the time. */
+        static final List<String> TORNADO_TYPES = List.of("uk.ac.manchester.tornado.api.types.", "uk.ac.manchester.tornado.api.math.");
+
+        static boolean isApp(String name) {
+            return JDK.stream().noneMatch(name::startsWith) && TORNADO_TYPES.stream().noneMatch(name::startsWith);
+        }
 
         static ObjectNode summarize(JsonNode data) {
             Map<String, Integer> busy = new LinkedHashMap<>(), app = new LinkedHashMap<>(), nat = new LinkedHashMap<>();
