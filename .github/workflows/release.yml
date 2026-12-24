@@ -118,7 +118,10 @@ jobs:
           xvfb-run -a tornadovm-perf-toolkit --self-test | tee selftest.json
           grep -q '"ok": true' selftest.json
           sudo apt-get remove -y tornado-perf
-          ! command -v tornado-perf
+          # the files themselves: bash remembers a command's path after the file is gone
+          for f in /usr/bin/tornado-perf /usr/bin/tornadovm-perf-toolkit /usr/share/tornado-perf; do
+            if [ -e "$f" ] || [ -L "$f" ]; then ls -ld "$f"; echo "::error::$f is still there after the removal"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: packages
