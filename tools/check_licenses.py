@@ -40,23 +40,30 @@ LICENSE_FILE_TEXTS = [
 ]
 
 
+def recognised(text: str) -> str:
+    """The licence a licence text starts with (its first 3000 characters: bundled parts are listed after it)."""
+    return next((label for pattern, label in LICENSE_FILE_TEXTS if re.search(pattern, text[:3000], re.I)), "")
+
+
 def license_file_text(dist: metadata.Distribution) -> str:
     for f in dist.files or []:
         name = f.name.upper()
         if name.startswith(("LICENSE", "LICENCE", "COPYING")):
             try:
-                text = f.locate().read_text(encoding="utf-8", errors="replace")[:3000]
+                label = recognised(f.locate().read_text(encoding="utf-8", errors="replace"))
             except (OSError, ValueError):
                 continue
-            for pattern, label in LICENSE_FILE_TEXTS:
-                if re.search(pattern, text, re.I):
-                    return label
+            if label:
+                return label
     return ""
 
 
 def license_text(dist: metadata.Distribution) -> str:
     meta = dist.metadata
-    fields = [meta.get("License-Expression") or "", meta.get("License") or ""]
+    named = meta.get("License") or ""
+    if len(named) > 160:  # the whole licence text instead of a name (NumPy 2.2, the last one for Python 3.10)
+        named = recognised(" ".join(named.split())) or named
+    fields = [meta.get("License-Expression") or "", named]
     fields += [c for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
     text = " ".join(" | ".join(f for f in fields if f).split())[:160]
     return text or license_file_text(dist)

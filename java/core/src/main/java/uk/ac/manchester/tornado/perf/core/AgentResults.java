@@ -349,7 +349,10 @@ final class AgentResults {
         if (d == null || !d.isObject()) return null;
         JsonNode test = d.path("test");
         int n = 0;
-        for (JsonNode x : test.path("n")) n = Math.max(n, x.asInt());
+        for (JsonNode x : test.path("n")) {
+            if (x.asInt() == 0) return null;  // one of the two runs failed: more launches of the other cannot be compared with it
+            n = Math.max(n, x.asInt());
+        }
         int repeat;
         String why;
         if (!test.has("p_value")) {  // single launches: even a "significant" change may be noise

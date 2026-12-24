@@ -84,6 +84,9 @@ public final class Adapters {
         }
     };
 
+    /** One "bc:" line per bytecode, which TornadoViz reads: from 8.3.1, TornadoVM prints a table by default (older ones ignore this). */
+    static final String BYTECODE_STYLE = "-Dtornado.print.bytecodes.style=legacy";
+
     static final Pattern BYTECODE_HEADER = Pattern.compile("(?i)running\\s+bytecodes\\s+for");
 
     public static boolean hasBytecodes(String text) { return BYTECODE_HEADER.matcher(Devices.stripAnsi(text)).find(); }
@@ -94,6 +97,8 @@ public final class Adapters {
         public String name() { return "TornadoVM bytecode log"; }
 
         public List<String> tornadoFlags(Context ctx) { return List.of("--printBytecodes"); }
+
+        public List<String> jvmOptions(Context ctx) { return List.of(BYTECODE_STYLE); }
 
         public List<ObjectNode> collect(Context ctx) throws IOException {
             for (String name : List.of("bytecodes.log", "stdout.log")) {  // the tornado launcher prints them
@@ -308,7 +313,12 @@ public final class Adapters {
             return owner.isEmpty() ? name : owner + "." + name;
         }
 
-        static boolean isApp(String name) { return JDK.stream().noneMatch(name::startsWith); }
+        /** TornadoVM's array types and math: called by the application's loops, which are what takes the time. */
+        static final List<String> TORNADO_TYPES = List.of("uk.ac.manchester.tornado.api.types.", "uk.ac.manchester.tornado.api.math.");
+
+        static boolean isApp(String name) {
+            return JDK.stream().noneMatch(name::startsWith) && TORNADO_TYPES.stream().noneMatch(name::startsWith);
+        }
 
         static ObjectNode summarize(JsonNode data) {
             Map<String, Integer> busy = new LinkedHashMap<>(), app = new LinkedHashMap<>(), nat = new LinkedHashMap<>();

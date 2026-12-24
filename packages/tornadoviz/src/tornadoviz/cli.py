@@ -6,17 +6,20 @@ import argparse
 from pathlib import Path
 
 from .report import render_html
-from .visualizer import load_log
+from .visualizer import TABLE_HINT, is_table, load_log
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tornadoviz", description="Analyze a TornadoVM bytecode log.")
-    parser.add_argument("log", type=Path, help="output of a run with --printBytecodes")
+    parser.add_argument("log", type=Path, help="output of a run with --printBytecodes (from TornadoVM 8.3.1: --printBytecodes=legacy)")
     parser.add_argument("--html", type=Path, help="write a self-contained HTML report")
     parser.add_argument("--csv", type=Path, help="write the bytecode operations as CSV")
     args = parser.parse_args(argv)
 
-    viz = load_log(args.log.read_text(encoding="utf-8", errors="replace"))
+    text = args.log.read_text(encoding="utf-8", errors="replace")
+    if is_table(text):
+        parser.error(TABLE_HINT)
+    viz = load_log(text)
     for key, value in viz.summary_metrics().items():
         print(f"  {key:<13} {value:,}")
     if args.csv:

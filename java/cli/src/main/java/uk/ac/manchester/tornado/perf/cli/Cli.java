@@ -420,8 +420,9 @@ public final class Cli {
             err.println(COMMANDS.get(e.prog.substring("tornado-perf ".length())).usage());
             err.println(e.prog + ": error: " + e.getMessage());
             return 2;
-        } catch (IllegalArgumentException | IOException | UncheckedIOException e) {
+        } catch (RuntimeException | IOException e) {  // --json: always one error document, also for a bug in the toolkit
             String[] described = described(e);
+            if (described[1].equals("internal")) e.printStackTrace(err);
             if (ctx.json) {
                 ObjectNode o = Json.object();
                 o.put("contract", CONTRACT_VERSION).put("error", described[0]).put("error_code", described[1]);
@@ -451,6 +452,9 @@ public final class Cli {
                         "unknown-project"};
             }
             return new String[]{"File not found: " + n.getFile(), "file-not-found"};
+        }
+        if (!(t instanceof IllegalArgumentException || t instanceof IOException)) {
+            return new String[]{"Internal error (a bug in the toolkit, please report it): " + t, "internal"};
         }
         String text = String.valueOf(t.getMessage());
         if (text.startsWith("Unknown goal")) return new String[]{text, "unknown-goal"};

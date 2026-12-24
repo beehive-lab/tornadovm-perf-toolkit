@@ -436,7 +436,8 @@ public final class VendorAdapters {
         }
     };
 
-    static final Pattern PERF_LINE = Pattern.compile("\\s*(\\d+(?:\\.\\d+)?)%\\s+\\[[.k]\\]\\s+(.+)$");
+    /** Overhead and symbol; newer perf versions append the columns IPC and [IPC Coverage] ("-      -" without branch records). */
+    static final Pattern PERF_LINE = Pattern.compile("\\s*(\\d+(?:\\.\\d+)?)%\\s+\\[[.k]\\]\\s+(.+?)(?:\\s+-\\s+-|\\s+[\\d.]+\\s+\\[\\s*[\\d.]+%\\])?\\s*$");
 
     static JsonNode perfSummary(Path dir, List<JsonNode> arts) {
         JsonNode art = first(arts, a -> kind(a, "export"));

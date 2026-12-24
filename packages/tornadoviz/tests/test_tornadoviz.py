@@ -48,3 +48,11 @@ def test_counts_separate_task_graphs_from_executions():
     m = load_log(block * 5).summary_metrics()
     assert (m["task graphs"], m["executions"], m["tasks"], m["kernel launches"]) == (1, 5, 1, 5)
     assert m["operations"] == 15 and m["operations per execution"] == 3  # END closes a block, not counted
+
+
+def test_the_table_layout_of_newer_tornadovm_is_refused_with_a_hint(tmp_path, capsys):
+    log = tmp_path / "table.log"
+    log.write_text("\x1b[2m\u256d\u2500 \x1b[0m\x1b[1mTornadoVM bytecodes\x1b[0m\x1b[2m \u00b7 plan 1 \u00b7 \x1b[0ms0\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        main([str(log)])
+    assert "--printBytecodes=legacy" in capsys.readouterr().err

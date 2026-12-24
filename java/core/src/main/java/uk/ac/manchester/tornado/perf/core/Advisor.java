@@ -254,7 +254,8 @@ public final class Advisor {
         JsonNode target = ctx.target;
         // 1. not running on the accelerator
         List<String> bailouts = new ArrayList<>();
-        for (String line : readLogs(store, session).split("\n", -1)) if (BAILOUT.matcher(line).find()) bailouts.add(line.strip());
+        String[] log = Devices.stripAnsi(readLogs(store, session)).split("\n", -1);
+        for (int i = 0; i < log.length; i++) if (BAILOUT.matcher(log[i]).find()) bailouts.add(withReason(log, i));
         String backend = Json.text(target, "backend");
         boolean noKernels = !backend.isEmpty() && !backend.equals("java") && session.tools().contains("tornado-profiler")
                 && session.status().equals(Session.COMPLETED) && kernels.isEmpty();
@@ -268,6 +269,21 @@ public final class Advisor {
                     .ev("messages", bailouts.isEmpty() ? List.of("no kernels recorded by the TornadoVM profiler") : bailouts.subList(0, Math.min(5, bailouts.size())))
                     .tasks(taskRefs).docs(DOCS + "programming.html"));
         }
+    }
+
+    /**
+     * A bailout line with the reason TornadoVM prints below it: "Reason: ..." and its indented details (the source line,
+     * a hint), up to the stack trace, whose frames start with a tab.
+     */
+    static String withReason(String[] log, int at) {
+        StringBuilder message = new StringBuilder(log[at].strip());
+        if (at + 1 < log.length && log[at + 1].startsWith("Reason:")) {
+            message.append(' ').append(log[at + 1].strip());
+            for (int i = at + 2; i < Math.min(log.length, at + 6) && log[i].startsWith("  "); i++) {
+                if (!log[i].strip().startsWith("in ")) message.append("; ").append(log[i].strip());  // "in <JVM signature>": repeats the method
+            }
+        }
+        return message.toString();
     }
 
     /** 2. Problem too small for the GPU. */

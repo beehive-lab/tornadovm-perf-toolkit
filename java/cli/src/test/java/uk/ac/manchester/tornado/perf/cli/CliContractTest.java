@@ -164,7 +164,14 @@ class CliContractTest {
         Map<String, Out> got = new LinkedHashMap<>();
         got.put("system", cli("system"));
         got.put("goals", cli("goals"));
-        got.put("app list", cli("app", "list"));
+        // an empty home folder: a machine that has jitLLM would list no problems, and their path would look gone
+        String home = System.getProperty("user.home");
+        System.setProperty("user.home", Files.createDirectories(tmp.resolve("home")).toString());
+        try {
+            got.put("app list", cli("app", "list"));
+        } finally {
+            System.setProperty("user.home", home);
+        }
         Path proj = Files.createDirectories(tmp.resolve("proj"));
         got.put("project create", cli("project", "create", proj.toString(), "--name", "p", "--no-build-tool"));
         String project = got.get("project create").json().at("/project/id").asText();

@@ -105,8 +105,11 @@ uses it; `TORNADOVM_HOME` also works; or `tornado` on `PATH`).
 `self-hosted, linux, x64`; ours is called *thunder*), so it uses no Actions minutes. It starts
 only when asked: **Actions → CI → Run workflow**, or the label `ci` on a pull request. The report
 appears on the run's summary page. Ticking *hosted* (or the label `ci-hosted`) also runs the
-billed jobs on GitHub's macOS and Windows machines: the `java` stage there (the web view library, the toolkit's build,
-tests and window self-test) and the Python packages' tests on several Pythons. For the window's self-test on the
+`java` stage (the web view library, the toolkit's build, tests and window self-test) and the Python packages' tests on
+macOS, on our own Mac (labels `self-hosted, macOS, ARM64`; ours is called *macos-m4-pro*), and on GitHub's Windows and
+Ubuntu machines, which are billed. The Release workflow uses the same Mac. It needs Maven, CMake and the Xcode
+command-line tools on the runner's `PATH`, and a logged-in desktop session for the window. A pull request from a fork
+gets GitHub's Mac instead. For the window's self-test on the
 self-hosted runner, install `cmake g++ libgtk-3-dev libwebkit2gtk-4.1-dev xvfb` there.
 
 Setting up a runner, in its folder after `config.sh`:
@@ -231,6 +234,12 @@ RTX 5080 Laptop GPU, TornadoVM 8.2.0 CUDA, Nsight Systems 2026.1.3, `examples/ma
   run back. MatMul 2048 × 10 lasts 0.9 s, too short for the 0.5 s sampler to see the GPU busy.
 - **perf:** Ubuntu's `kernel.perf_event_paranoid` is 4, so perf could not record: blocked by the
   machine, not a result about the matrix. JMH needs a benchmark JAR.
+
+### Checked so far: release 0.1.0 on the rog (24 December 2026)
+
+TornadoVM 8.3.1 CUDA and HIP, 5.2.0 OpenCL (NVIDIA and AMD) and 4.0.1 PTX: every tool and target pair agreed with the
+matrix ([reports](releases/0.1.0/hwcheck-rog/)). **Warm the GPU up first:** `kernel-times` compares two launches, and on a cold
+laptop the first runs faster (13 to 25% off); repeated on the warm GPU, CUDA agreed within 0.5%.
 
 ### Checked so far: hwcheck on the Mac (December 2026)
 

@@ -1,0 +1,190 @@
+{
+  "hwcheck": 1,
+  "created": "2026-12-24T11:11:14+00:00",
+  "machine": {
+    "os": "macos 26.7.3",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro",
+    "gpus": "Apple M4 Pro",
+    "tornadovm": "8.3.0 (metal)",
+    "jdk": "OpenJDK 25.0.2",
+    "lock_scope": "machine"
+  },
+  "checks": [
+    {
+      "id": "devices",
+      "title": "Devices and tools",
+      "status": "pass",
+      "detail": "1 device(s), 5 tool(s) installed.",
+      "sessions": [],
+      "data": {
+        "targets": [
+          "metal:0:0 Apple M4 Pro"
+        ],
+        "tools": [
+          "tornado-profiler",
+          "tornado-bytecodes",
+          "tornado-kernels",
+          "jmh 25.0.2",
+          "jfr 25.0.2"
+        ]
+      }
+    },
+    {
+      "id": "kernel-times",
+      "title": "Vendor kernel times agree with TornadoVM's",
+      "status": "skip",
+      "detail": "No device with a vendor kernel tool (nsight-systems, rocprofv3) installed and supported.",
+      "sessions": [],
+      "data": {
+        "runs": []
+      }
+    },
+    {
+      "id": "gpu-state",
+      "title": "GPU state: sampled, and the same in two runs",
+      "status": "skip",
+      "detail": "No NVIDIA GPU.",
+      "sessions": [],
+      "data": {}
+    },
+    {
+      "id": "concurrent",
+      "title": "Two devices at once: each run records the other",
+      "status": "skip",
+      "detail": "Measurements take the machine-wide lock; set TORNADO_PERF_LOCK_SCOPE=device to check two devices at once.",
+      "sessions": [],
+      "data": {}
+    },
+    {
+      "id": "matrix",
+      "title": "Every tool/target pair the matrix allows",
+      "status": "pass",
+      "detail": "5 agree, 0 disagree, 5 not compared.",
+      "sessions": [
+        "20261224-111114-hwcheck-metal-0-0-apple-m4-pro-1655",
+        "20261224-111120-hwcheck-metal-0-0-apple-m4-pro-8dac",
+        "20261224-111126-hwcheck-metal-0-0-apple-m4-pro-cc91",
+        "20261224-111131-hwcheck-metal-0-0-apple-m4-pro-db26",
+        "20261224-111137-hwcheck-plain-java-baseline-094a"
+      ],
+      "data": {
+        "checks": [
+          {
+            "tool": "tornado-profiler",
+            "target": "METAL 0:0 · Apple M4 Pro",
+            "expected": "supported",
+            "verified_in_matrix": true,
+            "observed": "works",
+            "session": "20261224-111114-hwcheck-metal-0-0-apple-m4-pro-1655",
+            "detail": ""
+          },
+          {
+            "tool": "tornado-bytecodes",
+            "target": "METAL 0:0 · Apple M4 Pro",
+            "expected": "supported",
+            "verified_in_matrix": true,
+            "observed": "works",
+            "session": "20261224-111120-hwcheck-metal-0-0-apple-m4-pro-8dac",
+            "detail": ""
+          },
+          {
+            "tool": "tornado-kernels",
+            "target": "METAL 0:0 · Apple M4 Pro",
+            "expected": "supported",
+            "verified_in_matrix": false,
+            "observed": "works",
+            "session": "20261224-111126-hwcheck-metal-0-0-apple-m4-pro-cc91",
+            "detail": ""
+          },
+          {
+            "tool": "jfr",
+            "target": "METAL 0:0 · Apple M4 Pro",
+            "expected": "supported",
+            "verified_in_matrix": false,
+            "observed": "works",
+            "session": "20261224-111131-hwcheck-metal-0-0-apple-m4-pro-db26",
+            "detail": ""
+          },
+          {
+            "tool": "jmh",
+            "target": "METAL 0:0 · Apple M4 Pro",
+            "expected": "supported",
+            "verified_in_matrix": false,
+            "observed": "skipped",
+            "session": "",
+            "detail": "JMH needs a benchmark JAR (--jmh JAR)."
+          },
+          {
+            "tool": "tornado-profiler",
+            "target": "Plain Java (baseline)",
+            "expected": "unsupported",
+            "verified_in_matrix": true,
+            "observed": "skipped",
+            "session": "",
+            "detail": "The plain-Java baseline runs without TornadoVM, so there is no TornadoVM profiler output."
+          },
+          {
+            "tool": "tornado-bytecodes",
+            "target": "Plain Java (baseline)",
+            "expected": "unsupported",
+            "verified_in_matrix": true,
+            "observed": "skipped",
+            "session": "",
+            "detail": "The plain-Java baseline runs without TornadoVM, so there are no TornadoVM bytecodes."
+          },
+          {
+            "tool": "tornado-kernels",
+            "target": "Plain Java (baseline)",
+            "expected": "unsupported",
+            "verified_in_matrix": true,
+            "observed": "skipped",
+            "session": "",
+            "detail": "The plain-Java baseline runs without TornadoVM, so no kernels are generated."
+          },
+          {
+            "tool": "jfr",
+            "target": "Plain Java (baseline)",
+            "expected": "supported",
+            "verified_in_matrix": false,
+            "observed": "works",
+            "session": "20261224-111137-hwcheck-plain-java-baseline-094a",
+            "detail": ""
+          },
+          {
+            "tool": "jmh",
+            "target": "Plain Java (baseline)",
+            "expected": "supported",
+            "verified_in_matrix": false,
+            "observed": "skipped",
+            "session": "",
+            "detail": "JMH needs a benchmark JAR (--jmh JAR)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "install",
+      "title": "Install and upgrade",
+      "status": "manual",
+      "detail": "Install the new package over the previous release (.deb: `sudo apt install ./tornado-perf_*.deb`; it must upgrade, not conflict), run `tornado-perf system` and start the window (`tornadovm-perf-toolkit`); on macOS and Windows unpack the archive, or use Homebrew or Scoop, and do the same.",
+      "sessions": [],
+      "data": {}
+    },
+    {
+      "id": "metal",
+      "title": "Metal: kernels and advice",
+      "status": "manual",
+      "detail": "Profile examples/matmul on the Metal target with goal kernels (tornado-perf --json run --target metal:0:0 --goal kernels -- examples/matmul/MatMul.java 4096 20): the kernel-bound finding must show local memory and matrix units as recorded (false for this kernel) and point to KernelContext tiling, then simdgroup matrix operations.",
+      "sessions": [],
+      "data": {}
+    }
+  ],
+  "counts": {
+    "pass": 2,
+    "fail": 0,
+    "skip": 3,
+    "manual": 2
+  },
+  "passed": true
+}

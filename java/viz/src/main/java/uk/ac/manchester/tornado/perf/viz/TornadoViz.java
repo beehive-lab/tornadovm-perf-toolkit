@@ -430,6 +430,16 @@ public final class TornadoViz {
         return new ArrayList<>(out);
     }
 
+    /** What to do with a log in the table layout that TornadoVM prints by default from 8.3.1. */
+    public static final String TABLE_HINT = "This bytecode log is in the table layout of TornadoVM 8.3.1 and later, which TornadoViz cannot read. "
+            + "Run again with --printBytecodes=legacy.";
+    static final Pattern TABLE = Pattern.compile("TornadoVM bytecodes \\u00b7 plan ");
+
+    /** A log in the table layout (and none in the one TornadoViz reads). */
+    public static boolean isTable(String text) {
+        return TABLE.matcher(ANSI.matcher(text).replaceAll("")).find() && !hasBytecodes(text);
+    }
+
     static final Pattern HEADER = Pattern.compile("(?i)running\\s+bytecodes\\s+for");
 
     public static boolean hasBytecodes(String text) { return HEADER.matcher(ANSI.matcher(text).replaceAll("")).find(); }

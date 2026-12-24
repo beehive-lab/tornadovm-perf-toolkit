@@ -92,7 +92,7 @@ backends = ["ptx", "cuda"]  # cuda: TornadoVM's newer CUDA backend (Driver: CUDA
 vendors = ["nvidia"]
 status = "supported"
 captures = "CUDA kernel and memory-copy timeline, CUDA API calls, OS runtime, CPU sampling of the JVM."
-verified = false
+verified = true
 
 [[rule]]
 tool = "nsight-systems"
@@ -101,7 +101,7 @@ vendors = ["nvidia"]
 status = "partial"
 captures = "CPU sampling and OS runtime of the JVM."
 reason = "OpenCL kernels on NVIDIA GPUs are not traced by Nsight Systems; use the PTX backend for kernel-level data."
-verified = false
+verified = true
 
 [[rule]]
 tool = "nsight-systems"
@@ -213,7 +213,7 @@ os = ["linux"]
 status = "partial"
 captures = "Kernel dispatch trace and per-kernel statistics through the ROCm HSA runtime."
 reason = "Works when the AMD OpenCL runtime is ROCm-based; not with legacy OpenCL drivers."
-verified = false
+verified = true
 
 [[rule]]
 tool = "rocprofv3"
