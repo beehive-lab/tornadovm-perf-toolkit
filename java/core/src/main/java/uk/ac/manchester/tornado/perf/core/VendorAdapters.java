@@ -230,7 +230,9 @@ public final class VendorAdapters {
             // CUDA kernels and copies are what the toolkit reads. OS runtime tracing (osrt) records every call of every JVM thread:
             // on an RTX 5080 it made nsys take 44 s instead of 7 s for one launch, and minutes more to export. Ask for it with the
             // trace option.
-            String trace = ctx.target().backend.equals("ptx") || ctx.target().backend.equals("cuda") ? "cuda,nvtx" : "osrt";
+            // nsys for Windows has no osrt.
+            String host = ctx.os().equals("windows") ? "none" : "osrt";
+            String trace = ctx.target().backend.equals("ptx") || ctx.target().backend.equals("cuda") ? "cuda,nvtx" : host;
             // --wait=primary: stop when the JVM exits. The default (all) also waits for every process it started; a helper the JVM
             // or the GPU runtime leaves behind then keeps nsys waiting forever.
             return concat(List.of(toolPath(ctx, id(), "nsys"), "profile", "--force-overwrite=true", "--wait=primary", "-t", ctx.opt(id(), "trace", trace),

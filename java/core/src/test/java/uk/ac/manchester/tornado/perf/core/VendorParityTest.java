@@ -47,6 +47,25 @@ class VendorParityTest {
     }
 
     @Test
+    void nsightSystemsForWindowsHasNoOsrt() {
+        for (String[] c : new String[][]{{"java", "windows", "none"}, {"opencl", "windows", "none"}, {"cuda", "windows", "cuda,nvtx"}, {"java", "linux", "osrt"}}) {
+            Adapters.Context ctx = new Adapters.Context(Path.of("/S"), Path.of("/S/pass-1"), new Target(c[0], "nvidia", "gpu", "RTX"), c[1],
+                    Map.of(), "", "", Json.object());
+            List<String> command = VendorAdapters.NSIGHT_SYSTEMS.wrap(ctx, List.of("java", "Main"));
+            assertEquals(c[2], command.get(command.indexOf("-t") + 1), String.join(" ", c));
+        }
+    }
+
+    /** TornadoVM's and Maven's bin folders also hold the scripts of other systems, which Windows cannot run. */
+    @Test
+    void windowsRunsOnlyFilesWithAnExtension() {
+        Path bin = Path.of("bin");
+        assertEquals(List.of(bin.resolve("tornado.exe"), bin.resolve("tornado.cmd"), bin.resolve("tornado.bat")), Command.candidates(bin, "tornado", true));
+        assertEquals(List.of(bin.resolve("tornado.py")), Command.candidates(bin, "tornado.py", true));
+        assertEquals(List.of(bin.resolve("tornado")), Command.candidates(bin, "tornado", false));
+    }
+
+    @Test
     void perfNamesWithoutTheIpcColumnsOfNewerVersions() throws Exception {
         String pad = " ".repeat(120);
         Files.writeString(tmp.resolve("perf-report.txt"), "# Overhead  Symbol  IPC   [IPC Coverage]\n"
