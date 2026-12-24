@@ -98,6 +98,13 @@ class CliTest {
     }
 
     @Test
+    void aBugIsAnErrorDocumentToo() {
+        assertEquals("internal", Cli.described(new NullPointerException("x"))[1]);
+        assertEquals("error", Cli.described(new IllegalArgumentException("x"))[1]);
+        assertEquals("error", Cli.described(new java.io.IOException("x"))[1]);
+    }
+
+    @Test
     void jsonAsPythonWritesIt() throws Exception {
         JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
         assertEquals(expected.get("sample_dumps").asText(), PyJson.pyJson(expected.get("sample"), 2));
