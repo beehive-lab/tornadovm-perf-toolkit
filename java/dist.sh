@@ -6,7 +6,10 @@
 #   tornado-perf-<version>.tar.gz   macOS, Linux (bin/tornado-perf, bin/tornadovm-perf-toolkit)
 #   tornado-perf-<version>.zip      Windows (bin\tornado-perf.cmd, bin\tornadovm-perf-toolkit.cmd)
 #   tornado-perf_<version>_all.deb  Debian, Ubuntu (/usr/bin/tornado-perf); needs dpkg-deb, skipped without it
+#   tornado-perf-<version>-setup.exe  the Windows installer; needs makensis (NSIS 3) and the launcher.exe that
+#                                   java/webview/build.sh builds on Windows, skipped without them
 #   tornado-perf.rb, tornado-perf.json   the Homebrew formula and the Scoop manifest for this version
+# java/dmg.sh makes the macOS disk image from the .tar.gz (on macOS).
 # The window's native library comes from java/webview/target/native (java/webview/build.sh; the release workflow
 # builds it on each system and puts them all there). Version: TPK_VERSION (the release workflow sets it from the tag
 # v1.2.3), else the Maven version.
@@ -132,6 +135,14 @@ DESKTOP
   SOURCE_DATE_EPOCH=$STAMP dpkg-deb --root-owner-group -Zxz --build "$DEB" "$OUT/tornado-perf_${VERSION}_all.deb" >/dev/null
 else
   echo "dpkg-deb not found: no .deb (apt install dpkg-dev, or build on Debian/Ubuntu)" >&2
+fi
+
+LAUNCHER=webview/target/native/win32-x86-64/launcher.exe
+if command -v makensis >/dev/null && [ -f "$LAUNCHER" ]; then
+  SOURCE_DATE_EPOCH=$STAMP makensis -V2 -WX "-DVERSION=$VERSION" "-DROOT=$(cd .. && pwd)" "-DSTAGE=$PWD/$STAGE" \
+    "-DLAUNCHER=$PWD/$LAUNCHER" "-DOUT=$PWD/$OUT/$NAME-setup.exe" distribution/windows/installer.nsi
+else
+  echo "no Windows installer: needs makensis (apt install nsis) and $LAUNCHER (java/webview/build.sh on Windows)" >&2
 fi
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }

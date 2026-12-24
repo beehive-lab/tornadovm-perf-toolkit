@@ -2,7 +2,8 @@
 name: Release
 
 # Builds what a release contains, all of it permissively licensed and without a Java runtime (users install a JDK
-# 21+): the packages (java/dist.sh: .tar.gz, .zip, .deb, the Homebrew formula and the Scoop manifest) with the
+# 21+): the packages (java/dist.sh: .tar.gz, .zip, .deb, the Windows installer, the Homebrew formula and the Scoop
+# manifest; java/dmg.sh: the macOS disk image) with the
 # command line and the desktop window, whose native library (java/webview) is built on each system; and the wheels
 # of the TornadoPulse and TornadoViz Python packages. The .deb is installed and the archives are run, command line
 # and window, on Linux, macOS and Windows before they are kept.
@@ -100,6 +101,8 @@ jobs:
           pattern: webview-*
           path: java/webview/target/native
           merge-multiple: true
+      - name: NSIS, for the Windows installer
+        run: sudo apt-get update && sudo apt-get install -y nsis
       - name: License check of the shipped jars
         run: python3 tools/check_java_licenses.py
       - name: Build the packages
@@ -110,6 +113,7 @@ jobs:
           for lib in linux-x86-64/libwebview.so darwin/libwebview.dylib win32-x86-64/webview.dll; do
             tar tzf java/target/dist/tornado-perf-*.tar.gz | grep -q "lib/native/$lib" || { echo "::error::$lib missing"; exit 1; }
           done
+          ls java/target/dist/tornado-perf-*-setup.exe
       - name: Self-test the .deb (installed with apt, on the runner's JDK; the window under Xvfb)
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb ./java/target/dist/tornado-perf_*_all.deb
@@ -185,10 +189,104 @@ jobs:
           $out = & java --enable-native-access=ALL-UNNAMED -cp "$home_\lib\*" uk.ac.manchester.tornado.perf.app.Launcher --self-test
           $out
           if (-not ($out -match '"ok": true')) { exit 1 }
+      - name: Install, run and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function UserPath { (Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+          function Check($ok, $what) { if ($ok) { "ok: $what" } else { "::error::$what"; exit 1 } }
+          $title = 'TornadoVM Performance Toolkit'
+          $setup = (Get-ChildItem dist\tornado-perf-*-setup.exe | Select-Object -First 1).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\$title"
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$title.lnk"
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TornadoVMPerformanceToolkit'
+          # a PATH longer than NSIS's own strings, with a variable in it: both must survive
+          $long = '%USERPROFILE%\first;' + ((1..60 | ForEach-Object { "C:\some\folder\number$_" }) -join ';')
+          $before = UserPath
+          Set-ItemProperty HKCU:\Environment Path $long -Type ExpandString
+          foreach ($round in 'install', 'install over it') {
+            $p = Start-Process $setup /S -Wait -PassThru
+            Check ($p.ExitCode -eq 0) "$round"
+          }
+          Check (Test-Path $menu) 'Start menu entry'
+          Check ((UserPath) -eq "$long;$dir\bin") 'PATH: our folder once, the rest as before'
+          & "$dir\bin\tornado-perf.cmd" system
+          Check ($LASTEXITCODE -eq 0) 'the command line'
+          # the Start menu entry opens the window, and the installer does not touch a running toolkit
+          Start-Process $menu
+          $window = $null
+          foreach ($i in 1..60) {
+            $window = Get-Process javaw -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like "*$title*" } | Select-Object -First 1
+            if ($window) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          Check $window 'the window opens from the Start menu'
+          $p = Start-Process $setup /S -Wait -PassThru
+          Check ($p.ExitCode -eq 2 -and (Test-Path "$dir\lib\native")) 'an open toolkit is left alone'
+          $window | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          # without a JDK: the launcher says so
+          $saved = $env:JAVA_HOME, $env:Path
+          $env:JAVA_HOME = $null; $env:Path = "$env:SystemRoot\System32"; $env:TORNADO_PERF_DIALOG = '0'
+          $p = Start-Process "$dir\$title.exe" -Wait -PassThru -RedirectStandardError nojdk.txt
+          $env:JAVA_HOME, $env:Path = $saved
+          Get-Content nojdk.txt
+          Check ($p.ExitCode -eq 1 -and (Get-Content nojdk.txt -Raw) -match 'no Java found') 'a missing JDK is said'
+          # the uninstaller copies itself and returns at once, so wait for its result
+          Start-Process "$dir\uninstall.exe" /S -Wait
+          foreach ($i in 1..60) { if (-not (Test-Path $dir)) { break }; Start-Sleep -Milliseconds 500 }
+          Check (-not (Test-Path $dir)) 'the folder is gone'
+          Check (-not (Test-Path $menu)) 'the Start menu entry is gone'
+          Check (-not (Test-Path $uninstallKey)) 'the uninstall entry is gone'
+          Check ((UserPath) -eq $long) 'PATH as before'
+          Set-ItemProperty HKCU:\Environment Path $before -Type ExpandString
+
+  dmg:
+    # The macOS disk image, from the .tar.gz above: the app is copied out of it and opens its window
+    needs: packages
+    # our own M4 Pro, or GitHub's machine for a fork's pull request (as in package-selftest)
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          settings-path: ${{ runner.temp }}/m2  # leave the machine's own ~/.m2/settings.xml alone
+      - name: Remove an earlier run's packages (a self-hosted machine keeps its workspace)
+        run: rm -rf dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - name: Build the disk image
+        run: java/dmg.sh dist/tornado-perf-*.tar.gz
+      - name: Open it, copy the app and run its window
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXX")
+          mkdir "$work/image"
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" dist/tornado-perf-*.dmg
+          [ -L "$work/image/Applications" ]
+          cp -R "$work/image/TornadoVM Performance Toolkit.app" "$work/"
+          hdiutil detach -quiet "$work/image"
+          app="$work/TornadoVM Performance Toolkit.app"
+          codesign --verify --deep --strict "$app"
+          echo "{\"sessions_dir\": \"$work/sessions\"}" > "$work/settings.json"
+          # this step's JDK, not the one of the machine's login shell
+          TORNADO_PERF_KEEP_ENV=1 TORNADO_PERF_DIALOG=0 "$app/Contents/MacOS/TornadoVM Performance Toolkit" \
+            --settings "$work/settings.json" --self-test < /dev/null | tee "$work/selftest.json"
+          grep -q '"ok": true' "$work/selftest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: dist/*.dmg
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [python-packages, packages, package-selftest]
+    needs: [python-packages, packages, package-selftest, dmg]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -200,7 +298,7 @@ jobs:
         run: |
           mkdir release
           find artifacts -type f \( -name '*.whl' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' \
-            -o -name 'tornado-perf.rb' -o -name 'tornado-perf.json' \) -exec cp {} release/ \;
+            -o -name '*.dmg' -o -name '*-setup.exe' -o -name 'tornado-perf.rb' -o -name 'tornado-perf.json' \) -exec cp {} release/ \;
           cd release
           ls -la
           sha256sum * > SHA256SUMS

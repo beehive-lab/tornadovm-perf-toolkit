@@ -53,3 +53,10 @@ mkdir -p "target/native/$PLATFORM"
 cp -L "$built" "target/native/$PLATFORM/$LIB"
 cp "$SRC/LICENSE" target/native/LICENSE-webview.txt
 echo "webview $VERSION: java/webview/target/native/$PLATFORM/$LIB"
+# Windows: also the small .exe that the installer puts into the Start menu (java/distribution/windows)
+if [ "$PLATFORM" = win32-x86-64 ]; then
+  cmake -S ../distribution/windows -B target/build-launcher -A x64 > target/build-launcher.log
+  cmake --build target/build-launcher --config Release >> target/build-launcher.log || { cat target/build-launcher.log >&2; exit 1; }
+  cp target/build-launcher/Release/launcher.exe "target/native/$PLATFORM/launcher.exe"
+  echo "launcher: java/webview/target/native/$PLATFORM/launcher.exe"
+fi

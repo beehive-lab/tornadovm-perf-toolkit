@@ -6,9 +6,11 @@
 # Needs macOS with the Xcode command-line tools. TPK_SIGN_IDENTITY signs with that Developer ID (hardened runtime);
 # without it the app is signed ad hoc, and macOS asks the user to allow it (System Settings > Privacy & Security).
 set -euo pipefail
+ARCHIVE=${1:-}
+case "$ARCHIVE" in ''|/*) ;; *) ARCHIVE=$PWD/$ARCHIVE ;; esac  # relative to the caller's folder
 cd "$(dirname "$0")"
 [ "$(uname -s)" = Darwin ] || { echo "dmg.sh needs macOS (hdiutil, codesign)" >&2; exit 2; }
-if [ $# -gt 0 ]; then ARCHIVE=$1; else ARCHIVE=$(ls target/dist/tornado-perf-*.tar.gz 2>/dev/null | head -n 1); fi
+if [ -z "$ARCHIVE" ]; then for f in target/dist/tornado-perf-*.tar.gz; do ARCHIVE=$f; done; fi
 [ -f "$ARCHIVE" ] || { echo "no tornado-perf-<version>.tar.gz: run java/dist.sh first" >&2; exit 2; }
 NAME=$(basename "$ARCHIVE" .tar.gz)
 VERSION=${NAME#tornado-perf-}
