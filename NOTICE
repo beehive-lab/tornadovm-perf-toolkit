@@ -3,7 +3,7 @@ Copyright The TornadoVM Performance Toolkit authors (Beehive Lab, The University
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-The packages (tornado-perf-<version>.tar.gz, .zip, .deb) also contain, unmodified:
+The packages (tornado-perf-<version>.tar.gz, .zip, .deb, .dmg, -setup.exe) also contain, unmodified:
 
   Jackson (jackson-core, jackson-databind, jackson-annotations, jackson-dataformat-toml) 2.18.2
     Copyright 2007-, Tatu Saloranta. Apache License 2.0.
@@ -21,6 +21,9 @@ The packages (tornado-perf-<version>.tar.gz, .zip, .deb) also contain, unmodifie
 
   webview 0.12.0 (lib/native)
     Copyright 2017 Serge Zaitsev and the webview contributors. MIT License (lib/native/LICENSE-webview.txt).
+
+  NSIS (Nullsoft Scriptable Install System) 3, only in the Windows setup and its uninstaller
+    Copyright 1999-2025 Nullsoft and the NSIS contributors. zlib/libpng License.
 
 The packages contain no Java runtime and no web engine: they use the JDK installed by the user and the operating
 system's own web view.

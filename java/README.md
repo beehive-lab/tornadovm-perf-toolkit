@@ -61,7 +61,8 @@ command line; otherwise it opens the window (which also takes `--settings FILE`,
 ## Package
 
 ```bash
-./dist.sh                   # the packages in java/target/dist (.tar.gz, .zip, .deb, Homebrew, Scoop)
+./dist.sh                   # the packages in java/target/dist (.tar.gz, .zip, .deb, Windows setup, Homebrew, Scoop)
+./dmg.sh                    # then, on macOS: the .dmg
 ```
 
 They hold only permissively licensed files, the command line and the window, and run on the user's JDK 21+ (see

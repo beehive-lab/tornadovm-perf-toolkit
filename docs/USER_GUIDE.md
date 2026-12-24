@@ -42,7 +42,7 @@ file or `-cp CLASSES com.example.Main` work too. In the app: **Java code → Pro
 Install a JDK 21 or later and the toolkit (the [README](../README.md#install) lists the packages for each system),
 and TornadoVM with the backends of your machine
 ([TornadoVM installation](https://tornadovm.readthedocs.io/en/latest/installation.html)). The toolkit uses the JDK
-in `TORNADO_PERF_JAVA_HOME`, else `JAVA_HOME`, else `java` on the `PATH`; the programs it profiles run on the JDK
+in `TORNADO_PERF_JAVA_HOME`, else `JAVA_HOME`, else `java` on the `PATH` (the macOS app reads them from your login shell); the programs it profiles run on the JDK
 you give them (or TornadoVM's). The desktop window also needs the system's web engine, which macOS and Windows 11
 include; on Linux it is WebKitGTK 4.1 ([README](../README.md#install) has the command for each system). Then check what
 the toolkit finds:
