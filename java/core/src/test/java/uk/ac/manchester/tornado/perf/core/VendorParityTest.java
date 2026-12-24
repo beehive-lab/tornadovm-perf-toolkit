@@ -47,6 +47,18 @@ class VendorParityTest {
     }
 
     @Test
+    void perfNamesWithoutTheIpcColumnsOfNewerVersions() throws Exception {
+        String pad = " ".repeat(120);
+        Files.writeString(tmp.resolve("perf-report.txt"), "# Overhead  Symbol  IPC   [IPC Coverage]\n"
+                + "     2.26%  [.] Interpreter" + pad + "-      -            \n"
+                + "     0.47%  [.] void MatMul.main(java.lang.String[])" + pad + "1.25  [ 40.0%]    \n"
+                + "     0.30%  [k] operator- (a - b)\n");
+        JsonNode hot = VendorAdapters.perfSummary(tmp, List.of(Adapters.artifact("perf", "export", "perf-report.txt", "perf report"))).get("hot_methods");
+        assertEquals(List.of("Interpreter", "void MatMul.main(java.lang.String[])", "operator- (a - b)"), List.of(hot.get(0).get("method").asText(),
+                hot.get(1).get("method").asText(), hot.get(2).get("method").asText()));
+    }
+
+    @Test
     void summariesAsInPython() throws Exception {
         Adapters.init();
         JsonNode expected = Json.read(FIXTURES.resolve("expected.json"));
