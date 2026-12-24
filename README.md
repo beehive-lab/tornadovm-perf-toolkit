@@ -78,7 +78,7 @@ The command line (`tornado-perf`) and the desktop window (`tornadovm-perf-toolki
 | System | Install | Upgrade | Uninstall |
 |---|---|---|---|
 | Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`, the window in the desktop menu) | install the newer `.deb` | `sudo apt remove tornado-perf` |
-| macOS | `brew install beehive-lab/tornadovm/tornado-perf` (with the release's `tornado-perf.rb` in that tap), or unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | `brew upgrade tornado-perf`, or unpack the newer archive | `brew uninstall tornado-perf`, or delete the folder |
+| macOS | unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | unpack the newer archive | delete the folder |
 | Windows | `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | `scoop update tornado-perf`, or unpack the newer archive | `scoop uninstall tornado-perf`, or delete the folder |
 | Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
 
@@ -104,7 +104,7 @@ offers your newest session as an HTML report in the browser.
 Sessions, projects and settings stay in your data folder
 (`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The archives are unsigned: on macOS, a
 `.tar.gz` downloaded with a browser may need `xattr -dr com.apple.quarantine tornado-perf-<version>` before the first
-run (Homebrew does not need this).
+run.
 
 From source (JDK 21 or later and Maven; the window also needs the build tools of
 [java/webview/build.sh](java/webview/build.sh)):

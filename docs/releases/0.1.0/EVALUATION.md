@@ -88,8 +88,8 @@ Not tested: an MCP host with the server registered in it, remote hosts, and othe
 6. The energy goal gives no numbers on Metal, and the comparison does not say why.
 7. The user guide says MatMul reports *Data transfers dominate*. On Apple silicon it does not (shared memory).
 8. GitHub warns that `setup-java@v4` and Node.js 20 actions are deprecated.
-9. The README's `brew install beehive-lab/tornadovm/tornado-perf` needs a tap repository
-   (`beehive-lab/homebrew-tornadovm`) that was not found on GitHub.
+9. The release builds a Homebrew formula, but there is no tap for it yet (`beehive-lab/homebrew-tornadovm` was not found on
+   GitHub). The README no longer offers `brew install`.
 
 ## Rules still to confirm
 
