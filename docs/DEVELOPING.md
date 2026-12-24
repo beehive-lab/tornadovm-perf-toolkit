@@ -235,6 +235,12 @@ RTX 5080 Laptop GPU, TornadoVM 8.2.0 CUDA, Nsight Systems 2026.1.3, `examples/ma
 - **perf:** Ubuntu's `kernel.perf_event_paranoid` is 4, so perf could not record: blocked by the
   machine, not a result about the matrix. JMH needs a benchmark JAR.
 
+### Checked so far: release 0.1.0 on the rog (24 December 2026)
+
+TornadoVM 8.3.1 CUDA and HIP, 5.2.0 OpenCL (NVIDIA and AMD) and 4.0.1 PTX: every tool and target pair agreed with the
+matrix ([reports](releases/0.1.0/hwcheck-rog/)). **Warm the GPU up first:** `kernel-times` compares two launches, and on a cold
+laptop the first runs faster (13 to 25% off); repeated on the warm GPU, CUDA agreed within 0.5%.
+
 ### Checked so far: hwcheck on the Mac (December 2026)
 
 M4 Pro, TornadoVM 8.2.0 Metal, `examples/matmul/MatMul.java 4096 20`: passed. The Metal device and

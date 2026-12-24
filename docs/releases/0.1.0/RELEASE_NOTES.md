@@ -42,7 +42,7 @@ The Python packages TornadoPulse and TornadoViz (0.2.0) are attached as wheels.
 
 ## Known limits
 
-- **Hardware coverage is partial.** 21 of the 34 rules about which profiler works with which device are not confirmed on
+- **Hardware coverage is partial.** 18 of the 34 rules about which profiler works with which device are not confirmed on
   real hardware yet. The [compatibility page](https://github.com/beehive-lab/tornadovm-perf-toolkit/blob/main/docs/COMPATIBILITY.md)
   marks them with `?`. Reports from your machine (`tornado-perf hwcheck`) are welcome.
 - On Windows, the tests pass, but the toolkit has not been tried there with a real TornadoVM device.
@@ -51,5 +51,5 @@ The Python packages TornadoPulse and TornadoViz (0.2.0) are attached as wheels.
 
 ## Tested with
 
-- macOS on an M4 Pro: TornadoVM 8.3.0 (Metal), JDK 25. The hardware check is attached.
-- Linux on an RTX 5080 Laptop GPU (CUDA) and a Radeon 890M (HIP): earlier December 2026 builds, TornadoVM 8.1.0 and 8.2.0.
+- macOS on an M4 Pro: TornadoVM 8.3.0 and 8.3.1 (Metal), JDK 25. The hardware check is attached.
+- Linux on an RTX 5080 Laptop GPU and a Radeon 890M: TornadoVM 8.3.1 (CUDA, HIP), 5.2.0 (OpenCL) and 4.0.1 (PTX), JDK 25.

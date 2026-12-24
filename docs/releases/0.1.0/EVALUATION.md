@@ -3,8 +3,8 @@
 24 December 2026, on a Mac (M4 Pro, macOS 26.7.3, JDK 25.0.2, TornadoVM 8.3.0 Metal), starting from `d77ff43` on
 `main`. The programs ran with the package that `java/dist.sh` builds, not from the source tree.
 
-**Result:** the toolkit and its agent API do their job on this Mac. CI and the Release workflow pass on
-`release/0.1.0-prep`, and the packages start on Ubuntu, macOS and Windows. Still open: the rules for hardware we have not
+**Result:** the toolkit and its agent API do their job on this Mac. CI and the Release workflow passed on
+`release/0.1.0-prep` (before the fixes for TornadoVM 8.3.1), and the packages start on Ubuntu, macOS and Windows. Still open: the rules for hardware we have not
 tried (last section), and the `publish` job, which runs only on a version tag.
 
 ## Why the workflows failed
@@ -51,6 +51,23 @@ It took four attempts:
 
 Not tested: the Homebrew formula and the Scoop manifest, and the Windows shortcut that opens the window.
 
+## Hardware checks on the ROG (24 December)
+
+Ubuntu 26.04, RTX 5080 Laptop GPU and Radeon 890M, JDK 25. The first pass, with the package from the Release run, found
+problems 10 to 12 below. These are the results after the fixes ([reports](hwcheck-rog/)):
+
+| TornadoVM | Tools and rules | Kernel times against the vendor's tool |
+|---|---|---|
+| 8.3.1 CUDA | 9 agree, 0 disagree | Nsight Systems: 13.5% off on a cold GPU, 0.4% and 0.5% off in two repeats |
+| 8.3.1 HIP, in a ROCm 7.1 container | 6 agree, 0 disagree | `rocprofv3`: 2.5% off |
+| 5.2.0 OpenCL on NVIDIA | 9 agree, 0 disagree | not traced by Nsight Systems, as the rule says |
+| 5.2.0 OpenCL on AMD, in the container | 6 agree, 0 disagree | `rocprofv3` recorded the kernels |
+| 4.0.1 PTX | 9 agree, 0 disagree | Nsight Systems: 5.6% off (limit 5%), run once |
+
+The CUDA, OpenCL (NVIDIA) and PTX reports still say "failed". The reasons are the kernel times above and the check that two
+runs find the GPU in the same state: the laptop moves its power limit between runs (106 W and 101 W). The matrix check
+passed everywhere. On this Mac, TornadoVM 8.3.1 (Metal) passes too: 5 agree, 0 disagree.
+
 ## Real programs
 
 **MatMul** (`examples/matmul`):
@@ -93,6 +110,12 @@ Not tested: an MCP host with the server registered in it, remote hosts, and othe
 8. One contract test failed on machines with jitLLM installed.
 9. `hwcheck` told people to open a `.dmg` that no longer exists.
 
+10. **TornadoVM 8.3.1**, the newest release, prints its bytecode log as a table by default. The toolkit found no bytecodes, so
+    TornadoViz and the findings about repeated copies were missing. It now asks for the earlier layout, and TornadoViz
+    explains what to do with a log in the new one.
+11. `.java` files were compiled without debug information. TornadoVM 5.2.0 needs it, and ran the kernel on the CPU instead.
+12. With recent `perf` versions, the names of hot methods contained two extra columns.
+
 ## Smaller problems, not fixed
 
 1. No finding says that most of the time is outside TornadoVM (KMeans: 92%).
@@ -108,21 +131,25 @@ Not tested: an MCP host with the server registered in it, remote hosts, and othe
 9. The release builds a Homebrew formula, but there is no tap for it yet (`beehive-lab/homebrew-tornadovm` was not found on
    GitHub). The README no longer offers `brew install`.
 
+10. For the plain-Java target, `hwcheck` and `validate` start the given program without TornadoVM's flags. A program that
+    uses TornadoVM, such as `MatMul.java`, still runs on the GPU there.
+11. `hwcheck` can fail on a cold laptop GPU: its kernel-time check compares two launches, and the first one runs faster.
+
 ## Rules still to confirm
 
-[COMPATIBILITY.md](../../COMPATIBILITY.md) lists 21 of 34 rules as not confirmed. None was marked as confirmed here. In
-the commands, `APP` is a program that keeps the device busy for a few seconds, for example
-`examples/matmul/MatMul.java 4096 20`. The command syntax was checked on the Mac; the vendor tools were not run.
+[COMPATIBILITY.md](../../COMPATIBILITY.md) lists 18 of 34 rules as not confirmed; the ROG confirmed 3. A rule was marked as
+confirmed only when everything it names was run. `APP` is a program that keeps the device busy for a few seconds, for
+example `examples/matmul/MatMul.java 4096 20`.
 
-| Hardware | Rules | Command |
-|---|---|---|
-| Any machine (4) | `tornado-kernels`, `jfr`, `async-profiler` | `tornado-perf validate --out validation-any --tool tornado-kernels --tool jfr --tool async-profiler -- APP` |
-| | `jmh` | `tornado-perf validate --out validation-jmh --tool jmh --jmh benchmarks.jar` |
-| NVIDIA GPU, Linux or Windows (3) | `nsight-systems`: PTX/CUDA, OpenCL on NVIDIA, host side only | `tornado-perf hwcheck --out hwcheck-nvidia --expect cuda -- APP`, once per TornadoVM SDK (CUDA, PTX, OpenCL) |
-| AMD GPU or CPU (7) | `rocprofv3` on OpenCL; `uprof` on an AMD CPU, on plain Java, host side only; `vtune` on an AMD CPU | `tornado-perf validate --out validation-amd --tool rocprofv3 --tool uprof --tool vtune -- APP` |
-| | `rgp` on OpenCL and on HIP | By hand, with the Radeon Developer Panel ([manual checks](../../DEVELOPING.md#4-manual-checks)) |
-| Intel GPU and CPU (5) | `vtune` on an Intel GPU, an Intel CPU, plain Java, host side only; `uprof` on an Intel CPU | `tornado-perf validate --out validation-intel --tool vtune --tool uprof -- APP` |
-| Linux, any CPU (2) | `perf` on a CPU, and host side only | `tornado-perf validate --out validation-perf --tool perf -- APP`, with `kernel.perf_event_paranoid` at 1 or lower |
-
-On this Mac, `tornado-kernels` (Metal) and `jfr` (Metal and plain Java) worked. Their rules cover every target, so one Mac
-does not confirm them. The ROG (NVIDIA and AMD GPUs, AMD CPU, Linux) could cover most of the NVIDIA, AMD and `perf` rows.
+| Hardware | Rules | Worked so far | Command for the rest |
+|---|---|---|---|
+| Any machine (4) | `jfr` | CUDA, PTX, OpenCL, HIP, Metal, plain Java; not SPIR-V | `tornado-perf validate --out validation-any --tool jfr --tool tornado-kernels -- APP` on an Intel GPU |
+| | `tornado-kernels` | CUDA, PTX, OpenCL, HIP, Metal; not SPIR-V | the same |
+| | `async-profiler` | not installed on either machine | `tornado-perf validate --out validation-async --tool async-profiler -- APP` |
+| | `jmh` | needs a benchmark JAR | `tornado-perf validate --out validation-jmh --tool jmh --jmh benchmarks.jar` |
+| Any CPU, OpenCL (2) | `nsight-systems`, host side only | plain-Java target | `tornado-perf validate --out validation-cpu --tool nsight-systems --tool perf -- APP`, with an OpenCL CPU device |
+| | `perf` on a CPU | plain-Java target | the same |
+| Linux, any GPU (1) | `perf`, host side only | CUDA, PTX, OpenCL, HIP (NVIDIA and AMD) | `tornado-perf validate --out validation-perf --tool perf -- APP` on an Intel GPU |
+| AMD GPU or CPU (6) | `uprof` on an AMD CPU, on plain Java, host side only; `vtune` on an AMD CPU | neither tool is installed on the ROG | `tornado-perf validate --out validation-amd --tool uprof --tool vtune -- APP` |
+| | `rgp` on OpenCL and on HIP | | By hand, with the Radeon Developer Panel ([manual checks](../../DEVELOPING.md#4-manual-checks)) |
+| Intel GPU and CPU (5) | `vtune` on an Intel GPU, an Intel CPU, plain Java, host side only; `uprof` on an Intel CPU | | `tornado-perf validate --out validation-intel --tool vtune --tool uprof -- APP` |
