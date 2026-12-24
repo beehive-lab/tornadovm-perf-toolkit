@@ -180,6 +180,10 @@ public final class Comparison {
         ObjectNode wall = null;
         for (String[] m : DIFF_METRICS) {
             Double oldV = opt(b, m[0]), newV = opt(a, m[0]);
+            if (m[0].endsWith("_ns")) {  // without TornadoVM's profiler its times are missing, not zero
+                if (!before.summaries().has("tornado-profiler")) oldV = null;
+                if (!after.summaries().has("tornado-profiler")) newV = null;
+            }
             if ((oldV == null || oldV == 0) && (newV == null || newV == 0)) continue;
             Double change = oldV != null && oldV != 0 && newV != null ? (newV - oldV) / oldV : null;
             ObjectNode r = rows.addObject();
