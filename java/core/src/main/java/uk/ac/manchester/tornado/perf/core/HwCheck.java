@@ -72,7 +72,8 @@ public final class HwCheck {
                 case "concurrent" -> concurrent(env, runner, app, c);
                 case "matrix" -> matrix(env, store, app, o.includeUnsupported(), c, progress);
                 case "install" -> manual(c, "Install the new package over the previous release (.deb: `sudo apt install ./tornado-perf_*.deb`; "
-                        + "it must upgrade, not conflict), start the app and `tornado-perf system`; on macOS open the .dmg and start the app.");
+                        + "it must upgrade, not conflict), run `tornado-perf system` and start the window (`tornadovm-perf-toolkit`); "
+                        + "on macOS and Windows unpack the archive, or use Homebrew or Scoop, and do the same.");
                 case "metal" -> {
                     if (env.targets().stream().noneMatch(t -> t.backend.equals("metal"))) skip(c, "No Metal target on this machine.");
                     else manual(c, "Profile examples/matmul on the Metal target with goal kernels (tornado-perf --json run --target metal:0:0 "
