@@ -16,8 +16,9 @@ if not defined JAVA (
   exit /b 1
 )
 set "FEATURE="
-for /f "tokens=2 delims==" %%v in ('"%JAVA%" -XshowSettings:properties -version 2^>^&1 ^| findstr /c:"java.specification.version ="') do set "FEATURE=%%v"
-set "FEATURE=%FEATURE: =%"
+rem the whole command is in quotes: cmd removes the first and the last one, and the path of java needs its own
+for /f "tokens=2 delims==" %%v in ('""%JAVA%" -XshowSettings:properties -version 2^>^&1 ^| findstr /c:"java.specification.version =""') do set "FEATURE=%%v"
+if defined FEATURE set "FEATURE=%FEATURE: =%"
 if not defined FEATURE set "FEATURE=0"
 if "%FEATURE:~0,2%"=="1." set "FEATURE=0"
 if %FEATURE% LSS 21 (

@@ -173,6 +173,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$home_\bin\tornado-perf.cmd" --json goals | Out-Null
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # without a JDK: a clear error and exit code 1 (docs/CLI_CONTRACT.md)
+          $saved = $env:JAVA_HOME, $env:Path
+          $env:JAVA_HOME = $null; $env:Path = "$env:SystemRoot\System32"
+          $err = (& "$home_\bin\tornado-perf.cmd" --json goals 2>$null) -join "`n"
+          $code = $LASTEXITCODE
+          $env:JAVA_HOME, $env:Path = $saved
+          $err
+          if ($code -ne 1 -or ($err | ConvertFrom-Json).error_code -ne 'java-missing') { "exit code $code"; exit 1 }
           # the window (the .cmd starts it without a console, so here java runs it directly)
           $out = & java --enable-native-access=ALL-UNNAMED -cp "$home_\lib\*" uk.ac.manchester.tornado.perf.app.Launcher --self-test
           $out
