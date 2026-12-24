@@ -8,7 +8,7 @@ name: Release
 # and window, on Linux, macOS and Windows before they are kept.
 # Runs only when asked: a version tag (v1.2.3: packages of version 1.2.3 and a draft release with them and
 # SHA256SUMS), "Run workflow" on the Actions page, or the label "installers" on a pull request (builds and
-# self-tests, no release). macOS minutes count 10x.
+# self-tests, no release). The macOS jobs run on our own Mac (self-hosted runner "macos-m4-pro").
 # Release: git tag v1.2.3 && git push origin v1.2.3, then review and publish the draft on GitHub.
 on:
   push:
@@ -55,9 +55,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]  # macOS: one universal library (arm64 and x86_64)
-    runs-on: ${{ matrix.os }}
+    # macOS: our own M4 Pro (self-hosted, no Actions minutes); a fork's pull request gets GitHub's machine instead,
+    # since a self-hosted machine runs what it checks out
+    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -127,12 +131,18 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # macOS: our own M4 Pro (self-hosted, no Actions minutes); a fork's pull request gets GitHub's machine instead,
+    # since a self-hosted machine runs what it checks out
+    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
     steps:
+      - name: Remove an earlier run's packages (a self-hosted machine keeps its workspace)
+        shell: bash
+        run: rm -rf dist
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+          settings-path: ${{ runner.temp }}/m2  # leave the machine's own ~/.m2/settings.xml alone
       - uses: actions/download-artifact@v4
         with:
           name: packages
@@ -140,10 +150,14 @@ jobs:
       - name: Unpack and run (macOS)
         if: runner.os == 'macOS'
         run: |
-          tar xzf dist/tornado-perf-*.tar.gz
-          ./tornado-perf-*/bin/tornado-perf system
-          ./tornado-perf-*/bin/tornado-perf --json goals > /dev/null
-          ./tornado-perf-*/bin/tornadovm-perf-toolkit --self-test | tee selftest.json
+          # in the job's own temporary folder, with its own settings and sessions
+          work=$(mktemp -d "$RUNNER_TEMP/packages.XXXXXX")
+          tar xzf dist/tornado-perf-*.tar.gz -C "$work"
+          cd "$work"
+          echo "{\"sessions_dir\": \"$work/sessions\"}" > settings.json
+          ./tornado-perf-*/bin/tornado-perf --settings "$work/settings.json" system
+          ./tornado-perf-*/bin/tornado-perf --settings "$work/settings.json" --json goals > /dev/null
+          ./tornado-perf-*/bin/tornadovm-perf-toolkit --settings "$work/settings.json" --self-test | tee selftest.json
           grep -q '"ok": true' selftest.json
       - name: Unpack and run (Windows)
         if: runner.os == 'Windows'

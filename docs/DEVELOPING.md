@@ -105,8 +105,11 @@ uses it; `TORNADOVM_HOME` also works; or `tornado` on `PATH`).
 `self-hosted, linux, x64`; ours is called *thunder*), so it uses no Actions minutes. It starts
 only when asked: **Actions → CI → Run workflow**, or the label `ci` on a pull request. The report
 appears on the run's summary page. Ticking *hosted* (or the label `ci-hosted`) also runs the
-billed jobs on GitHub's macOS and Windows machines: the `java` stage there (the web view library, the toolkit's build,
-tests and window self-test) and the Python packages' tests on several Pythons. For the window's self-test on the
+`java` stage (the web view library, the toolkit's build, tests and window self-test) and the Python packages' tests on
+macOS, on our own Mac (labels `self-hosted, macOS, ARM64`; ours is called *macos-m4-pro*), and on GitHub's Windows and
+Ubuntu machines, which are billed. The Release workflow uses the same Mac. It needs Maven, CMake and the Xcode
+command-line tools on the runner's `PATH`, and a logged-in desktop session for the window. A pull request from a fork
+gets GitHub's Mac instead. For the window's self-test on the
 self-hosted runner, install `cmake g++ libgtk-3-dev libwebkit2gtk-4.1-dev xvfb` there.
 
 Setting up a runner, in its folder after `config.sh`:

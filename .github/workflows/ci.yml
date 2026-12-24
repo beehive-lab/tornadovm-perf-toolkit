@@ -6,13 +6,13 @@ name: CI
 #
 # The main job runs on our own Linux x86 machine (self-hosted runner "thunder"), which costs no
 # Actions minutes: it runs tools/ci.py, the same local CI anyone can run by hand (see docs/DEVELOPING.md).
-# The jobs on GitHub's machines (macOS, Windows; the Python packages on several Pythons) are billed, so they run only
-# with "hosted" ticked on "Run workflow", or with the label "ci-hosted".
+# The macOS jobs run on our own Mac (self-hosted runner "macos-m4-pro"). The jobs on GitHub's machines (Windows, Ubuntu)
+# are billed. Both run only with "hosted" ticked on "Run workflow", or with the label "ci-hosted".
 on:
   workflow_dispatch:
     inputs:
       hosted:
-        description: "Also run the billed jobs on GitHub's machines (macOS, Windows)"
+        description: "Also run the jobs on our Mac and the billed ones on GitHub's machines (Windows, Ubuntu)"
         type: boolean
         default: false
       stages:
@@ -65,11 +65,25 @@ jobs:
           - {os: ubuntu-latest, python-version: "3.10"}
           - {os: macos-latest, python-version: "3.13"}
           - {os: windows-latest, python-version: "3.13"}
-    runs-on: ${{ matrix.os }}
+    # macOS: our own M4 Pro (self-hosted, no Actions minutes); a fork's pull request gets GitHub's machine instead,
+    # since a self-hosted machine runs what it checks out
+    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # macOS: a fresh venv from uv, since setup-python needs sudo on a self-hosted Mac
+      - uses: astral-sh/setup-uv@v6
+        if: runner.os == 'macOS'
+      - name: Python venv (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          uv venv --seed --python 3.13 "$RUNNER_TEMP/ci-venv"
+          echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/ci-venv" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
+        if: runner.os != 'macOS'
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install the Python packages (TornadoPulse, TornadoViz)
@@ -82,7 +96,7 @@ jobs:
         run: python -m pytest -q -rs --timeout 300 --timeout-method thread
 
   java:
-    # The toolkit on GitHub's macOS and Windows machines (billed: only with "hosted" or the label "ci-hosted";
+    # The toolkit on our Mac and GitHub's Windows machine (billed; only with "hosted" or the label "ci-hosted";
     # Linux is covered by the java stage on thunder): the window's web view library, Maven build and tests, its
     # tornado-perf, the window's --self-test, and on macOS the packages of java/dist.sh.
     if: (github.event_name == 'workflow_dispatch' && inputs.hosted) || github.event.label.name == 'ci-hosted'
@@ -90,16 +104,31 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # macOS: our own M4 Pro (self-hosted, no Actions minutes); a fork's pull request gets GitHub's machine instead,
+    # since a self-hosted machine runs what it checks out
+    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
-          cache: maven
+          java-version: ${{ runner.os == 'macOS' && '25' || '21' }}  # 25: what the TornadoVM on our Mac needs
+          cache: ${{ runner.os != 'macOS' && 'maven' || '' }}  # never upload our own Mac's ~/.m2
+          settings-path: ${{ runner.temp }}/m2  # leave the machine's own ~/.m2/settings.xml alone
+      # macOS: a fresh venv from uv, since setup-python needs sudo on a self-hosted Mac
+      - uses: astral-sh/setup-uv@v6
+        if: runner.os == 'macOS'
+      - name: Python venv (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          uv venv --seed --python 3.13 "$RUNNER_TEMP/ci-venv"
+          echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/ci-venv" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
+        if: runner.os != 'macOS'
         with:
           python-version: "3.13"
       - name: The toolkit (tools/ci.py --stages java)

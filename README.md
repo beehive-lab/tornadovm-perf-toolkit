@@ -160,12 +160,12 @@ Everything the packages ship must be permissively licensed (MIT, BSD, Apache, PS
 enforces this for the jars of the command-line packages and `python tools/check_licenses.py` for the Python packages;
 CI runs both. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-CI runs only when asked, since GitHub Actions minutes are limited (macOS counts 10x, Windows 2x).
+CI runs only when asked, since GitHub Actions minutes are limited (Windows counts 2x).
 Pushing starts nothing.
 - **Tests and the license check:** add the label `ci` to a pull request, or remove it and add it
   again for another run. After merging, use **Actions → CI → Run workflow**. The main job runs
-  `tools/ci.py` on our own Linux machine; macOS, Windows and the Python packages on several Pythons
-  run with "hosted" or the label `ci-hosted`.
+  `tools/ci.py` on our own Linux machine; macOS (our own Mac), Windows and the Python packages on several
+  Pythons run with "hosted" or the label `ci-hosted`.
 - **Packages** (`.tar.gz`, `.zip`, `.deb`, built and self-tested on Linux, macOS and Windows): add the label `installers`
   to a pull request, or use **Actions → Release → Run workflow**.
 - **Release:** a version tag (`v1.2.3`) builds the packages and creates a draft GitHub release.
