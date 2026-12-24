@@ -170,6 +170,7 @@ public final class Launch {
         Path src = Path.of(expand(config.javaFile));
         if (!src.isAbsolute() && !config.workingDir.isEmpty()) src = Path.of(expand(config.workingDir)).resolve(src);
         if (!Files.isRegularFile(src)) throw new IllegalArgumentException(src + " does not exist.");
+        src = src.toAbsolutePath().normalize();  // a bare "MatMul.java" has no parent folder to look in
         List<String> extra = new ArrayList<>();
         for (String e : config.classpath.split(java.io.File.pathSeparator)) if (!e.isBlank()) extra.add(e);
         String fileName = src.getFileName().toString();

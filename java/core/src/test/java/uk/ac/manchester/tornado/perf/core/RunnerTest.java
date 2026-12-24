@@ -350,4 +350,30 @@ class RunnerTest {
                 + "with the same options."), d.toString());
         assertTrue(!Comparison.diff(traced, traced).has("tool_options"));
     }
+
+    /** "tornado-perf run ... -- MatMul.java" in the program's folder: a file name without a folder. */
+    @Test
+    void aSourceFileInTheCurrentFolder() throws Exception {
+        String stem = "BareFile" + ProcessHandle.current().pid();
+        Path source = Path.of(stem + ".java"), cls = Path.of(stem + ".class");  // relative to the tests' folder
+        try {
+            Files.writeString(source, "public class " + stem + " { public static void main(String[] a) {} }");
+            RunConfig c = new RunConfig();
+            c.mode = "file";
+            c.launcher = "plain";
+            c.javaFile = source.toString();
+            RunConfig out = Launch.prepareJavaFile(c, env);
+            assertEquals(stem, out.mainClass);
+            Path compiled = Path.of(out.classpath.split(java.io.File.pathSeparator)[0]).resolve(cls);
+            assertTrue(Files.isRegularFile(compiled), out.classpath);
+            Files.copy(compiled, cls);
+            c.javaFile = cls.toString();
+            out = Launch.prepareJavaFile(c, env);
+            assertEquals(stem, out.mainClass);
+            assertEquals(Path.of("").toAbsolutePath().toString(), out.classpath);
+        } finally {
+            Files.deleteIfExists(source);
+            Files.deleteIfExists(cls);
+        }
+    }
 }
