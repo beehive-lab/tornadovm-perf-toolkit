@@ -3,6 +3,8 @@
 ; installs the files of the .zip for the current user, without administrator rights: a Start menu entry, tornado-perf on
 ; the user's PATH, and an uninstaller. Silent: /S. No Java runtime: the toolkit runs on the user's own JDK 21+.
 ; Defines: VERSION, STAGE (the unpacked .zip), LAUNCHER (the .exe of launcher.c), OUT, ROOT (the repository).
+; For signing (java/setup.sh, NSIS 3.08+): UNINSTALLER_OUT writes the uninstaller to a file, UNINSTALLER_IN uses that
+; file, now signed, in its place.
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -22,6 +24,13 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${TITLE} setup"
 VIAddVersionKey "LegalCopyright" "The TornadoVM Performance Toolkit authors, Apache License 2.0"
+
+!ifdef UNINSTALLER_OUT
+  !uninstfinalize 'cp "%1" "${UNINSTALLER_OUT}"' = 0
+!endif
+!ifdef UNINSTALLER_IN
+  !uninstfinalize 'cp "${UNINSTALLER_IN}" "%1"' = 0
+!endif
 
 !define MUI_ICON "${ROOT}/packaging/windows/icon.ico"
 !define MUI_UNICON "${ROOT}/packaging/windows/icon.ico"

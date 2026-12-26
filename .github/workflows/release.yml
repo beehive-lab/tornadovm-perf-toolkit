@@ -10,11 +10,18 @@ name: Release
 # Runs only when asked: a version tag (v1.2.3: packages of version 1.2.3 and a draft release with them and
 # SHA256SUMS), "Run workflow" on the Actions page, or the label "installers" on a pull request (builds and
 # self-tests, no release). The macOS jobs run on our own Mac (self-hosted runner "macos-m4-pro").
+# The installers are signed when the accounts are set up (docs/SIGNING.md): by tags, and by "Run workflow" with "sign"
+# ticked, never on a pull request. Without them the build is the same and says that the installers are not signed.
 # Release: git tag v1.2.3 && git push origin v1.2.3, then review and publish the draft on GitHub.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: "Sign the installers, as a tag does (needs the accounts of docs/SIGNING.md)"
+        type: boolean
+        default: false
   pull_request:
     types: [labeled]
 
@@ -26,6 +33,37 @@ env:
   RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0-dev' }}
 
 jobs:
+  plan:
+    # What this run signs. The two repository variables only say that an account is set up; the secrets are in the
+    # environment "signing", which only the signing jobs of tags and manual runs with "sign" enter.
+    if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.plan.outputs.macos }}
+      windows: ${{ steps.plan.outputs.windows }}
+    steps:
+      - id: plan
+        env:
+          WANTED: ${{ github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || inputs.sign) }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          plan() {  # output name, file, account
+            if [ "$WANTED" = true ] && [ -n "$3" ]; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+              echo "- $2: will be signed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              why="this run does not sign"
+              if [ "$WANTED" = true ]; then why="the account is not set up, see docs/SIGNING.md"; fi
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+              echo "- $2: **not signed** ($why)" >> "$GITHUB_STEP_SUMMARY"
+              level=notice; if [ "$GITHUB_REF_TYPE" = tag ]; then level=warning; fi
+              echo "::$level title=Not signed::$2 is not signed: $why"
+            fi
+          }
+          plan windows "Windows setup (.exe)" "$SIGNPATH_ORGANIZATION_ID"
+          plan macos "macOS disk image (.dmg)" "$APPLE_TEAM_ID"
+
   python-packages:
     if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
     runs-on: ubuntu-latest
@@ -52,17 +90,23 @@ jobs:
   webview:
     # The window's native library (java/webview/build.sh: webview, MIT) on each system
     if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]  # macOS: one universal library (arm64 and x86_64)
     # macOS: our own M4 Pro (self-hosted, no Actions minutes); a fork's pull request gets GitHub's machine instead,
     # since a self-hosted machine runs what it checks out
-    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
+    # SignPath signs open source only when every job before the signing ran on GitHub's machines, so then macOS does too
+    runs-on: ${{ matrix.os != 'macos-latest' && matrix.os || (github.event.pull_request.head.repo.fork || needs.plan.outputs.windows == 'true') && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Version from the tag, for the Windows launcher
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: echo "TPK_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -78,8 +122,9 @@ jobs:
     # The packages on the user's own JDK (java/dist.sh): .tar.gz, .zip, .deb, the Homebrew formula and the Scoop
     # manifest, with the command line and the window. Only permissively licensed files: the license check runs first.
     if: github.event_name != 'pull_request' || github.event.label.name == 'installers'
-    needs: webview
+    needs: [plan, webview]
     runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.windows == 'true' && 'signing' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -126,6 +171,75 @@ jobs:
           for f in /usr/bin/tornado-perf /usr/bin/tornadovm-perf-toolkit /usr/share/tornado-perf; do
             if [ -e "$f" ] || [ -L "$f" ]; then ls -ld "$f"; echo "::error::$f is still there after the removal"; exit 1; fi
           done
+      # The Windows setup, signed: a finished installer cannot be changed inside, so first the two programs it puts on the
+      # disk are signed (launcher and uninstaller), then the installer built with them. webview.dll and the libraries in
+      # the jars are other projects' work, which SignPath's terms do not let us sign.
+      - name: The launcher and the uninstaller, to be signed
+        id: parts
+        if: needs.plan.outputs.windows == 'true'
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_POLICY_SLUG }}
+        run: |
+          for name in TOKEN PROJECT POLICY; do
+            if [ -z "${!name}" ]; then echo "::error::The SignPath $name is not set (docs/SIGNING.md)"; exit 1; fi
+          done
+          java/setup.sh --parts signing/parts
+          setup=$(basename java/target/dist/tornado-perf-*-setup.exe -setup.exe)
+          echo "version=${setup#tornado-perf-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: unsigned-parts
+        if: needs.plan.outputs.windows == 'true'
+        with:
+          name: unsigned-windows-parts
+          path: signing/parts/*.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign the launcher and the uninstaller
+        if: needs.plan.outputs.windows == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb  # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: windows-parts
+          github-artifact-id: ${{ steps.unsigned-parts.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.parts.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 9000  # 2.5 hours: somebody approves each request at SignPath
+          output-artifact-directory: signing/signed-parts
+      - name: The installer with the signed programs
+        if: needs.plan.outputs.windows == 'true'
+        run: |
+          java/setup.sh --signed signing/signed-parts
+          mkdir signing/setup
+          mv java/target/dist/tornado-perf-*-setup.exe signing/setup/
+      - uses: actions/upload-artifact@v4
+        id: unsigned-setup
+        if: needs.plan.outputs.windows == 'true'
+        with:
+          name: unsigned-windows-setup
+          path: signing/setup/*.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign the installer
+        if: needs.plan.outputs.windows == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb  # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: windows-setup
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.parts.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 9000  # 2.5 hours: somebody approves each request at SignPath
+          output-artifact-directory: java/target/dist
       - uses: actions/upload-artifact@v4
         with:
           name: packages
@@ -133,7 +247,7 @@ jobs:
 
   package-selftest:
     # The archives on the other systems, on a JDK installed the way users do: the command line and the window
-    needs: packages
+    needs: [plan, packages]
     strategy:
       fail-fast: false
       matrix:
@@ -192,15 +306,28 @@ jobs:
       - name: Install, run and uninstall (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          SIGNED: ${{ needs.plan.outputs.windows }}
         run: |
           $ErrorActionPreference = 'Stop'
           function UserPath { (Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
           function Check($ok, $what) { if ($ok) { "ok: $what" } else { "::error::$what"; exit 1 } }
+          function CheckSignature($file) {
+            $s = Get-AuthenticodeSignature $file
+            $what = "$(Split-Path $file -Leaf): $($s.Status), $($s.SignerCertificate.Subject)"
+            if ($env:SIGNED -ne 'true') { Check ($s.Status -eq 'NotSigned') "$what (not signed, as planned)"; return }
+            # a release needs a signature Windows trusts; a manual run may use SignPath's test certificate
+            $good = if ($env:GITHUB_REF_TYPE -eq 'tag') { $s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'SignPath Foundation' }
+                    else { $s.SignerCertificate -and $s.Status -notin 'NotSigned', 'HashMismatch' }
+            Check $good $what
+            if ($env:GITHUB_REF_TYPE -eq 'tag') { Check $s.TimeStamperCertificate "$(Split-Path $file -Leaf): has a timestamp" }
+          }
           $title = 'TornadoVM Performance Toolkit'
           $setup = (Get-ChildItem dist\tornado-perf-*-setup.exe | Select-Object -First 1).FullName
           $dir = "$env:LOCALAPPDATA\Programs\$title"
           $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$title.lnk"
           $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TornadoVMPerformanceToolkit'
+          CheckSignature $setup
           # a PATH longer than NSIS's own strings, with a variable in it: both must survive
           $long = '%USERPROFILE%\first;' + ((1..60 | ForEach-Object { "C:\some\folder\number$_" }) -join ';')
           $before = UserPath
@@ -209,6 +336,8 @@ jobs:
             $p = Start-Process $setup /S -Wait -PassThru
             Check ($p.ExitCode -eq 0) "$round"
           }
+          CheckSignature "$dir\$title.exe"
+          CheckSignature "$dir\uninstall.exe"
           Check (Test-Path $menu) 'Start menu entry'
           Check ((UserPath) -eq "$long;$dir\bin") 'PATH: our folder once, the rest as before'
           & "$dir\bin\tornado-perf.cmd" system
@@ -244,9 +373,10 @@ jobs:
 
   dmg:
     # The macOS disk image, from the .tar.gz above: the app is copied out of it and opens its window
-    needs: packages
+    needs: [plan, packages]
     # our own M4 Pro, or GitHub's machine for a fork's pull request (as in package-selftest)
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64"]') }}
+    environment: ${{ needs.plan.outputs.macos == 'true' && 'signing' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -263,8 +393,27 @@ jobs:
           name: packages
           path: dist
       - name: Build the disk image
+        if: needs.plan.outputs.macos != 'true'
         run: java/dmg.sh dist/tornado-perf-*.tar.gz
+      - name: Build the disk image, signed and notarized
+        if: needs.plan.outputs.macos == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          settings=$(java/distribution/macos/keychain.sh create "$RUNNER_TEMP")
+          while IFS= read -r line; do export "${line?}"; done <<< "$settings"
+          java/dmg.sh dist/tornado-perf-*.tar.gz
+      - name: Delete the signing keychain
+        if: always() && needs.plan.outputs.macos == 'true'
+        run: java/distribution/macos/keychain.sh delete "$RUNNER_TEMP"
       - name: Open it, copy the app and run its window
+        env:
+          SIGNED: ${{ needs.plan.outputs.macos }}
         run: |
           work=$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXX")
           mkdir "$work/image"
@@ -274,6 +423,10 @@ jobs:
           hdiutil detach -quiet "$work/image"
           app="$work/TornadoVM Performance Toolkit.app"
           codesign --verify --deep --strict "$app"
+          if [ "$SIGNED" = true ]; then
+            xcrun stapler validate dist/tornado-perf-*.dmg
+            spctl --assess --type execute --verbose=2 "$app"  # as Gatekeeper does at the first start
+          fi
           echo "{\"sessions_dir\": \"$work/sessions\"}" > "$work/settings.json"
           # this step's JDK, not the one of the machine's login shell
           TORNADO_PERF_KEEP_ENV=1 TORNADO_PERF_DIALOG=0 "$app/Contents/MacOS/TornadoVM Performance Toolkit" \
@@ -286,15 +439,25 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [python-packages, packages, package-selftest, dmg]
+    needs: [plan, python-packages, packages, package-selftest, dmg]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # the final files only: not what was sent to SignPath
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
-      - name: Collect the files and their checksums
+          name: python-packages
+          path: artifacts/python-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg
+          path: artifacts/dmg
+      - name: Collect the files and their checksums (after signing and stapling)
         run: |
           mkdir release
           find artifacts -type f \( -name '*.whl' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' \
@@ -306,5 +469,23 @@ jobs:
       - name: Create GitHub release (draft)
         env:
           GH_TOKEN: ${{ github.token }}
+          MACOS: ${{ needs.plan.outputs.macos }}
+          WINDOWS: ${{ needs.plan.outputs.windows }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes release/*
+          # the jobs before this one checked the signatures that are named here
+          state() { if [ "$1" = true ]; then echo "$2"; else echo "**not signed**, the system warns before the first start"; fi; }
+          {
+            echo "## Signatures"
+            echo
+            for f in release/*; do
+              f=${f#release/}
+              case "$f" in
+                SHA256SUMS) continue ;;
+                *.dmg) echo "- \`$f\`: $(state "$MACOS" "signed with a Developer ID and notarized by Apple")" ;;
+                *-setup.exe) echo "- \`$f\`: $(state "$WINDOWS" "signed, the certificate is SignPath Foundation's")" ;;
+                *) echo "- \`$f\`: not signed" ;;
+              esac
+            done
+          } > signatures.md
+          cat signatures.md >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes --notes-file signatures.md release/*

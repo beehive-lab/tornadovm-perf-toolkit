@@ -56,13 +56,13 @@ maintainer. The archives are reproducible for a commit (file dates from the comm
 
 - **macOS** (`java/dmg.sh`, `java/distribution/macos`): *TornadoVM Performance Toolkit.app*. Finder gives an app almost
   no environment, so `start.sh` takes `JAVA_HOME`, `PATH` and `TORNADO_SDK` from the user's login shell, else the newest
-  JDK 21+ in macOS's own JDK folders. Without one, a dialog says so. `TPK_SIGN_IDENTITY` signs with a Developer ID;
-  without it the signature is ad hoc and macOS asks the user to allow the app. Notarization is not set up; it also
-  needs the libraries inside the JNA jar signed.
+  JDK 21+ in macOS's own JDK folders. Without one, a dialog says so. Without a Developer ID
+  its signature is ad hoc and macOS asks the user to allow the app; signing and notarization: [SIGNING.md](SIGNING.md).
 - **Windows** (`java/distribution/windows`): an NSIS installer for the current user. `java/dist.sh` builds it where
   `makensis` (`apt install nsis`) and `launcher.exe` are; `java/webview/build.sh` builds that one on Windows. The
   launcher runs `tornadovm-perf-toolkit.cmd` without a console window and shows its message when there is no JDK.
-  `/S` installs silently. The installer is not signed, so SmartScreen warns.
+  `/S` installs silently. The installer is not signed yet, so
+  SmartScreen warns ([SIGNING.md](SIGNING.md)).
 
 ### In CI
 
