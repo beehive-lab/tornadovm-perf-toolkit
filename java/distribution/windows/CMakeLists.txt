@@ -2,7 +2,11 @@
 # The Start menu launcher of the Windows installer (java/webview/build.sh builds it with the window's library).
 cmake_minimum_required(VERSION 3.16)
 project(tornado_perf_launcher C RC)
+set(TPK_VERSION "0.0.0" CACHE STRING "major.minor.patch, as in the installer")
+string(REPLACE "." "," TPK_VERSION_NUMBERS "${TPK_VERSION},0")
+configure_file(version.h.in version.h @ONLY)
 add_executable(launcher WIN32 launcher.c launcher.rc)
+target_include_directories(launcher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(launcher PRIVATE shell32 shlwapi user32)
 if(MSVC)
   set_property(TARGET launcher PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")

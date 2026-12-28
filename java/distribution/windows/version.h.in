@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+#define TPK_VERSION_NUMBERS @TPK_VERSION_NUMBERS@
+#define TPK_VERSION_TEXT "@TPK_VERSION@"

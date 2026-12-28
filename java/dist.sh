@@ -6,7 +6,7 @@
 #   tornado-perf-<version>.tar.gz   macOS, Linux (bin/tornado-perf, bin/tornadovm-perf-toolkit)
 #   tornado-perf-<version>.zip      Windows (bin\tornado-perf.cmd, bin\tornadovm-perf-toolkit.cmd)
 #   tornado-perf_<version>_all.deb  Debian, Ubuntu (/usr/bin/tornado-perf); needs dpkg-deb, skipped without it
-#   tornado-perf-<version>-setup.exe  the Windows installer; needs makensis (NSIS 3) and the launcher.exe that
+#   tornado-perf-<version>-setup.exe  the Windows installer (java/setup.sh); needs makensis (NSIS 3) and the launcher.exe that
 #                                   java/webview/build.sh builds on Windows, skipped without them
 #   tornado-perf.rb, tornado-perf.json   the Homebrew formula and the Scoop manifest for this version
 # java/dmg.sh makes the macOS disk image from the .tar.gz (on macOS).
@@ -137,12 +137,10 @@ else
   echo "dpkg-deb not found: no .deb (apt install dpkg-dev, or build on Debian/Ubuntu)" >&2
 fi
 
-LAUNCHER=webview/target/native/win32-x86-64/launcher.exe
-if command -v makensis >/dev/null && [ -f "$LAUNCHER" ]; then
-  SOURCE_DATE_EPOCH=$STAMP makensis -V2 -WX "-DVERSION=$VERSION" "-DROOT=$(cd .. && pwd)" "-DSTAGE=$PWD/$STAGE" \
-    "-DLAUNCHER=$PWD/$LAUNCHER" "-DOUT=$PWD/$OUT/$NAME-setup.exe" distribution/windows/installer.nsi
+if command -v makensis >/dev/null && [ -f webview/target/native/win32-x86-64/launcher.exe ]; then
+  STAMP=$STAMP ./setup.sh "$PWD/$OUT/$NAME.zip"
 else
-  echo "no Windows installer: needs makensis (apt install nsis) and $LAUNCHER (java/webview/build.sh on Windows)" >&2
+  echo "no Windows installer: needs makensis (apt install nsis) and launcher.exe (java/webview/build.sh on Windows)" >&2
 fi
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
