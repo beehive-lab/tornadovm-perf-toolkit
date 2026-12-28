@@ -78,9 +78,20 @@ The command line (`tornado-perf`) and the desktop window (`tornadovm-perf-toolki
 | System | Install | Upgrade | Uninstall |
 |---|---|---|---|
 | Debian, Ubuntu | `sudo apt install ./tornado-perf_<version>_all.deb` (on the PATH as `tornado-perf`, the window in the desktop menu) | install the newer `.deb` | `sudo apt remove tornado-perf` |
-| macOS | open `tornado-perf-<version>.dmg` and drag the app to Applications (from 0.2.0), or unpack `tornado-perf-<version>.tar.gz` and add its `bin/` to the PATH | the same with the newer file | delete the app or the folder |
+| macOS | the terminal commands below, or open `tornado-perf-<version>.dmg` and drag the app to Applications | the same with the newer version | delete the folder or the app |
 | Windows | run `tornado-perf-<version>-setup.exe` (from 0.2.0; no administrator rights, a Start-menu entry, `tornado-perf` on the PATH), or `scoop install https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v<version>/tornado-perf.json` (a Start-menu shortcut for the window), or unpack `tornado-perf-<version>.zip` and add its `bin\` to the PATH | run the newer setup, `scoop update tornado-perf`, or unpack the newer archive | Settings → Apps, `scoop uninstall tornado-perf`, or delete the folder |
 | Any other | unpack `tornado-perf-<version>.tar.gz` and run `bin/tornado-perf` | | delete the folder |
+
+**macOS, in a terminal.** This unpacks the toolkit into your home folder and opens the window. macOS shows no warning,
+because `curl`, unlike a browser, does not mark the files as downloaded:
+
+```bash
+curl -fsSL https://github.com/beehive-lab/tornadovm-perf-toolkit/releases/download/v0.2.0/tornado-perf-0.2.0.tar.gz | tar xz -C ~
+export PATH="$HOME/tornado-perf-0.2.0/bin:$PATH"
+tornadovm-perf-toolkit
+```
+
+Add the `export` line to `~/.zshrc` to have the commands in every new terminal.
 
 **The desktop window and the system web view.** The window shows the toolkit's pages with the web engine that is part
 of the operating system. The toolkit does not ship a browser engine of its own: that keeps the download small (about
@@ -103,8 +114,8 @@ offers your newest session as an HTML report in the browser.
 
 Sessions, projects and settings stay in your data folder
 (`~/.local/share/tornadovm-perf-toolkit` on Linux) after an uninstall. The packages are not signed with a
-certificate, so the system asks before the first run: on macOS, open the app once, then choose **Open Anyway** in
-System Settings → Privacy & Security (for a `.tar.gz` downloaded with a browser:
+certificate, so the system asks before the first run of an installer: on macOS, open the app once, then choose
+**Open Anyway** in System Settings → Privacy & Security (for a `.tar.gz` downloaded with a browser:
 `xattr -dr com.apple.quarantine tornado-perf-<version>`); on Windows, choose **More info → Run anyway**.
 
 The macOS app also contains the command line. To use it in a terminal:

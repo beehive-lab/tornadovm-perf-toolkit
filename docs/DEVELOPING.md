@@ -83,7 +83,7 @@ a draft GitHub release with them, the Homebrew formula, the Scoop manifest and `
    refuses others.
 4. Review the draft release on GitHub (packages, wheels, `SHA256SUMS`, notes) and publish it. Copy
    `tornado-perf.rb` into the Homebrew tap (`Formula/tornado-perf.rb`); Scoop users install from the release's
-   `tornado-perf.json`.
+   `tornado-perf.json`. Put the new version into the macOS terminal commands of the README.
 
 The packages take their version from the tag (`TPK_VERSION`; `java/dist.sh` uses it when set, else the Maven
 version, `0.2.0`).
